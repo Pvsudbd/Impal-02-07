@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../../core/widgets/task_card_tag_list.dart';
 import '../../../../core/widgets/task_swipe_reveal_action.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../models/dashboard_models.dart';
@@ -218,16 +219,6 @@ class _HomeTaskCardState extends State<HomeTaskCard> {
                               ),
                             ],
                           ),
-
-                          const SizedBox(height: 8),
-
-                          // Tags Row
-                          if (task.tags.isNotEmpty)
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: task.tags.map(_buildTag).toList(),
-                            ),
                         ],
                       ),
                     ),
@@ -247,6 +238,16 @@ class _HomeTaskCardState extends State<HomeTaskCard> {
                     ),
                   ],
                 ),
+
+                // Tags Row spans full card width below the top header stack
+                if (task.tags.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  TaskCardTagList(
+                    itemCount: task.tags.length,
+                    isExpanded: _isExpanded,
+                    itemBuilder: (_, index) => _buildTag(task.tags[index]),
+                  ),
+                ],
 
                 // 2. EXPANDED DETAIL SECTION ("card nya memanjang")
                 AnimatedCrossFade(
@@ -523,6 +524,8 @@ class _HomeTaskCardState extends State<HomeTaskCard> {
       ),
       child: Text(
         tag.label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: tag.bg,
           fontSize: 10.5,

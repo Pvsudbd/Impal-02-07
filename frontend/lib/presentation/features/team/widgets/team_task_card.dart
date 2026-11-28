@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../../core/widgets/task_card_tag_list.dart';
 import '../../../../core/widgets/task_swipe_reveal_action.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../models/team_member_model.dart';
@@ -340,10 +341,16 @@ class TeamTaskCard extends StatelessWidget {
               ),
               if (task.tags.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: task.tags.map((tag) {
+                TaskCardTagList(
+                  itemCount: task.tags.length,
+                  isMuted: task.isDone,
+                  badgeFontSize: 10,
+                  badgePadding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2.5,
+                  ),
+                  itemBuilder: (_, index) {
+                    final tag = task.tags[index];
                     return Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 8,
@@ -357,6 +364,8 @@ class TeamTaskCard extends StatelessWidget {
                       ),
                       child: Text(
                         tag.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: task.isDone
                               ? const Color(0xFF8E95A5)
@@ -367,7 +376,7 @@ class TeamTaskCard extends StatelessWidget {
                         ),
                       ),
                     );
-                  }).toList(),
+                  },
                 ),
               ],
             ],

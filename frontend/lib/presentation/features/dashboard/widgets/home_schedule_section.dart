@@ -70,13 +70,18 @@ class HomeScheduleSection extends StatelessWidget {
             Widget scheduleContent;
             if (sortedItems.isEmpty && fallbackSchedules.isNotEmpty) {
               final isHorizontal = fallbackSchedules.length > 1;
+              final effectiveWidth =
+                  ImpalHorizontalScheduleList.resolveSnapPeekCardWidth(
+                availableWidth,
+                fallbackSchedules.length,
+              );
               final cardWidgets = <Widget>[];
               for (int i = 0; i < fallbackSchedules.length; i++) {
                 final isLast = i == fallbackSchedules.length - 1;
                 cardWidgets.add(_buildStaticScheduleCard(
                   context,
                   fallbackSchedules[i],
-                  cardWidth: availableWidth,
+                  cardWidth: effectiveWidth,
                   isHorizontal: isHorizontal,
                   isLast: isLast,
                 ));

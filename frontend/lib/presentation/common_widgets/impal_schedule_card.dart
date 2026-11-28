@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind, FontFeature;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -403,6 +404,14 @@ class ImpalHorizontalScheduleList extends StatefulWidget {
     this.customTimeFormatter,
   });
 
+  static double resolveSnapPeekCardWidth(double availableWidth, int itemCount) {
+    if (itemCount <= 1 || availableWidth <= 240.0) {
+      return availableWidth;
+    }
+    final maxForPeek = math.max(240.0, availableWidth - 48.0);
+    return (availableWidth * 0.84).clamp(240.0, maxForPeek);
+  }
+
   @override
   State<ImpalHorizontalScheduleList> createState() =>
       _ImpalHorizontalScheduleListState();
@@ -412,6 +421,14 @@ class _ImpalHorizontalScheduleListState
     extends State<ImpalHorizontalScheduleList> {
   late final ScrollController _scrollController;
   bool _didAutoScroll = false;
+
+  double get _effectiveCardWidth =>
+      ImpalHorizontalScheduleList.resolveSnapPeekCardWidth(
+        widget.cardWidth,
+        widget.schedules.length,
+      );
+
+  double get _pitch => _effectiveCardWidth + widget.cardSpacing;
 
   @override
   void initState() {
@@ -454,7 +471,7 @@ class _ImpalHorizontalScheduleListState
     }
 
     if (targetIndex > 0) {
-      final targetOffset = targetIndex * (widget.cardWidth + widget.cardSpacing);
+      final targetOffset = targetIndex * _pitch;
       final maxExtent = _scrollController.position.maxScrollExtent;
       final clampedOffset = targetOffset.clamp(0.0, maxExtent);
 
@@ -473,6 +490,11 @@ class _ImpalHorizontalScheduleListState
 
   @override
   Widget build(BuildContext context) {
+    final effectiveWidth = _effectiveCardWidth;
+    final pitch = _pitch;
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
+    final isSnapPeek = widget.schedules.length > 1;
+
     return ScrollConfiguration(
       behavior: ScrollConfiguration.of(context).copyWith(
         dragDevices: {
@@ -485,38 +507,149 @@ class _ImpalHorizontalScheduleListState
         key: widget.scrollKey,
         controller: _scrollController,
         scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
+        physics: isSnapPeek
+            ? _SnapPeekScrollPhysics(
+                itemExtent: pitch,
+                parent: const BouncingScrollPhysics(),
+              )
+            : const BouncingScrollPhysics(),
         clipBehavior: Clip.none,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (int i = 0; i < widget.schedules.length; i++)
-              ImpalScheduleCard(
-                schedule: widget.schedules[i],
-                isHorizontal: true,
-                isLast: i == widget.schedules.length - 1,
-                width: widget.cardWidth,
-                customTimeText: widget.customTimeFormatter != null
-                    ? widget.customTimeFormatter!(widget.schedules[i])
-                    : null,
-                onTap: widget.onCardTap != null
-                    ? () => widget.onCardTap!(widget.schedules[i])
-                    : (widget.onEdit != null
-                        ? () => widget.onEdit!(widget.schedules[i])
-                        : null),
-                onEdit: widget.onEdit != null
-                    ? () => widget.onEdit!(widget.schedules[i])
-                    : null,
-                onDelete: widget.onDelete != null
-                    ? () => widget.onDelete!(widget.schedules[i])
-                    : null,
-                onToggleAlert: widget.onToggleAlert != null
-                    ? () => widget.onToggleAlert!(widget.schedules[i])
-                    : null,
+              _SnapPeekCardWrapper(
+                index: i,
+                pitch: pitch,
+                controller: _scrollController,
+                enabled: isSnapPeek && !disableMotion,
+                child: ImpalScheduleCard(
+                  schedule: widget.schedules[i],
+                  isHorizontal: true,
+                  isLast: i == widget.schedules.length - 1,
+                  width: effectiveWidth,
+                  customTimeText: widget.customTimeFormatter != null
+                      ? widget.customTimeFormatter!(widget.schedules[i])
+                      : null,
+                  onTap: widget.onCardTap != null
+                      ? () => widget.onCardTap!(widget.schedules[i])
+                      : (widget.onEdit != null
+                          ? () => widget.onEdit!(widget.schedules[i])
+                          : null),
+                  onEdit: widget.onEdit != null
+                      ? () => widget.onEdit!(widget.schedules[i])
+                      : null,
+                  onDelete: widget.onDelete != null
+                      ? () => widget.onDelete!(widget.schedules[i])
+                      : null,
+                  onToggleAlert: widget.onToggleAlert != null
+                      ? () => widget.onToggleAlert!(widget.schedules[i])
+                      : null,
+                ),
               ),
           ],
         ),
       ),
     );
   }
+}
+
+class _SnapPeekCardWrapper extends StatelessWidget {
+  final int index;
+  final double pitch;
+  final ScrollController controller;
+  final bool enabled;
+  final Widget child;
+
+  const _SnapPeekCardWrapper({
+    required this.index,
+    required this.pitch,
+    required this.controller,
+    required this.enabled,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled || pitch <= 0) return child;
+
+    return AnimatedBuilder(
+      animation: controller,
+      child: RepaintBoundary(child: child),
+      builder: (context, cachedChild) {
+        final offset = controller.hasClients ? controller.offset : 0.0;
+        final currentPage = offset / pitch;
+        final distance = (index - currentPage).abs().clamp(0.0, 1.0);
+        final opacity = (1.0 - 0.30 * distance).clamp(0.70, 1.0);
+        final scale = 1.0 - 0.035 * distance;
+
+        return Opacity(
+          opacity: opacity,
+          child: Transform.scale(
+            scale: scale,
+            alignment: Alignment.centerLeft,
+            child: cachedChild,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SnapPeekScrollPhysics extends ScrollPhysics {
+  final double itemExtent;
+
+  const _SnapPeekScrollPhysics({
+    required this.itemExtent,
+    super.parent,
+  });
+
+  @override
+  _SnapPeekScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return _SnapPeekScrollPhysics(
+      itemExtent: itemExtent,
+      parent: buildParent(ancestor),
+    );
+  }
+
+  double _getTargetPixels(
+    ScrollMetrics position,
+    Tolerance tolerance,
+    double velocity,
+  ) {
+    double page = position.pixels / itemExtent;
+    if (velocity < -tolerance.velocity) {
+      page -= 0.5;
+    } else if (velocity > tolerance.velocity) {
+      page += 0.5;
+    }
+    return (page.roundToDouble() * itemExtent)
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    if ((velocity <= 0.0 && position.pixels <= position.minScrollExtent) ||
+        (velocity >= 0.0 && position.pixels >= position.maxScrollExtent)) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+    final tolerance = toleranceFor(position);
+    final target = _getTargetPixels(position, tolerance, velocity);
+    if (target != position.pixels) {
+      return ScrollSpringSimulation(
+        spring,
+        position.pixels,
+        target,
+        velocity,
+        tolerance: tolerance,
+      );
+    }
+    return null;
+  }
+
+  @override
+  bool get allowImplicitScrolling => false;
 }
