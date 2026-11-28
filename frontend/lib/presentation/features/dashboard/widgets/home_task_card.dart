@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../../core/widgets/task_accordion_reveal.dart';
 import '../../../../core/widgets/task_card_tag_list.dart';
 import '../../../../core/widgets/task_swipe_reveal_action.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
@@ -30,62 +31,40 @@ class HomeTaskCard extends StatefulWidget {
   State<HomeTaskCard> createState() => _HomeTaskCardState();
 }
 
-class _HomeTaskCardState extends State<HomeTaskCard> {
-  late bool _isExpanded;
-
+class _HomeTaskCardState extends State<HomeTaskCard>
+    with SingleTickerProviderStateMixin, OneAtATimeAccordionMixin<HomeTaskCard> {
   @override
   void initState() {
     super.initState();
-    _isExpanded = widget.isInitiallyExpanded;
+    initAccordion(initiallyExpanded: widget.isInitiallyExpanded);
   }
 
-  void _toggleExpanded() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-    });
+  @override
+  void dispose() {
+    disposeAccordion();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final task = widget.task;
-    final disableMotion = MediaQuery.disableAnimationsOf(context);
 
     final isGroup = (task.members != null && task.members!.isNotEmpty) ||
         task.tags.any((t) => t.label.toLowerCase() == 'kelompok');
 
-    final cardContent = RepaintBoundary(
-      child: AnimatedContainer(
-        width: double.infinity,
-        duration: disableMotion ? Duration.zero : const Duration(milliseconds: 260),
-        curve: Curves.easeInOutCubic,
-        margin: EdgeInsets.only(bottom: widget.isLast ? 0 : 10),
-        decoration: BoxDecoration(
-          color: AppColors.bgCard,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: _isExpanded ? AppColors.borderMedium : AppColors.borderSubtle,
-            width: _isExpanded ? 1.0 : 0.6,
-          ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x33000000),
-              blurRadius: 10,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: _toggleExpanded,
-          splashColor: Colors.transparent,
-          highlightColor: Colors.white.withValues(alpha: 0.04),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // 1. COLLAPSED VIEW (Exact HomeTaskCard Structure)
+    final cardBody = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: toggleAccordion,
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 1. COLLAPSED VIEW (Exact HomeTaskCard Structure)
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -244,21 +223,15 @@ class _HomeTaskCardState extends State<HomeTaskCard> {
                   const SizedBox(height: 8),
                   TaskCardTagList(
                     itemCount: task.tags.length,
-                    isExpanded: _isExpanded,
+                    isExpanded: isAccordionExpanded,
                     itemBuilder: (_, index) => _buildTag(task.tags[index]),
                   ),
                 ],
 
-                // 2. EXPANDED DETAIL SECTION ("card nya memanjang")
-                AnimatedCrossFade(
-                  duration: disableMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 260),
-                  crossFadeState: _isExpanded
-                      ? CrossFadeState.showSecond
-                      : CrossFadeState.showFirst,
-                  firstChild: const SizedBox(width: double.infinity, height: 0),
-                  secondChild: Padding(
+                // 2. EXPANDED DETAIL SECTION (One-at-a-Time smooth glide)
+                TaskAccordionReveal(
+                  animation: accordionAnimation,
+                  child: Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -432,6 +405,36 @@ class _HomeTaskCardState extends State<HomeTaskCard> {
             ),
           ),
         ),
+      );
+
+    final cardContent = RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: accordionAnimation,
+        child: cardBody,
+        builder: (context, cachedChild) {
+          final p = accordionAnimation.value.clamp(0.0, 1.0);
+          return Container(
+            width: double.infinity,
+            margin: EdgeInsets.only(bottom: widget.isLast ? 0 : 10),
+            decoration: BoxDecoration(
+              color: Color.lerp(AppColors.bgCard, const Color(0xFF373E4F), p),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: Color.lerp(AppColors.borderSubtle, AppColors.borderMedium, p)!,
+                width: 0.6 + 0.4 * p,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2 + 0.12 * p),
+                  blurRadius: 10 + 4 * p,
+                  offset: Offset(0, 3 + 2 * p),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: cachedChild,
+          );
+        },
       ),
     );
 

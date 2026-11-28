@@ -2,20 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../../core/widgets/task_accordion_reveal.dart';
 import '../../../../core/widgets/task_card_tag_list.dart';
 import '../../../../core/widgets/task_swipe_reveal_action.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../models/team_member_model.dart';
 import '../models/team_task_model.dart';
 
-/// Card component representing a single team task on the team dashboard.
-class TeamTaskCard extends StatelessWidget {
+/// Card component representing a single team task on the team dashboard,
+/// supporting One-at-a-Time accordion expansion on tap.
+class TeamTaskCard extends StatefulWidget {
   final TeamTaskModel task;
   final VoidCallback? onTap;
   final VoidCallback? onEdit;
   final VoidCallback? onToggleCompletion;
   final bool isAssignedToCurrentUser;
   final bool enablePeekHint;
+  final bool isInitiallyExpanded;
 
   const TeamTaskCard({
     super.key,
@@ -25,10 +28,29 @@ class TeamTaskCard extends StatelessWidget {
     this.onToggleCompletion,
     this.isAssignedToCurrentUser = true,
     this.enablePeekHint = false,
+    this.isInitiallyExpanded = false,
   });
 
+  @override
+  State<TeamTaskCard> createState() => _TeamTaskCardState();
+}
+
+class _TeamTaskCardState extends State<TeamTaskCard>
+    with SingleTickerProviderStateMixin, OneAtATimeAccordionMixin<TeamTaskCard> {
+  @override
+  void initState() {
+    super.initState();
+    initAccordion(initiallyExpanded: widget.isInitiallyExpanded);
+  }
+
+  @override
+  void dispose() {
+    disposeAccordion();
+    super.dispose();
+  }
+
   List<TeamMemberModel> _resolveAssignedMembers() {
-    final names = task.assignedTo
+    final names = widget.task.assignedTo
         .split(',')
         .map((s) => s.trim())
         .where((s) => s.isNotEmpty)
@@ -38,13 +60,15 @@ class TeamTaskCard extends StatelessWidget {
       return [
         TeamMemberModel(
           id: 'default',
-          name: task.assignedTo.isEmpty ? 'Unassigned' : task.assignedTo,
-          avatarColor: task.assigneeColor,
+          name: widget.task.assignedTo.isEmpty
+              ? 'Unassigned'
+              : widget.task.assignedTo,
+          avatarColor: widget.task.assigneeColor,
         ),
       ];
     }
 
-    final colors = task.colors;
+    final colors = widget.task.colors;
     final members = <TeamMemberModel>[];
 
     for (int i = 0; i < names.length; i++) {
@@ -62,7 +86,7 @@ class TeamTaskCard extends StatelessWidget {
       } else {
         final color = i < colors.length
             ? colors[i]
-            : (i == 0 ? task.assigneeColor : const Color(0xFF63CDDA));
+            : (i == 0 ? widget.task.assigneeColor : const Color(0xFF63CDDA));
         members.add(TeamMemberModel(id: 'member_$i', name: name, avatarColor: color));
       }
     }
@@ -79,7 +103,7 @@ class TeamTaskCard extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(
           color: hasOverlapBorder
-              ? (task.isDone ? const Color(0xFF252932) : AppColors.bgCard)
+              ? (widget.task.isDone ? const Color(0xFF252932) : AppColors.bgCard)
               : const Color(0xFF434A59),
           width: hasOverlapBorder ? 2.0 : 1.5,
         ),
@@ -96,6 +120,7 @@ class TeamTaskCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final task = widget.task;
     Color priorityColor;
     Color priorityTextColor;
     String priorityText;
@@ -129,29 +154,15 @@ class TeamTaskCard extends StatelessWidget {
       priorityTextColor = const Color(0xFF8E95A5);
     }
 
-    final cardContent = Material(
+    final cardBody = Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: onTap,
+        onTap: toggleAccordion,
         borderRadius: BorderRadius.circular(16),
-        child: Container(
-          width: double.infinity,
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-          decoration: BoxDecoration(
-            color: task.isDone ? const Color(0xFF252932) : AppColors.bgCard,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: task.isDone ? const Color(0xFF383E4C) : Colors.transparent,
-              width: 0.8,
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x33000000),
-                blurRadius: 10,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -322,7 +333,7 @@ class TeamTaskCard extends StatelessWidget {
                   Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      onTap: onEdit ?? onTap,
+                      onTap: widget.onEdit ?? widget.onTap,
                       borderRadius: BorderRadius.circular(6),
                       child: SizedBox(
                         width: 28,
@@ -343,6 +354,7 @@ class TeamTaskCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 TaskCardTagList(
                   itemCount: task.tags.length,
+                  isExpanded: isAccordionExpanded,
                   isMuted: task.isDone,
                   badgeFontSize: 10,
                   badgePadding: const EdgeInsets.symmetric(
@@ -379,13 +391,135 @@ class TeamTaskCard extends StatelessWidget {
                   },
                 ),
               ],
+              TaskAccordionReveal(
+                animation: accordionAnimation,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Divider(height: 1, color: AppColors.borderSubtle),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Assigned Members',
+                        style: TextStyle(
+                          color: AppColors.textWhite,
+                          fontSize: context.rFont(11.5, min: 10.5, max: 13),
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        task.assignedTo.isEmpty ? 'Unassigned' : task.assignedTo,
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: context.rFont(12, min: 11, max: 13.5),
+                          fontFamily: 'Inter',
+                          height: 1.3,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Description',
+                        style: TextStyle(
+                          color: AppColors.textWhite,
+                          fontSize: context.rFont(11.5, min: 10.5, max: 13),
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        (task.description != null &&
+                                task.description!.trim().isNotEmpty)
+                            ? task.description!.trim()
+                            : 'No additional description',
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: context.rFont(12, min: 11, max: 13.5),
+                          fontFamily: 'Inter',
+                          height: 1.35,
+                        ),
+                      ),
+                      if (task.rubricComponentName != null &&
+                          task.rubricComponentName!.trim().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          'Rubric: ${task.rubricComponentName}'
+                          '${task.gradeWeightPercent != null ? ' (${task.gradeWeightPercent}%)' : ''}',
+                          style: TextStyle(
+                            color: AppColors.mintAccent,
+                            fontSize: context.rFont(11.5, min: 10.5, max: 13),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                      if (!widget.isAssignedToCurrentUser) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          '*Assigned to ${task.assignedTo}. Only assigned members can complete this task.',
+                          style: TextStyle(
+                            color: const Color(0xFFEB6161),
+                            fontSize: context.rFont(11, min: 10, max: 12.5),
+                            fontFamily: 'Inter',
+                            fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
 
-    if (onToggleCompletion == null) {
+    final cardContent = RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: accordionAnimation,
+        child: cardBody,
+        builder: (context, cachedChild) {
+          final p = accordionAnimation.value.clamp(0.0, 1.0);
+          final baseBg =
+              task.isDone ? const Color(0xFF252932) : AppColors.bgCard;
+          final openBg =
+              task.isDone ? const Color(0xFF2B303C) : const Color(0xFF373E4F);
+          final baseBorder =
+              task.isDone ? const Color(0xFF383E4C) : Colors.transparent;
+          final openBorder =
+              task.isDone ? const Color(0xFF474E60) : AppColors.borderMedium;
+
+          return Container(
+            width: double.infinity,
+            decoration: BoxDecoration(
+              color: Color.lerp(baseBg, openBg, p),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: Color.lerp(baseBorder, openBorder, p)!,
+                width: 0.8 + 0.2 * p,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2 + 0.12 * p),
+                  blurRadius: 10 + 4 * p,
+                  offset: Offset(0, 3 + 2 * p),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: cachedChild,
+          );
+        },
+      ),
+    );
+
+    if (widget.onToggleCompletion == null) {
       return cardContent;
     }
 
@@ -394,10 +528,10 @@ class TeamTaskCard extends StatelessWidget {
       taskTitle: task.title,
       enabled: true,
       isCompleted: task.isDone,
-      isActionLocked: !isAssignedToCurrentUser,
-      enablePeekHint: enablePeekHint,
-      onEdit: onEdit,
-      onDone: onToggleCompletion,
+      isActionLocked: !widget.isAssignedToCurrentUser,
+      enablePeekHint: widget.enablePeekHint,
+      onEdit: widget.onEdit ?? widget.onTap,
+      onDone: widget.onToggleCompletion,
       onLockedAttempt: () {
         HapticFeedback.vibrate();
         PopUpPemberitahuan.taskAccessDenied(context,

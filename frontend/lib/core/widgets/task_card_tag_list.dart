@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
+import 'task_accordion_reveal.dart';
 
 /// Displays up to [maxVisible] task tags in a single horizontal row on mobile
 /// task cards, appending a `+N` overflow badge on the same row when more tags exist.
@@ -39,15 +40,31 @@ class _TaskCardTagListState extends State<TaskCardTagList> {
 
     final hasOverflow = widget.itemCount > widget.maxVisible;
     final showAll = widget.isExpanded || _showAllInline || !hasOverflow;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
+    Widget wrapWithSmoothResize(Widget content) {
+      return AnimatedSize(
+        duration: reduceMotion
+            ? Duration.zero
+            : OneAtATimeAccordionMixin.glideDuration,
+        curve: OneAtATimeAccordionMixin.smoothGlide,
+        alignment: Alignment.topLeft,
+        clipBehavior: Clip.hardEdge,
+        child: content,
+      );
+    }
 
     if (showAll) {
-      return Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          for (int i = 0; i < widget.itemCount; i++) widget.itemBuilder(context, i),
-        ],
+      return wrapWithSmoothResize(
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (int i = 0; i < widget.itemCount; i++)
+              widget.itemBuilder(context, i),
+          ],
+        ),
       );
     }
 
@@ -90,42 +107,44 @@ class _TaskCardTagListState extends State<TaskCardTagList> {
       ),
     );
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (!constraints.hasBoundedWidth) {
+    return wrapWithSmoothResize(
+      LayoutBuilder(
+        builder: (context, constraints) {
+          if (!constraints.hasBoundedWidth) {
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (int i = 0; i < widget.maxVisible; i++) ...[
+                  widget.itemBuilder(context, i),
+                  const SizedBox(width: 6),
+                ],
+                overflowBadge,
+              ],
+            );
+          }
+
+          final firstCap = math.max(56.0, constraints.maxWidth * 0.42);
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               for (int i = 0; i < widget.maxVisible; i++) ...[
-                widget.itemBuilder(context, i),
+                if (i == widget.maxVisible - 1)
+                  Flexible(
+                    fit: FlexFit.loose,
+                    child: widget.itemBuilder(context, i),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: firstCap),
+                    child: widget.itemBuilder(context, i),
+                  ),
                 const SizedBox(width: 6),
               ],
               overflowBadge,
             ],
           );
-        }
-
-        final firstCap = math.max(56.0, constraints.maxWidth * 0.42);
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (int i = 0; i < widget.maxVisible; i++) ...[
-              if (i == widget.maxVisible - 1)
-                Flexible(
-                  fit: FlexFit.loose,
-                  child: widget.itemBuilder(context, i),
-                )
-              else
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: firstCap),
-                  child: widget.itemBuilder(context, i),
-                ),
-              const SizedBox(width: 6),
-            ],
-            overflowBadge,
-          ],
-        );
-      },
+        },
+      ),
     );
   }
 }

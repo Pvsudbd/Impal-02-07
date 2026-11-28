@@ -540,6 +540,10 @@ class TagFilterStrip extends StatelessWidget {
   final bool scrollable;
   final List<Widget> leadingChips;
 
+  /// When non-null, only tags whose lowercase label appears in this set
+  /// (or matches [selectedTag]) are displayed. Used on Home to hide unused tags.
+  final Set<String>? visibleTagLabels;
+
   const TagFilterStrip({
     super.key,
     required this.selectedTag,
@@ -548,6 +552,7 @@ class TagFilterStrip extends StatelessWidget {
     this.showAddButton = false,
     this.scrollable = false,
     this.leadingChips = const [],
+    this.visibleTagLabels,
   });
 
   void _handleDeleteTag(BuildContext context, CustomTagModel tag) {
@@ -569,7 +574,18 @@ class TagFilterStrip extends StatelessWidget {
     return ListenableBuilder(
       listenable: TaskTagRepository(),
       builder: (context, _) {
-        final tags = TaskTagRepository().tags;
+        final allTags = TaskTagRepository().tags;
+        final normalizedVisible = visibleTagLabels
+            ?.map((e) => e.trim().toLowerCase())
+            .toSet();
+        final activeLower = selectedTag?.trim().toLowerCase();
+        final tags = normalizedVisible == null
+            ? allTags
+            : allTags.where((tag) {
+                final lower = tag.label.trim().toLowerCase();
+                return normalizedVisible.contains(lower) ||
+                    (activeLower != null && activeLower == lower);
+              }).toList();
         final chipWidgets = <Widget>[
           ...leadingChips,
           if (includeAllOption)

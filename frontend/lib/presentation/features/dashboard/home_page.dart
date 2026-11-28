@@ -391,6 +391,10 @@ class _HomePageState extends State<HomePage> {
                     .length,
                 teamCount:
                     _tasks.where((t) => !t.isCompleted && t.isTeamTask).length,
+                usedTagLabels: _tasks
+                    .where((t) => !t.isCompleted)
+                    .expand((t) => t.tags.map((tag) => tag.label.trim().toLowerCase()))
+                    .toSet(),
               ),
               const SizedBox(height: 16),
               _buildAiSmartPriorityBanner(),
@@ -1480,6 +1484,9 @@ class _HomePageState extends State<HomePage> {
           collegeCount: collegeCount,
           personalCount: personalCount,
           teamCount: teamCount,
+          usedTagLabels: activeTasks
+              .expand((t) => t.tags.map((tag) => tag.label.trim().toLowerCase()))
+              .toSet(),
           selectedCategory: _selectedCategory,
           onCategorySelected: (cat) {
             setState(() => _selectedCategory = cat);

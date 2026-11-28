@@ -17,6 +17,7 @@ class DesktopOngoingTasksSection extends StatelessWidget {
   final int? collegeCount;
   final int? personalCount;
   final int? teamCount;
+  final Set<String>? usedTagLabels;
   final String selectedCategory;
   final ValueChanged<String> onCategorySelected;
   final VoidCallback onSeeAllTap;
@@ -31,6 +32,7 @@ class DesktopOngoingTasksSection extends StatelessWidget {
     this.collegeCount,
     this.personalCount,
     this.teamCount,
+    this.usedTagLabels,
     required this.selectedCategory,
     required this.onCategorySelected,
     required this.onSeeAllTap,
@@ -77,7 +79,17 @@ class DesktopOngoingTasksSection extends StatelessWidget {
     return ListenableBuilder(
       listenable: TaskTagRepository(),
       builder: (context, _) {
-        final repoTags = TaskTagRepository().tags;
+        final allRepoTags = TaskTagRepository().tags;
+        final normalizedUsed = usedTagLabels
+            ?.map((e) => e.trim().toLowerCase())
+            .toSet();
+        final selectedLower = selectedCategory.trim().toLowerCase();
+        final repoTags = normalizedUsed == null
+            ? allRepoTags
+            : allRepoTags.where((t) {
+                final lower = t.label.trim().toLowerCase();
+                return normalizedUsed.contains(lower) || lower == selectedLower;
+              }).toList();
         final categories = <String>[
           'All',
           'College',

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../../core/widgets/task_accordion_reveal.dart';
 import '../../../../core/widgets/task_card_tag_list.dart';
 import '../../../../core/widgets/task_swipe_reveal_action.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
@@ -38,25 +39,25 @@ class TaskExpandableCard extends StatefulWidget {
   State<TaskExpandableCard> createState() => _TaskExpandableCardState();
 }
 
-class _TaskExpandableCardState extends State<TaskExpandableCard> {
-  late bool _isExpanded;
-
+class _TaskExpandableCardState extends State<TaskExpandableCard>
+    with
+        SingleTickerProviderStateMixin,
+        OneAtATimeAccordionMixin<TaskExpandableCard> {
   @override
   void initState() {
     super.initState();
-    _isExpanded = widget.isInitiallyExpanded;
+    initAccordion(initiallyExpanded: widget.isInitiallyExpanded);
   }
 
-  void _toggleExpanded() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-    });
+  @override
+  void dispose() {
+    disposeAccordion();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final task = widget.task;
-    final disableMotion = MediaQuery.disableAnimationsOf(context);
 
     final isGroup = task.isTeamTask;
     final double? effectiveProgress = !isGroup && task.progressPercent != null
@@ -64,38 +65,16 @@ class _TaskExpandableCardState extends State<TaskExpandableCard> {
         : null;
     final isUrgent = task.priority == TaskPriorityLevel.high;
 
-    final cardContent = RepaintBoundary(
-      child: AnimatedContainer(
-        width: double.infinity,
-        duration: disableMotion ? Duration.zero : const Duration(milliseconds: 260),
-        curve: Curves.easeInOutCubic,
-        margin: EdgeInsets.only(bottom: widget.isLast ? 0 : 10),
-        decoration: BoxDecoration(
-          color: task.isCompleted ? const Color(0xFF252932) : AppColors.bgCard,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: task.isCompleted
-                ? const Color(0xFF383E4C)
-                : (_isExpanded ? AppColors.borderMedium : AppColors.borderSubtle),
-            width: _isExpanded ? 1.0 : 0.8,
-          ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x33000000),
-              blurRadius: 10,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: _toggleExpanded,
-          splashColor: Colors.transparent,
-          highlightColor: Colors.white.withValues(alpha: 0.04),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final cardBody = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: toggleAccordion,
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 // 1. COLLAPSED VIEW (Exact HomeTaskCard Structure)
@@ -291,22 +270,16 @@ class _TaskExpandableCardState extends State<TaskExpandableCard> {
                   const SizedBox(height: 8),
                   TaskCardTagList(
                     itemCount: task.tags.length,
-                    isExpanded: _isExpanded,
+                    isExpanded: isAccordionExpanded,
                     isMuted: task.isCompleted,
                     itemBuilder: (_, index) => _buildTag(task.tags[index]),
                   ),
                 ],
 
-                // 2. EXPANDED DETAIL SECTION ("card nya memanjang")
-                AnimatedCrossFade(
-                  duration: disableMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 260),
-                  crossFadeState: _isExpanded
-                      ? CrossFadeState.showSecond
-                      : CrossFadeState.showFirst,
-                  firstChild: const SizedBox(width: double.infinity, height: 0),
-                  secondChild: Padding(
+                // 2. EXPANDED DETAIL SECTION (One-at-a-Time smooth glide)
+                TaskAccordionReveal(
+                  animation: accordionAnimation,
+                  child: Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -486,6 +459,46 @@ class _TaskExpandableCardState extends State<TaskExpandableCard> {
             ),
           ),
         ),
+      );
+
+    final cardContent = RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: accordionAnimation,
+        child: cardBody,
+        builder: (context, cachedChild) {
+          final p = accordionAnimation.value.clamp(0.0, 1.0);
+          final baseBg =
+              task.isCompleted ? const Color(0xFF252932) : AppColors.bgCard;
+          final openBg = task.isCompleted
+              ? const Color(0xFF2B303C)
+              : const Color(0xFF373E4F);
+          final baseBorder =
+              task.isCompleted ? const Color(0xFF383E4C) : AppColors.borderSubtle;
+          final openBorder =
+              task.isCompleted ? const Color(0xFF474E60) : AppColors.borderMedium;
+
+          return Container(
+            width: double.infinity,
+            margin: EdgeInsets.only(bottom: widget.isLast ? 0 : 10),
+            decoration: BoxDecoration(
+              color: Color.lerp(baseBg, openBg, p),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: Color.lerp(baseBorder, openBorder, p)!,
+                width: 0.8 + 0.2 * p,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2 + 0.12 * p),
+                  blurRadius: 10 + 4 * p,
+                  offset: Offset(0, 3 + 2 * p),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: cachedChild,
+          );
+        },
       ),
     );
 

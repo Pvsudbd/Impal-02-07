@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
+import '../../../../../core/widgets/task_accordion_reveal.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../models/dashboard_models.dart';
 
@@ -34,13 +35,20 @@ class DesktopTaskGridCard extends StatefulWidget {
   State<DesktopTaskGridCard> createState() => _DesktopTaskGridCardState();
 }
 
-class _DesktopTaskGridCardState extends State<DesktopTaskGridCard> {
-  late bool _isExpanded;
-
+class _DesktopTaskGridCardState extends State<DesktopTaskGridCard>
+    with
+        SingleTickerProviderStateMixin,
+        OneAtATimeAccordionMixin<DesktopTaskGridCard> {
   @override
   void initState() {
     super.initState();
-    _isExpanded = widget.initiallyExpanded;
+    initAccordion(initiallyExpanded: widget.initiallyExpanded);
+  }
+
+  @override
+  void dispose() {
+    disposeAccordion();
+    super.dispose();
   }
 
   String get _stableId =>
@@ -58,7 +66,6 @@ class _DesktopTaskGridCardState extends State<DesktopTaskGridCard> {
         : AppColors.mintAccent;
     final hasPriorityBadge =
         widget.priorityLabel != null && widget.priorityLabel!.trim().isNotEmpty;
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
     final double titleRightPadding =
         (hasPriorityBadge ? 154.0 : 94.0) + (!task.isAlertEnabled ? 18.0 : 0.0);
@@ -68,7 +75,7 @@ class _DesktopTaskGridCardState extends State<DesktopTaskGridCard> {
         color: AppColors.bgCard,
         borderRadius: BorderRadius.circular(20),
         child: InkWell(
-          onTap: widget.onTap,
+          onTap: toggleAccordion,
           borderRadius: BorderRadius.circular(20),
           hoverColor: Colors.white.withValues(alpha: 0.03),
           child: Container(
@@ -86,13 +93,7 @@ class _DesktopTaskGridCardState extends State<DesktopTaskGridCard> {
                 width: 0.8,
               ),
             ),
-            child: AnimatedSize(
-              duration: disableAnimations
-                  ? Duration.zero
-                  : const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: Column(
+            child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -187,21 +188,27 @@ class _DesktopTaskGridCardState extends State<DesktopTaskGridCard> {
                             ),
                             const SizedBox(width: 4),
                             Tooltip(
-                              message:
-                                  _isExpanded ? 'Hide details' : 'Show details',
+                              message: isAccordionExpanded
+                                  ? 'Hide details'
+                                  : 'Show details',
                               child: InkWell(
                                 key: ValueKey('desktop_task_expand_$_stableId'),
-                                onTap: () =>
-                                    setState(() => _isExpanded = !_isExpanded),
+                                onTap: toggleAccordion,
                                 borderRadius: BorderRadius.circular(999),
                                 child: Padding(
                                   padding: const EdgeInsets.all(2),
-                                  child: Icon(
-                                    _isExpanded
-                                        ? Icons.keyboard_arrow_up_rounded
-                                        : Icons.keyboard_arrow_down_rounded,
-                                    size: 16,
-                                    color: AppColors.textMuted,
+                                  child: AnimatedBuilder(
+                                    animation: accordionAnimation,
+                                    builder: (context, _) {
+                                      return Transform.rotate(
+                                        angle: accordionAnimation.value * math.pi,
+                                        child: const Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          size: 16,
+                                          color: AppColors.textMuted,
+                                        ),
+                                      );
+                                    },
                                   ),
                                 ),
                               ),
@@ -372,182 +379,188 @@ class _DesktopTaskGridCardState extends State<DesktopTaskGridCard> {
                     ],
                   ),
 
-                  // Expandable mobile-parity detail breakdown
-                  if (_isExpanded) ...[
-                    const SizedBox(height: 12),
-                    const Divider(height: 1, color: Color(0xFF282B36)),
-                    const SizedBox(height: 10),
-                    if (isGroup && task.groupMembers.isNotEmpty) ...[
-                      const Text(
-                        'Group Member :',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      for (final member in task.groupMembers)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 4, bottom: 2),
-                          child: Text(
-                            '• $member',
+                  // Expandable mobile-parity detail breakdown (One at a Time)
+                  TaskAccordionReveal(
+                    animation: accordionAnimation,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 12),
+                        const Divider(height: 1, color: Color(0xFF282B36)),
+                        const SizedBox(height: 10),
+                        if (isGroup && task.groupMembers.isNotEmpty) ...[
+                          const Text(
+                            'Group Member :',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          for (final member in task.groupMembers)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 4, bottom: 2),
+                              child: Text(
+                                '• $member',
+                                style: const TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: 11,
+                                  fontFamily: 'Inter',
+                                ),
+                              ),
+                            ),
+                          const SizedBox(height: 8),
+                        ],
+                        if (task.isCollegeTask && task.course.isNotEmpty) ...[
+                          Text(
+                            'Course : ${task.course}',
                             style: const TextStyle(
                               color: AppColors.textMuted,
                               fontSize: 11,
                               fontFamily: 'Inter',
                             ),
                           ),
-                        ),
-                      const SizedBox(height: 8),
-                    ],
-                    if (task.isCollegeTask && task.course.isNotEmpty) ...[
-                      Text(
-                        'Course : ${task.course}',
-                        style: const TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 11,
-                          fontFamily: 'Inter',
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                    ],
-                    Text(
-                      'Date Created : ${task.dateCreated}',
-                      style: const TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 11,
-                        fontFamily: 'Inter',
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 4,
-                      children: [
-                        const Text(
-                          'Centeroid Defuzzyfication :',
-                          style: TextStyle(
+                          const SizedBox(height: 4),
+                        ],
+                        Text(
+                          'Date Created : ${task.dateCreated}',
+                          style: const TextStyle(
                             color: AppColors.textMuted,
                             fontSize: 11,
                             fontFamily: 'Inter',
-                          ),
-                        ),
-                        Text(
-                          task.centroidDefuzzification,
-                          style: const TextStyle(
-                            color: Color(0xFF6EE7B7),
-                            fontSize: 11,
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
                             fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
-                        Text(
-                          task.centroidScale,
-                          style: const TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: 10.5,
-                            fontFamily: 'Inter',
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (task.warningNotice.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        task.warningNotice,
-                        style: const TextStyle(
-                          color: Color(0xFFEB6161),
-                          fontSize: 10.5,
-                          fontFamily: 'Inter',
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            key: ValueKey('desktop_task_edit_btn_$_stableId'),
-                            onPressed: widget.onTap,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(
-                                color: AppColors.borderSubtle,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            icon: const Icon(Icons.edit_outlined, size: 14),
-                            label: const Text(
-                              'Edit',
+                        const SizedBox(height: 4),
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 4,
+                          children: [
+                            const Text(
+                              'Centeroid Defuzzyfication :',
                               style: TextStyle(
-                                fontSize: 11.5,
+                                color: AppColors.textMuted,
+                                fontSize: 11,
                                 fontFamily: 'Inter',
-                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                          ),
+                            Text(
+                              task.centroidDefuzzification,
+                              style: const TextStyle(
+                                color: Color(0xFF6EE7B7),
+                                fontSize: 11,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                            Text(
+                              task.centroidScale,
+                              style: const TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 10.5,
+                                fontFamily: 'Inter',
+                              ),
+                            ),
+                          ],
                         ),
-                        if (widget.onToggleComplete != null) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              key: ValueKey(
-                                'desktop_task_complete_btn_$_stableId',
-                              ),
-                              onPressed: () {
-                                if (isParentTeamProject && !task.isCompleted) {
-                                  PopUpPemberitahuan.teamProjectWarning(context);
-                                  return;
-                                }
-                                widget.onToggleComplete!.call();
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: task.isCompleted
-                                    ? const Color(0xFF5B93FF)
-                                    : PopUpPemberitahuan.positiveColor,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 8,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              icon: Icon(
-                                task.isCompleted
-                                    ? Icons.replay_rounded
-                                    : Icons.task_alt_rounded,
-                                size: 14,
-                              ),
-                              label: Text(
-                                task.isCompleted ? 'Reopen' : 'Done',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
+                        if (task.warningNotice.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            task.warningNotice,
+                            style: const TextStyle(
+                              color: Color(0xFFEB6161),
+                              fontSize: 10.5,
+                              fontFamily: 'Inter',
+                              fontStyle: FontStyle.italic,
                             ),
                           ),
                         ],
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                key: ValueKey('desktop_task_edit_btn_$_stableId'),
+                                onPressed: widget.onTap,
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.white,
+                                  side: const BorderSide(
+                                    color: AppColors.borderSubtle,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.edit_outlined, size: 14),
+                                label: const Text(
+                                  'Edit',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontFamily: 'Inter',
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (widget.onToggleComplete != null) ...[
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: ElevatedButton.icon(
+                                  key: ValueKey(
+                                    'desktop_task_complete_btn_$_stableId',
+                                  ),
+                                  onPressed: () {
+                                    if (isParentTeamProject && !task.isCompleted) {
+                                      PopUpPemberitahuan.teamProjectWarning(context);
+                                      return;
+                                    }
+                                    widget.onToggleComplete!.call();
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: task.isCompleted
+                                        ? const Color(0xFF5B93FF)
+                                        : PopUpPemberitahuan.positiveColor,
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  icon: Icon(
+                                    task.isCompleted
+                                        ? Icons.replay_rounded
+                                        : Icons.task_alt_rounded,
+                                    size: 14,
+                                  ),
+                                  label: Text(
+                                    task.isCompleted ? 'Reopen' : 'Done',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontFamily: 'Inter',
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ],
                     ),
-                  ],
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         ),

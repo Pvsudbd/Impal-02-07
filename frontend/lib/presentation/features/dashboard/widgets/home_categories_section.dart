@@ -14,6 +14,7 @@ class HomeCategoriesSection extends StatelessWidget {
   final int? collegeCount;
   final int? personalCount;
   final int? teamCount;
+  final Set<String>? usedTagLabels;
 
   const HomeCategoriesSection({
     super.key,
@@ -24,6 +25,7 @@ class HomeCategoriesSection extends StatelessWidget {
     this.collegeCount,
     this.personalCount,
     this.teamCount,
+    this.usedTagLabels,
   });
 
   String? get _activeTagFilter {
@@ -98,6 +100,7 @@ class HomeCategoriesSection extends StatelessWidget {
                 selectedTag: _activeTagFilter,
                 scrollable: true,
                 leadingChips: rootPills,
+                visibleTagLabels: usedTagLabels,
                 onTagSelected: (tagLabel) {
                   onCategorySelected(tagLabel ?? 'All');
                 },

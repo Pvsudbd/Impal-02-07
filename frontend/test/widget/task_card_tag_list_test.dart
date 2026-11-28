@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impal_smart_todolist/core/widgets/task_card_tag_list.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/models/dashboard_models.dart';
+import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_categories_section.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_task_card.dart';
+import 'package:impal_smart_todolist/presentation/features/task/models/tag_repository.dart';
 import 'package:impal_smart_todolist/presentation/features/task/models/task_item_model.dart';
 import 'package:impal_smart_todolist/presentation/features/task/widgets/task_expandable_card.dart';
+import 'package:impal_smart_todolist/presentation/features/task/widgets/task_tag_picker.dart';
 import 'package:impal_smart_todolist/presentation/features/team/models/team_task_model.dart';
 import 'package:impal_smart_todolist/presentation/features/team/widgets/team_task_card.dart';
 
@@ -138,6 +141,71 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Testing'), findsOneWidget);
       expect(find.text('+1'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'HomeCategoriesSection hides unused tags while TaskPage TagFilterStrip shows all tags',
+    (tester) async {
+      TaskTagRepository().resetToDefaults();
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [
+                HomeCategoriesSection(
+                  categories: const [
+                    CategoryItem(name: 'College', count: '1', icon: Icons.school),
+                    CategoryItem(name: 'Personal', count: '0', icon: Icons.person),
+                  ],
+                  selectedCategory: 'All',
+                  onCategorySelected: (_) {},
+                  usedTagLabels: const {'figma'},
+                ),
+                const SizedBox(height: 16),
+                TagFilterStrip(
+                  selectedTag: null,
+                  includeAllOption: true,
+                  onTagSelected: (_) {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // HomeCategoriesSection only shows 'Figma' (used) and hides unused tags ('Code', 'Backend', 'Research').
+      expect(
+        find.descendant(
+          of: find.byType(HomeCategoriesSection),
+          matching: find.text('Figma'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(HomeCategoriesSection),
+          matching: find.text('Research'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(HomeCategoriesSection),
+          matching: find.text('Backend'),
+        ),
+        findsNothing,
+      );
+
+      // TaskPage's standalone TagFilterStrip (visibleTagLabels: null) still shows all tags.
+      expect(find.text('Research'), findsOneWidget);
+      expect(find.text('Backend'), findsOneWidget);
     },
   );
 }
