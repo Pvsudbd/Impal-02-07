@@ -1117,13 +1117,17 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
     );
   }
 
-  void _handleTaskToggleCompletion(TeamTaskModel task) {
+  void _handleTaskToggleCompletion(
+    TeamTaskModel task, {
+    bool suppressSingleCompletionPopup = false,
+  }) {
     HapticFeedback.lightImpact();
     final willComplete = !task.isDone;
     _teamTaskRepository.toggleTaskCompletion(
       teamCode: _teamLookupKey,
       taskId: task.id,
     );
+    if (!mounted) return;
     if (willComplete) {
       final allDone =
           _teamTaskRepository.areAllTasksCompleted(_teamLookupKey);
@@ -1136,7 +1140,7 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
           icon: Icons.celebration_rounded,
           iconBgColor: const Color(0xFF10B981),
         );
-      } else {
+      } else if (!suppressSingleCompletionPopup) {
         PopUpPemberitahuan.taskCompleted(context, taskName: task.title);
       }
     } else {
@@ -1262,10 +1266,13 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
               task: displayedTasks[i],
               isAssignedToCurrentUser:
                   _isAssignedToCurrentUser(displayedTasks[i]),
+              enablePeekHint: displayedTasks[i].id == firstActiveId,
               onTap: () => _openEditTaskPage(displayedTasks[i]),
               onEdit: () => _openEditTaskPage(displayedTasks[i]),
-              onToggleCompletion: () =>
-                  _handleTaskToggleCompletion(displayedTasks[i]),
+              onToggleCompletion: () => _handleTaskToggleCompletion(
+                displayedTasks[i],
+                suppressSingleCompletionPopup: true,
+              ),
             ),
             if (i < displayedTasks.length - 1) const SizedBox(height: 10),
           ],

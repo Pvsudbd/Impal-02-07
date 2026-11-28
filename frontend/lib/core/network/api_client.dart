@@ -11,7 +11,10 @@ import 'api_response.dart';
 class ApiClient {
   // Base URL default server backend Dart Shelf (port 3000)
   static String get baseUrl {
-    if (kIsWeb) return 'http://localhost:3000';
+    if (kIsWeb) {
+      final host = Uri.base.host.isNotEmpty ? Uri.base.host : 'localhost';
+      return 'http://$host:3000';
+    }
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
         return 'http://10.0.2.2:3000';

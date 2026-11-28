@@ -668,6 +668,7 @@ class _TaskContentViewState extends State<TaskContentView> {
                       key: ValueKey('task_card_${task.id}'),
                       task: task,
                       isLast: index == tasks.length - 1,
+                      enablePeekHint: isFirstActive,
                       onEdit: () => _openEditTask(task),
                       onToggleCompletion: () {
                         HapticFeedback.lightImpact();
@@ -678,9 +679,7 @@ class _TaskContentViewState extends State<TaskContentView> {
                         } else {
                           _repository.toggleTaskCompletion(task.id);
                         }
-                        if (willComplete) {
-                          PopUpPemberitahuan.taskCompleted(context, taskName: task.title);
-                        } else {
+                        if (!willComplete && mounted) {
                           PopUpPemberitahuan.taskReopened(context, taskName: task.title);
                         }
                       },

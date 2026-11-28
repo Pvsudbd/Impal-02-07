@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../../core/widgets/task_swipe_reveal_action.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../models/dashboard_models.dart';
 
@@ -12,6 +13,7 @@ class HomeTaskCard extends StatefulWidget {
   final VoidCallback? onEdit;
   final bool isInitiallyExpanded;
   final VoidCallback? onDismissed;
+  final bool enablePeekHint;
 
   const HomeTaskCard({
     super.key,
@@ -20,6 +22,7 @@ class HomeTaskCard extends StatefulWidget {
     this.onEdit,
     this.isInitiallyExpanded = false,
     this.onDismissed,
+    this.enablePeekHint = false,
   });
 
   @override
@@ -431,55 +434,24 @@ class _HomeTaskCardState extends State<HomeTaskCard> {
       ),
     );
 
-    if (widget.onDismissed == null) {
+    if (widget.onDismissed == null && widget.onEdit == null) {
       return cardContent;
     }
 
-    return Dismissible(
-      key: ValueKey('home_dismiss_${task.id.isNotEmpty ? task.id : task.title}'),
-      direction: DismissDirection.endToStart,
-      confirmDismiss: (_) async {
-        if (task.isTeamTask) {
-          HapticFeedback.vibrate();
-          PopUpPemberitahuan.teamProjectWarning(context);
-          return false;
-        }
-        return true;
+    return TaskSwipeRevealAction(
+      key: ValueKey('home_swipe_${task.id.isNotEmpty ? task.id : task.title}'),
+      taskTitle: task.title,
+      enabled: widget.onDismissed != null,
+      isCompleted: task.isCompleted,
+      isActionLocked: task.isTeamTask,
+      enablePeekHint: widget.enablePeekHint,
+      margin: EdgeInsets.only(bottom: widget.isLast ? 0 : 10),
+      onEdit: widget.onEdit,
+      onDone: widget.onDismissed,
+      onLockedAttempt: () {
+        HapticFeedback.vibrate();
+        PopUpPemberitahuan.teamProjectWarning(context);
       },
-      onDismissed: (_) => widget.onDismissed?.call(),
-      background: Container(
-        margin: EdgeInsets.only(bottom: widget.isLast ? 0 : 10),
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: const Color(0xFF10B981).withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: const Color(0xFF10B981).withValues(alpha: 0.4),
-            width: 1,
-          ),
-        ),
-        child: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Completed',
-              style: TextStyle(
-                color: Color(0xFF10B981),
-                fontSize: 13,
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            SizedBox(width: 8),
-            Icon(
-              Icons.check_circle_rounded,
-              color: Color(0xFF10B981),
-              size: 22,
-            ),
-          ],
-        ),
-      ),
       child: cardContent,
     );
   }

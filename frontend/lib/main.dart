@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'core/services/swipe_hint_service.dart';
 import 'presentation/features/auth/login_page.dart';
 import 'presentation/features/dashboard/home_page.dart';
 
@@ -20,6 +21,7 @@ class ImpalScrollBehavior extends MaterialScrollBehavior {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final prefs = await SharedPreferences.getInstance();
+  await SwipeHintService.instance.initialize(prefs: prefs);
   final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
   final savedUser = prefs.getString('auth_user') ?? 'Jarvis';
 

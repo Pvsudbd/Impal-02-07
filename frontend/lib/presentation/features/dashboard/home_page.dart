@@ -670,13 +670,16 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  void _handleTaskCompleted(TaskItem task) {
+  void _handleTaskCompleted(TaskItem task, {bool showPopup = true}) {
     HapticFeedback.lightImpact();
+    TaskRepository().completeTaskFromHome(task.toTaskItemModel());
+    if (!mounted) return;
     setState(() {
       _tasks.removeWhere((t) => t.id == task.id || (t.id.isEmpty && t.title == task.title));
     });
-    TaskRepository().completeTaskFromHome(task.toTaskItemModel());
-    PopUpPemberitahuan.taskCompleted(context, taskName: task.title);
+    if (showPopup) {
+      PopUpPemberitahuan.taskCompleted(context, taskName: task.title);
+    }
   }
 
   List<TaskItem> _applyCategoryFilter(
@@ -780,8 +783,12 @@ class _HomePageState extends State<HomePage> {
                 key: ValueKey('home_task_${displayedTasks[i].id.isNotEmpty ? displayedTasks[i].id : displayedTasks[i].title}'),
                 task: displayedTasks[i],
                 isLast: i == displayedTasks.length - 1,
+                enablePeekHint: i == 0,
                 onEdit: () => _openEditTask(displayedTasks[i]),
-                onDismissed: () => _handleTaskCompleted(displayedTasks[i]),
+                onDismissed: () => _handleTaskCompleted(
+                  displayedTasks[i],
+                  showPopup: false,
+                ),
               ),
             ),
       ],
