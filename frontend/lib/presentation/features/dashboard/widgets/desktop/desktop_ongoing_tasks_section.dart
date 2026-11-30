@@ -19,7 +19,9 @@ class DesktopOngoingTasksSection extends StatelessWidget {
   final int? teamCount;
   final Set<String>? usedTagLabels;
   final String selectedCategory;
+  final List<String> selectedTags;
   final ValueChanged<String> onCategorySelected;
+  final ValueChanged<List<String>>? onSelectedTagsChanged;
   final VoidCallback onSeeAllTap;
   final ValueChanged<TaskItem> onTaskTap;
   final ValueChanged<TaskItem>? onTaskToggleComplete;
@@ -34,7 +36,9 @@ class DesktopOngoingTasksSection extends StatelessWidget {
     this.teamCount,
     this.usedTagLabels,
     required this.selectedCategory,
+    this.selectedTags = const [],
     required this.onCategorySelected,
+    this.onSelectedTagsChanged,
     required this.onSeeAllTap,
     required this.onTaskTap,
     this.onTaskToggleComplete,
@@ -44,7 +48,11 @@ class DesktopOngoingTasksSection extends StatelessWidget {
   Future<void> _openAddTagDialog(BuildContext context) async {
     final created = await AddCustomTagDialog.show(context);
     if (created != null) {
-      onCategorySelected(created.label);
+      if (onSelectedTagsChanged != null) {
+        onSelectedTagsChanged!([...selectedTags, created.label]);
+      } else {
+        onCategorySelected(created.label);
+      }
     }
   }
 
@@ -59,7 +67,15 @@ class DesktopOngoingTasksSection extends StatelessWidget {
     );
     if (confirmed == true) {
       await TaskTagRepository().deleteTag(tag.id);
-      if (selectedCategory.toLowerCase() == tag.label.toLowerCase()) {
+      final lower = tag.label.trim().toLowerCase();
+      if (onSelectedTagsChanged != null &&
+          selectedTags.any((t) => t.trim().toLowerCase() == lower)) {
+        onSelectedTagsChanged!(
+          selectedTags
+              .where((t) => t.trim().toLowerCase() != lower)
+              .toList(),
+        );
+      } else if (selectedCategory.toLowerCase() == lower) {
         onCategorySelected('All');
       }
       if (context.mounted) {
@@ -84,11 +100,15 @@ class DesktopOngoingTasksSection extends StatelessWidget {
             ?.map((e) => e.trim().toLowerCase())
             .toSet();
         final selectedLower = selectedCategory.trim().toLowerCase();
+        final selectedTagSet =
+            selectedTags.map((e) => e.trim().toLowerCase()).toSet();
         final repoTags = normalizedUsed == null
             ? allRepoTags
             : allRepoTags.where((t) {
                 final lower = t.label.trim().toLowerCase();
-                return normalizedUsed.contains(lower) || lower == selectedLower;
+                return normalizedUsed.contains(lower) ||
+                    lower == selectedLower ||
+                    selectedTagSet.contains(lower);
               }).toList();
         final categories = <String>[
           'All',
@@ -97,7 +117,7 @@ class DesktopOngoingTasksSection extends StatelessWidget {
           'Team',
           ...repoTags.map((t) => t.label),
         ];
-        final displayedTasks =
+        var displayedTasks =
             (selectedCategory == 'All' ||
                     selectedCategory == 'College' ||
                     selectedCategory == 'Personal' ||
@@ -109,6 +129,15 @@ class DesktopOngoingTasksSection extends StatelessWidget {
                         task.course.toLowerCase().contains(q) ||
                         task.tags.any((t) => t.label.toLowerCase() == q);
                   }).toList();
+        if (selectedTagSet.isNotEmpty) {
+          displayedTasks = displayedTasks
+              .where(
+                (task) => task.tags.any(
+                  (t) => selectedTagSet.contains(t.label.trim().toLowerCase()),
+                ),
+              )
+              .toList();
+        }
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -141,11 +170,13 @@ class DesktopOngoingTasksSection extends StatelessWidget {
                         categories: categories,
                         repoTags: repoTags,
                         selectedCategory: selectedCategory,
+                        selectedTags: selectedTags,
                         totalPendingCount: totalPendingCount,
                         collegeCount: collegeCount,
                         personalCount: personalCount,
                         teamCount: teamCount,
                         onCategorySelected: onCategorySelected,
+                        onSelectedTagsChanged: onSelectedTagsChanged,
                         onAddCategoryTap: () => _openAddTagDialog(context),
                         onDeleteCustomTag: (tag) =>
                             _confirmDeleteTag(context, tag),
@@ -184,6 +215,7 @@ class DesktopOngoingTasksSection extends StatelessWidget {
             if (displayedTasks.isEmpty)
               _EmptyTasksState(
                 selectedCategory: selectedCategory,
+                selectedTags: selectedTags,
                 onClearFilterTap: onClearFilterTap,
               )
             else
@@ -240,11 +272,13 @@ class _CategoryQuickFilterRow extends StatelessWidget {
   final List<String> categories;
   final List<CustomTagModel> repoTags;
   final String selectedCategory;
+  final List<String> selectedTags;
   final int totalPendingCount;
   final int? collegeCount;
   final int? personalCount;
   final int? teamCount;
   final ValueChanged<String> onCategorySelected;
+  final ValueChanged<List<String>>? onSelectedTagsChanged;
   final VoidCallback onAddCategoryTap;
   final ValueChanged<CustomTagModel> onDeleteCustomTag;
 
@@ -252,11 +286,13 @@ class _CategoryQuickFilterRow extends StatelessWidget {
     required this.categories,
     required this.repoTags,
     required this.selectedCategory,
+    required this.selectedTags,
     required this.totalPendingCount,
     this.collegeCount,
     this.personalCount,
     this.teamCount,
     required this.onCategorySelected,
+    this.onSelectedTagsChanged,
     required this.onAddCategoryTap,
     required this.onDeleteCustomTag,
   });
@@ -292,11 +328,34 @@ class _CategoryQuickFilterRow extends StatelessWidget {
         for (final cat in categories)
           Builder(
             builder: (context) {
-              final isSelected = selectedCategory == cat;
-              final count = _countFor(cat);
               final customTag = _tagFor(cat);
+              final selectedTagSet =
+                  selectedTags.map((e) => e.trim().toLowerCase()).toSet();
+              final bool isMultiCustomTag =
+                  customTag != null && onSelectedTagsChanged != null;
+              final bool isSelected = isMultiCustomTag
+                  ? selectedTagSet.contains(cat.trim().toLowerCase())
+                  : (cat == 'All'
+                      ? selectedCategory == 'All' && selectedTags.isEmpty
+                      : selectedCategory == cat);
+              final count = _countFor(cat);
               return InkWell(
-                onTap: () => onCategorySelected(cat),
+                onTap: () {
+                  if (isMultiCustomTag) {
+                    final lower = cat.trim().toLowerCase();
+                    final next = List<String>.from(selectedTags);
+                    if (isSelected) {
+                      next.removeWhere(
+                        (e) => e.trim().toLowerCase() == lower,
+                      );
+                    } else {
+                      next.add(customTag.label);
+                    }
+                    onSelectedTagsChanged!(next);
+                  } else {
+                    onCategorySelected(cat);
+                  }
+                },
                 borderRadius: BorderRadius.circular(999),
                 child: Container(
                   padding: const EdgeInsets.symmetric(
@@ -416,15 +475,21 @@ class _CategoryQuickFilterRow extends StatelessWidget {
 
 class _EmptyTasksState extends StatelessWidget {
   final String selectedCategory;
+  final List<String> selectedTags;
   final VoidCallback? onClearFilterTap;
 
   const _EmptyTasksState({
     required this.selectedCategory,
+    this.selectedTags = const [],
     this.onClearFilterTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final filterLabel = <String>[
+      if (selectedCategory != 'All' || selectedTags.isEmpty) selectedCategory,
+      ...selectedTags,
+    ].join(', ');
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 20),
@@ -443,7 +508,7 @@ class _EmptyTasksState extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            'No ongoing tasks match "$selectedCategory"',
+            'No ongoing tasks match "$filterLabel"',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 14,

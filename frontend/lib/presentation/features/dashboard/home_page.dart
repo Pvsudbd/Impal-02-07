@@ -73,6 +73,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   late int _currentTab;
   String _selectedCategory = 'All';
+  List<String> _selectedTagFilters = const [];
   TeamModel? _selectedTeam;
   final GlobalKey<DashboardTeamPageState> _teamDashboardKey =
       GlobalKey<DashboardTeamPageState>();
@@ -211,7 +212,12 @@ class _HomePageState extends State<HomePage> {
 
   void _onCategorySelected(String name) {
     setState(() {
-      _selectedCategory = _selectedCategory == name ? 'All' : name;
+      if (name == 'All') {
+        _selectedCategory = 'All';
+        _selectedTagFilters = const [];
+      } else {
+        _selectedCategory = _selectedCategory == name ? 'All' : name;
+      }
     });
   }
 
@@ -564,32 +570,53 @@ class _HomePageState extends State<HomePage> {
 
   List<TaskItem> _applyCategoryFilter(
     List<TaskItem> activeTasks,
-    String category,
-  ) {
+    String category, [
+    List<String> selectedTags = const [],
+  ]) {
+    List<TaskItem> list = activeTasks;
     final lower = category.trim().toLowerCase();
-    if (category == 'All' || lower.isEmpty) {
-      return activeTasks;
+    if (category != 'All' && lower.isNotEmpty) {
+      if (lower == 'college') {
+        list = list.where((t) => t.isCollegeTask).toList();
+      } else if (lower == 'personal') {
+        list = list.where((t) => !t.isCollegeTask).toList();
+      } else if (lower == 'team') {
+        list = list.where((t) => t.isTeamTask).toList();
+      } else {
+        list = list.where((t) {
+          return t.tags.any((tag) => tag.label.trim().toLowerCase() == lower) ||
+              t.course.toLowerCase().contains(lower) ||
+              t.title.toLowerCase().contains(lower);
+        }).toList();
+      }
     }
-    if (lower == 'college') {
-      return activeTasks.where((t) => t.isCollegeTask).toList();
+
+    if (selectedTags.isNotEmpty) {
+      final selectedLower =
+          selectedTags.map((e) => e.trim().toLowerCase()).toSet();
+      list = list
+          .where(
+            (t) => t.tags.any(
+              (tag) => selectedLower.contains(tag.label.trim().toLowerCase()),
+            ),
+          )
+          .toList();
     }
-    if (lower == 'personal') {
-      return activeTasks.where((t) => !t.isCollegeTask).toList();
-    }
-    if (lower == 'team') {
-      return activeTasks.where((t) => t.isTeamTask).toList();
-    }
-    return activeTasks.where((t) {
-      return t.tags.any((tag) => tag.label.trim().toLowerCase() == lower) ||
-          t.course.toLowerCase().contains(lower) ||
-          t.title.toLowerCase().contains(lower);
-    }).toList();
+
+    return list;
   }
 
   Widget _buildOngoingTaskSection() {
     final activeTasks = _tasks.where((t) => !t.isCompleted).toList();
-    final displayedTasks =
-        _applyCategoryFilter(activeTasks, _selectedCategory);
+    final displayedTasks = _applyCategoryFilter(
+      activeTasks,
+      _selectedCategory,
+      _selectedTagFilters,
+    );
+    final filterSummary = <String>[
+      if (_selectedCategory != 'All') _selectedCategory,
+      ..._selectedTagFilters,
+    ].join(', ');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -632,7 +659,11 @@ class _HomePageState extends State<HomePage> {
         HomeCategoriesSection(
           categories: _categories,
           selectedCategory: _selectedCategory,
+          selectedTags: _selectedTagFilters,
           onCategorySelected: _onCategorySelected,
+          onSelectedTagsChanged: (tags) {
+            setState(() => _selectedTagFilters = tags);
+          },
           totalCount: activeTasks.length,
           collegeCount: activeTasks.where((t) => t.isCollegeTask).length,
           personalCount: activeTasks.where((t) => !t.isCollegeTask).length,
@@ -659,7 +690,9 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'No ongoing tasks in $_selectedCategory',
+                  filterSummary.isEmpty
+                      ? 'No ongoing tasks'
+                      : 'No ongoing tasks in $filterSummary',
                   style: const TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 13,
@@ -1326,7 +1359,11 @@ class _HomePageState extends State<HomePage> {
     }
 
     // Apply category / custom tag + desktop search filters
-    var filteredTasks = _applyCategoryFilter(activeTasks, _selectedCategory);
+    var filteredTasks = _applyCategoryFilter(
+      activeTasks,
+      _selectedCategory,
+      _selectedTagFilters,
+    );
 
     final query = _desktopSearchQuery.trim().toLowerCase();
     if (query.isNotEmpty) {
@@ -1377,8 +1414,10 @@ class _HomePageState extends State<HomePage> {
               .expand((t) => t.tags.map((tag) => tag.label.trim().toLowerCase()))
               .toSet(),
           selectedCategory: _selectedCategory,
-          onCategorySelected: (cat) {
-            setState(() => _selectedCategory = cat);
+          selectedTags: _selectedTagFilters,
+          onCategorySelected: _onCategorySelected,
+          onSelectedTagsChanged: (tags) {
+            setState(() => _selectedTagFilters = tags);
           },
           onSeeAllTap: () => _onTabSelected(1),
           onTaskTap: _openEditTask,
@@ -1386,6 +1425,7 @@ class _HomePageState extends State<HomePage> {
           onClearFilterTap: () {
             setState(() {
               _selectedCategory = 'All';
+              _selectedTagFilters = const [];
               _desktopSearchQuery = '';
             });
           },

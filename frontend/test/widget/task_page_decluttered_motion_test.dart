@@ -1969,4 +1969,118 @@ void main() {
     expect(tester.getBottomRight(submitBtn).dy, closeTo(initialBottomY, 0.5));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'Mobile HomePage supports multi-select tag filtering (2+ tags) identically to TaskPage and resets on All',
+      (tester) async {
+    TaskRepository().clear();
+    TaskRepository().init();
+    TeamRepository().reset();
+    addTearDown(TaskRepository().clear);
+
+    final repo = TaskRepository();
+    repo.addTask(
+      TaskItemModel(
+        id: 'hm_1',
+        title: 'Home Figma Task',
+        priority: TaskPriorityLevel.high,
+        durationBadge: '1d',
+        durationBadgeColor: const Color(0xFF5B93FF),
+        durationTextColor: Colors.white,
+        deadlineDate: DateTime(2026, 12, 1),
+        formattedDeadline: 'Tue 1 Dec 2026, 23:59 WIB',
+        tags: [
+          const TaskTagModel(
+            label: 'Figma',
+            backgroundColor: Color(0xFF6C5CE7),
+            textColor: Colors.white,
+          ),
+        ],
+      ),
+    );
+    repo.addTask(
+      TaskItemModel(
+        id: 'hm_2',
+        title: 'Home Code Task',
+        priority: TaskPriorityLevel.medium,
+        durationBadge: '2d',
+        durationBadgeColor: const Color(0xFF5B93FF),
+        durationTextColor: Colors.white,
+        deadlineDate: DateTime(2026, 12, 2),
+        formattedDeadline: 'Wed 2 Dec 2026, 23:59 WIB',
+        tags: [
+          const TaskTagModel(
+            label: 'Code',
+            backgroundColor: Color(0xFF00B894),
+            textColor: Colors.white,
+          ),
+        ],
+      ),
+    );
+    repo.addTask(
+      TaskItemModel(
+        id: 'hm_3',
+        title: 'Home Backend Task',
+        priority: TaskPriorityLevel.low,
+        durationBadge: '3d',
+        durationBadgeColor: const Color(0xFF5B93FF),
+        durationTextColor: Colors.white,
+        deadlineDate: DateTime(2026, 12, 3),
+        formattedDeadline: 'Thu 3 Dec 2026, 23:59 WIB',
+        tags: [
+          const TaskTagModel(
+            label: 'Backend',
+            backgroundColor: Color(0xFF0984E3),
+            textColor: Colors.white,
+          ),
+        ],
+      ),
+    );
+
+    const size = Size(390, 844);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: size),
+        child: MaterialApp(
+          home: HomePage(userName: 'Jarvis', initialTab: 0),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Home Figma Task'), findsOneWidget);
+    expect(find.text('Home Code Task'), findsOneWidget);
+    expect(find.text('Home Backend Task'), findsOneWidget);
+
+    final figmaChip = find.byKey(const ValueKey('tag_filter_chip_tag_figma'));
+    final codeChip = find.byKey(const ValueKey('tag_filter_chip_tag_code'));
+    await tester.ensureVisible(figmaChip);
+    await tester.tap(figmaChip);
+    await tester.pumpAndSettle();
+    expect(find.text('Home Figma Task'), findsOneWidget);
+    expect(find.text('Home Code Task'), findsNothing);
+    expect(find.text('Home Backend Task'), findsNothing);
+
+    // Selecting a second tag keeps Figma selected AND includes Code (multi-select)
+    await tester.ensureVisible(codeChip);
+    await tester.tap(codeChip);
+    await tester.pumpAndSettle();
+    expect(find.text('Home Figma Task'), findsOneWidget);
+    expect(find.text('Home Code Task'), findsOneWidget);
+    expect(find.text('Home Backend Task'), findsNothing);
+
+    // Tapping All clears multi-tag selection and restores all tasks
+    final allTab = find.byKey(const ValueKey('mobile_category_tab_all'));
+    await tester.ensureVisible(allTab);
+    await tester.tap(allTab);
+    await tester.pumpAndSettle();
+    expect(find.text('Home Figma Task'), findsOneWidget);
+    expect(find.text('Home Code Task'), findsOneWidget);
+    expect(find.text('Home Backend Task'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
