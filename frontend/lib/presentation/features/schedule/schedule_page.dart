@@ -448,23 +448,13 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                   ),
                   const SizedBox(height: 16),
 
-                  // 2. Standardized Section Heading aligned across Home, Task, Team List & Schedule
-                  const ImpalSectionHeader(title: 'Schedule'),
-                  SizedBox(height: context.rSpacing(10)),
-
-                  // 3. Segmented Filter Pill Bar (All, Today, Week, Month)
-                  ScheduleFilterBar(
-                    selectedFilter: _selectedFilter,
-                    onFilterChanged: (f) {
-                      setState(() => _selectedFilter = f);
-                    },
-                  ),
-                  const SizedBox(height: 14),
-
-                  // 3. Add Schedule + Smooth IconExpand Search Trigger
+                  // 2. Standardized Section Heading ('Schedule') + IconExpand Search Toolbar
                   LayoutBuilder(
                     builder: (context, constraints) => IconExpandSearchToolbar(
                       maxWidth: constraints.maxWidth,
+                      height: 36,
+                      collapsedSize: 36,
+                      expandedHeight: 40,
                       isExpanded: _isSearchExpanded,
                       focusNode: _searchFocusNode,
                       controller: _searchController,
@@ -488,9 +478,22 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                         });
                       },
                       onQueryChanged: (q) => setState(() => _searchQuery = q),
-                      leadingToolbar: _buildAddScheduleButton(),
+                      leadingToolbar: const ImpalSectionHeader(title: 'Schedule'),
                     ),
                   ),
+                  SizedBox(height: context.rSpacing(10)),
+
+                  // 3. Segmented Filter Pill Bar (All, Today, Week, Month)
+                  ScheduleFilterBar(
+                    selectedFilter: _selectedFilter,
+                    onFilterChanged: (f) {
+                      setState(() => _selectedFilter = f);
+                    },
+                  ),
+                  const SizedBox(height: 14),
+
+                  // 4. Full-Width Add Schedule CTA
+                  _buildAddScheduleButton(),
                   const SizedBox(height: 16),
 
                   // 5. Schedule Items List / Empty State

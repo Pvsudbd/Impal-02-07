@@ -12,6 +12,9 @@ import '../../core/utils/responsive_context.dart';
 /// mobile software keyboard rises once without blinking or dropping.
 class IconExpandSearchToolbar extends StatefulWidget {
   final double maxWidth;
+  final double height;
+  final double collapsedSize;
+  final double expandedHeight;
   final bool isExpanded;
   final FocusNode focusNode;
   final TextEditingController controller;
@@ -29,6 +32,9 @@ class IconExpandSearchToolbar extends StatefulWidget {
   const IconExpandSearchToolbar({
     super.key,
     required this.maxWidth,
+    this.height = 48.0,
+    this.collapsedSize = 38.0,
+    this.expandedHeight = 44.0,
     required this.isExpanded,
     required this.focusNode,
     required this.controller,
@@ -180,10 +186,10 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
   @override
   Widget build(BuildContext context) {
     final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    const double collapsedSize = 38.0;
-    const double expandedHeight = 44.0;
+    final double collapsedSize = widget.collapsedSize;
+    final double expandedHeight = widget.expandedHeight;
     const double closeGap = 8.0;
-    const double closeSlotWidth = collapsedSize + closeGap;
+    final double closeSlotWidth = collapsedSize + closeGap;
     final double fullWidth = math.max(collapsedSize, widget.maxWidth);
     final double expandedFormWidth =
         math.max(collapsedSize, fullWidth - closeSlotWidth);
@@ -191,7 +197,7 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
     return RepaintBoundary(
       child: SizedBox(
         width: fullWidth,
-        height: 48,
+        height: widget.height,
         child: AnimatedBuilder(
           animation: _controller,
           builder: (context, _) {
@@ -204,7 +210,9 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
             final double pillHeight =
                 collapsedSize + (expandedHeight - collapsedSize) * t;
             final double rightInset = closeSlotWidth * t;
-            final double radius = 19.0 + (12.0 - 19.0) * t;
+            final double collapsedRadius = collapsedSize / 2.0;
+            final double radius =
+                collapsedRadius + (12.0 - collapsedRadius) * t;
             final double borderWidth = t > 0.35 && _hasFocus ? 1.2 : 0.8;
             final Color borderColor = t > 0.35 && _hasFocus
                 ? AppColors.primary
@@ -214,10 +222,11 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
 
             return Stack(
               alignment: Alignment.centerRight,
+              clipBehavior: Clip.none,
               children: [
                 Positioned.fill(
                   child: Padding(
-                    padding: const EdgeInsets.only(right: 48),
+                    padding: EdgeInsets.only(right: collapsedSize + 10),
                     child: IgnorePointer(
                       ignoring: widget.isExpanded || t > 0.05,
                       child: Opacity(
@@ -237,8 +246,9 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
                 if (!showCollapsed && closeOpacity > 0.02)
                   Positioned(
                     right: 0,
-                    width: 44,
-                    height: 48,
+                    top: 0,
+                    bottom: 0,
+                    width: collapsedSize + 4,
                     child: Opacity(
                       opacity: closeOpacity,
                       child: Transform.scale(
@@ -278,8 +288,9 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
                 // Morphing Search Form (circle -> pill) separated from X
                 Positioned(
                   right: rightInset,
-                  width: math.max(48.0, pillWidth),
-                  height: 48,
+                  top: (widget.height - expandedHeight) / 2,
+                  width: math.max(collapsedSize, pillWidth),
+                  height: expandedHeight,
                   child: Align(
                     alignment: Alignment.centerRight,
                     child: Container(

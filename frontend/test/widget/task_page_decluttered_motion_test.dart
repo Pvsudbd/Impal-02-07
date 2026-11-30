@@ -6,6 +6,7 @@ import 'package:impal_smart_todolist/presentation/common_widgets/impal_section_h
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_header.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_schedule_section.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/schedule_page.dart';
+import 'package:impal_smart_todolist/presentation/features/schedule/widgets/schedule_filter_bar.dart';
 import 'package:impal_smart_todolist/presentation/features/task/models/task_repository.dart';
 import 'package:impal_smart_todolist/presentation/features/task/task_page.dart';
 import 'package:impal_smart_todolist/presentation/features/task/widgets/task_filter_bar.dart';
@@ -479,6 +480,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('add_schedule_button')), findsOneWidget);
     expect(
@@ -486,6 +489,23 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('schedule_search_bar')), findsNothing);
+
+    // Search trigger sits aligned with Schedule title above ScheduleFilterBar;
+    // Add Schedule sits below ScheduleFilterBar.
+    final titleRect = tester.getRect(
+      find.descendant(
+        of: find.byType(ImpalSectionHeader),
+        matching: find.text('Schedule'),
+      ),
+    );
+    final searchBtnRect =
+        tester.getRect(find.byKey(const ValueKey('schedule_search_expand_btn')));
+    final filterBarRect = tester.getRect(find.byType(ScheduleFilterBar));
+    final addBtnRect =
+        tester.getRect(find.byKey(const ValueKey('add_schedule_button')));
+    expect((searchBtnRect.center.dy - titleRect.center.dy).abs(), lessThan(2.0));
+    expect(searchBtnRect.bottom, lessThanOrEqualTo(filterBarRect.top));
+    expect(filterBarRect.bottom, lessThan(addBtnRect.top));
 
     await tester.tap(find.byKey(const ValueKey('schedule_search_expand_btn')));
     await tester.pumpAndSettle();
