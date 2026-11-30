@@ -1,0 +1,356 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:impal_smart_todolist/core/theme/app_colors.dart';
+import 'package:impal_smart_todolist/presentation/features/task/models/task_repository.dart';
+import 'package:impal_smart_todolist/presentation/features/task/task_page.dart';
+import 'package:impal_smart_todolist/presentation/features/task/widgets/task_filter_bar.dart';
+import 'package:impal_smart_todolist/presentation/features/task/widgets/task_tag_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  Widget buildFilterBarHarness({
+    required double width,
+    bool disableAnimations = false,
+  }) {
+    var current = 'Today';
+    return MediaQuery(
+      data: MediaQueryData(
+        size: Size(width, 844),
+        disableAnimations: disableAnimations,
+      ),
+      child: MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              return Center(
+                child: SizedBox(
+                  width: width - 40,
+                  child: TaskFilterBar(
+                    selectedFilter: current,
+                    onFilterSelected: (f) => setState(() => current = f),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget buildTaskPageHarness({
+    required Size size,
+    bool disableAnimations = false,
+  }) {
+    return MediaQuery(
+      data: MediaQueryData(
+        size: size,
+        disableAnimations: disableAnimations,
+      ),
+      child: const MaterialApp(
+        home: Scaffold(
+          body: TaskContentView(userName: 'Jarvis'),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('TaskFilterBar renders SlidingThumb with existing palette at 320dp and 390dp',
+      (tester) async {
+    for (final width in [320.0, 390.0]) {
+      await tester.pumpWidget(buildFilterBarHarness(width: width));
+      await tester.pumpAndSettle();
+
+      for (final label in TaskFilterBar.defaultFilters) {
+        expect(find.text(label), findsOneWidget);
+      }
+      final thumbFinder =
+          find.byKey(const ValueKey('task_filter_sliding_thumb'));
+      expect(thumbFinder, findsOneWidget);
+
+      final thumbBox = tester.widget<DecoratedBox>(thumbFinder);
+      final thumbDeco = thumbBox.decoration as BoxDecoration;
+      expect(thumbDeco.color, AppColors.primary);
+
+      final railContainer = tester.widget<Container>(
+        find
+            .ancestor(
+              of: thumbFinder,
+              matching: find.byWidgetPredicate(
+                (w) =>
+                    w is Container &&
+                    w.decoration is BoxDecoration &&
+                    (w.decoration! as BoxDecoration).color == AppColors.bgCard,
+              ),
+            )
+            .first,
+      );
+      expect((railContainer.decoration! as BoxDecoration).color, AppColors.bgCard);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('TaskFilterBar sliding thumb glides with spring and handles retargeting',
+      (tester) async {
+    await tester.pumpWidget(buildFilterBarHarness(width: 390));
+    await tester.pumpAndSettle();
+
+    final thumbFinder = find.byKey(const ValueKey('task_filter_sliding_thumb'));
+    final initialRect = tester.getRect(thumbFinder);
+
+    await tester.tap(find.text('Overdue'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+
+    final midRect = tester.getRect(thumbFinder);
+    expect(midRect.center.dx, greaterThan(initialRect.center.dx));
+
+    // Mid-flight interruption back to All
+    await tester.tap(find.text('All'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    final settledAll = tester.getRect(thumbFinder);
+    final allCenter = tester.getCenter(find.text('All'));
+    expect((settledAll.center.dx - allCenter.dx).abs(), lessThan(2.0));
+  });
+
+  testWidgets(
+      'Decluttered TaskContentView renders cleanly at 320dp & 390dp and unfolds FoldDown tags without darker backdrop',
+      (tester) async {
+    for (final size in [const Size(320, 740), const Size(390, 844)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(buildTaskPageHarness(size: size));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const ValueKey('mobile_ai_smart_priority_pill')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('task_tags_toggle_btn')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('task_search_expand_btn')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('add_task_button')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tag_filter_all')), findsNothing);
+      expect(find.byKey(const ValueKey('task_search_bar')), findsNothing);
+
+      // Verify Posisi 1 visual hierarchy: [AI Icon] + [Add Task] on Timeline row -> Filter Bar -> Today Task Toolbar
+      final addRect =
+          tester.getRect(find.byKey(const ValueKey('add_task_button')));
+      final aiRect = tester
+          .getRect(find.byKey(const ValueKey('mobile_ai_smart_priority_pill')));
+      final filterRect = tester.getRect(find.byType(TaskFilterBar));
+      final tagsRect =
+          tester.getRect(find.byKey(const ValueKey('task_tags_toggle_btn')));
+      expect(aiRect.right, lessThanOrEqualTo(addRect.left));
+      expect((aiRect.center.dy - addRect.center.dy).abs(), lessThan(6.0));
+      expect(addRect.bottom, lessThan(filterRect.top));
+      expect(filterRect.bottom, lessThan(tagsRect.top));
+
+      expect(tester.takeException(), isNull);
+    }
+
+    // 1. Open Floating Wrapped Tag Tray in front of cards without dimming screen
+    final tagsTopBefore =
+        tester.getRect(find.byKey(const ValueKey('task_tags_toggle_btn'))).top;
+    await tester.tap(find.byKey(const ValueKey('task_tags_toggle_btn')));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    final popoverFinder = find.byKey(const ValueKey('task_tags_popover_card'));
+    expect(popoverFinder, findsOneWidget);
+    expect(
+      find.descendant(
+        of: popoverFinder,
+        matching: find.byType(TagFilterStrip),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('tag_filter_all')), findsOneWidget);
+    expect(find.byKey(const ValueKey('tag_strip_add_btn')), findsOneWidget);
+
+    // Ensure no screen dimming overlay box exists
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('task_tags_popover_barrier')),
+        matching: find.byType(ColoredBox),
+      ),
+      findsNothing,
+    );
+
+    final popoverWidget = tester.widget<Container>(popoverFinder);
+    final popoverDecoration = popoverWidget.decoration! as BoxDecoration;
+    expect(popoverDecoration.color, equals(AppColors.bgCard));
+    expect(
+      popoverDecoration.border,
+      equals(Border.all(color: AppColors.borderSubtle, width: 0.8)),
+    );
+    expect(popoverDecoration.borderRadius, equals(BorderRadius.circular(16)));
+
+    final toggleContainer = tester.widget<Container>(
+      find.descendant(
+        of: find.byKey(const ValueKey('task_tags_toggle_btn')),
+        matching: find.byType(Container),
+      ).first,
+    );
+    final toggleDeco = toggleContainer.decoration! as BoxDecoration;
+    expect(
+      toggleDeco.border,
+      equals(Border.all(color: AppColors.borderSubtle, width: 0.8)),
+    );
+
+    final popoverRect = tester.getRect(popoverFinder);
+    expect(popoverRect.left, equals(20));
+    expect(popoverRect.right, equals(370));
+    final firstTaskCard = find.byType(TaskExpandableCard).first;
+    if (firstTaskCard.evaluate().isNotEmpty) {
+      final cardRect = tester.getRect(firstTaskCard);
+      expect(popoverRect.left, equals(cardRect.left));
+      expect(popoverRect.right, equals(cardRect.right));
+      expect(popoverRect.width, equals(cardRect.width));
+    }
+    expect(
+      tester.getRect(find.byKey(const ValueKey('task_tags_toggle_btn'))).top,
+      equals(tagsTopBefore),
+    );
+
+    // Multi-select tags: 1st shows tag label ('Figma'), 2nd shows '2', 3rd shows '3'
+    await tester.tap(find.byKey(const ValueKey('tag_filter_chip_tag_figma')));
+    await tester.pumpAndSettle();
+    expect(popoverFinder, findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('task_tags_toggle_btn')),
+        matching: find.text('Figma'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('tag_filter_chip_tag_code')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('task_tags_toggle_btn')),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('tag_filter_chip_tag_backend')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('task_tags_toggle_btn')),
+        matching: find.text('3'),
+      ),
+      findsOneWidget,
+    );
+
+    // Selecting All Tags resets multi-selection back to 'Tags' and dismisses cleanly
+    await tester.tap(find.byKey(const ValueKey('tag_filter_all')));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(popoverFinder, findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('task_tags_toggle_btn')),
+        matching: find.text('Tags'),
+      ),
+      findsOneWidget,
+    );
+
+    // Re-open and dismiss via outside barrier tap
+    await tester.tap(find.byKey(const ValueKey('task_tags_toggle_btn')));
+    await tester.pumpAndSettle();
+    expect(popoverFinder, findsOneWidget);
+    await tester.tapAt(const Offset(24, 24));
+    await tester.pumpAndSettle();
+    expect(popoverFinder, findsNothing);
+
+    // 2. Expand IconExpand Search, then collapse cleanly
+    await tester.tap(find.byKey(const ValueKey('task_search_expand_btn')));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('task_search_bar')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('task_search_collapse_btn')));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('task_search_expand_btn')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('TaskFilterBar respects disableAnimations', (tester) async {
+    await tester.pumpWidget(
+      buildFilterBarHarness(width: 390, disableAnimations: true),
+    );
+    await tester.pump();
+
+    final thumbFinder = find.byKey(const ValueKey('task_filter_sliding_thumb'));
+    await tester.tap(find.text('Next 7 Days'));
+    await tester.pump();
+
+    final rect = tester.getRect(thumbFinder);
+    final next7Center = tester.getCenter(find.text('Next 7 Days'));
+    expect((rect.center.dx - next7Center.dx).abs(), lessThan(2.0));
+  });
+
+  testWidgets(
+      'Completed tasks collapse into Completed (N) section at bottom and expand for reopen',
+      (tester) async {
+    final repo = TaskRepository();
+    repo.init();
+    repo.addTask(
+      TaskItemModel(
+        id: 'completed_drawer_test_1',
+        title: 'Finished Exercise Log',
+        course: 'IMPAL',
+        formattedDeadline: 'Today, 23:59 WIB',
+        deadlineDate: DateTime.now(),
+        durationBadge: '2h',
+        priority: TaskPriorityLevel.medium,
+        notes: 'Already done',
+        isCompleted: true,
+      ),
+    );
+    addTearDown(() => repo.deleteTask('completed_drawer_test_1'));
+
+    await tester.pumpWidget(buildTaskPageHarness(size: const Size(390, 844)));
+    await tester.pumpAndSettle();
+
+    // Switch to All filter so any task is included, and scroll to Completed section
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+
+    final toggleFinder =
+        find.byKey(const ValueKey('task_completed_section_toggle'));
+    await tester.scrollUntilVisible(toggleFinder, 200);
+    await tester.pumpAndSettle();
+
+    expect(toggleFinder, findsOneWidget);
+    // Collapsed by default: completed card is not rendered in viewport
+    expect(find.text('Finished Exercise Log'), findsNothing);
+
+    // Tap to expand Completed (N) drawer
+    await tester.tap(toggleFinder);
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('task_completed_section_list')),
+        findsOneWidget);
+    expect(find.text('Finished Exercise Log'), findsOneWidget);
+  });
+}

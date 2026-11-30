@@ -342,11 +342,16 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
         await tester.pumpAndSettle();
 
-        // Auto-scroll in TaskContentView scrolls down to first active task; scroll back up to check TagFilterStrip
+        // Scroll back to top of TaskContentView and unfold the clean Tags tray
         await tester.drag(
           find.byType(CustomScrollView),
           const Offset(0, 500),
         );
+        await tester.pumpAndSettle();
+
+        final tagsToggle = find.byKey(const ValueKey('task_tags_toggle_btn'));
+        expect(tagsToggle, findsOneWidget);
+        await tester.tap(tagsToggle);
         await tester.pumpAndSettle();
 
         expect(find.byKey(const ValueKey('tag_filter_all')), findsOneWidget);
