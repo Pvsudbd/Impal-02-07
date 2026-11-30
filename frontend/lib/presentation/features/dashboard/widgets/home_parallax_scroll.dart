@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 
-/// Mobile Home scroll container with a layered parallax depth effect:
-/// the top greeting & Today's schedule block glides upward at ~0.45x speed
-/// (with subtle scale/fade depth) while the Ongoing Task sheet scrolls at
-/// normal 1.0x speed cleanly over it.
+/// Mobile scroll container with a layered parallax depth effect:
+/// the top greeting & overview/schedule block glides upward at ~0.45x speed
+/// (with subtle scale depth) while the foreground sheet scrolls at normal 1.0x
+/// speed cleanly in front of it.
 class HomeParallaxScroll extends StatefulWidget {
   final Widget header;
   final Widget scheduleSection;
   final Widget ongoingSection;
   final Key? scrollViewKey;
+  final Key parallaxLayerKey;
+  final Key foregroundSheetKey;
+  final EdgeInsetsGeometry foregroundPadding;
+  final ScrollPhysics physics;
+  final ScrollController? controller;
 
   const HomeParallaxScroll({
     super.key,
@@ -17,6 +22,11 @@ class HomeParallaxScroll extends StatefulWidget {
     required this.scheduleSection,
     required this.ongoingSection,
     this.scrollViewKey,
+    this.parallaxLayerKey = const ValueKey('home_schedule_parallax_layer'),
+    this.foregroundSheetKey = const ValueKey('home_ongoing_foreground_sheet'),
+    this.foregroundPadding = const EdgeInsets.fromLTRB(20, 12, 20, 96),
+    this.physics = const AlwaysScrollableScrollPhysics(),
+    this.controller,
   });
 
   @override
@@ -24,11 +34,14 @@ class HomeParallaxScroll extends StatefulWidget {
 }
 
 class _HomeParallaxScrollState extends State<HomeParallaxScroll> {
-  late final ScrollController _scrollController = ScrollController();
+  ScrollController? _internalController;
+
+  ScrollController get _scrollController =>
+      widget.controller ?? (_internalController ??= ScrollController());
 
   @override
   void dispose() {
-    _scrollController.dispose();
+    _internalController?.dispose();
     super.dispose();
   }
 
@@ -46,7 +59,7 @@ class _HomeParallaxScrollState extends State<HomeParallaxScroll> {
       key: widget.scrollViewKey,
       controller: _scrollController,
       paintOrder: SliverPaintOrder.lastIsTop,
-      physics: const AlwaysScrollableScrollPhysics(),
+      physics: widget.physics,
       slivers: [
         SliverToBoxAdapter(
           child: AnimatedBuilder(
@@ -78,7 +91,7 @@ class _HomeParallaxScrollState extends State<HomeParallaxScroll> {
               final scale = 1.0 - (0.035 * depthProgress);
 
               return Transform.translate(
-                key: const ValueKey('home_schedule_parallax_layer'),
+                key: widget.parallaxLayerKey,
                 offset: Offset(0, parallaxY),
                 child: Transform.scale(
                   scale: scale,
@@ -91,8 +104,8 @@ class _HomeParallaxScrollState extends State<HomeParallaxScroll> {
         ),
         SliverToBoxAdapter(
           child: Container(
-            key: const ValueKey('home_ongoing_foreground_sheet'),
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
+            key: widget.foregroundSheetKey,
+            padding: widget.foregroundPadding,
             decoration: const BoxDecoration(
               color: AppColors.bgPrimary,
             ),

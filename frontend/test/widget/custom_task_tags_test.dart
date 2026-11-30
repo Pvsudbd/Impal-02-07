@@ -342,19 +342,19 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
         await tester.pumpAndSettle();
 
-        // Scroll back to top of TaskContentView and unfold the clean Tags tray
+        // Scroll back to top of TaskContentView and confirm inline TagFilterStrip is visible directly
         await tester.drag(
           find.byType(CustomScrollView),
           const Offset(0, 500),
         );
         await tester.pumpAndSettle();
 
-        final tagsToggle = find.byKey(const ValueKey('task_tags_toggle_btn'));
-        expect(tagsToggle, findsOneWidget);
-        await tester.tap(tagsToggle);
-        await tester.pumpAndSettle();
-
+        expect(find.byKey(const ValueKey('task_tags_toggle_btn')), findsNothing);
         expect(find.byKey(const ValueKey('tag_filter_all')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('tag_filter_chip_tag_figma')),
+          findsOneWidget,
+        );
       },
     );
   });

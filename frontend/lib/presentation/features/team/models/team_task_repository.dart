@@ -7,6 +7,7 @@ import '../../task/models/task_item_model.dart';
 import '../../task/models/task_repository.dart';
 import 'team_milestone_model.dart';
 import 'team_model.dart';
+import 'team_repository.dart';
 import 'team_task_model.dart';
 
 export 'team_milestone_model.dart';
@@ -23,6 +24,7 @@ class TeamTaskRepository with ChangeNotifier {
   final Map<String, List<TeamTaskModel>> _teamTasks = {};
   final Map<String, List<TeamMilestoneModel>> _teamMilestones = {};
   final Map<String, List<ScheduleModel>> _teamMeetings = {};
+  final Set<String> _syncedTeamKeys = {};
   bool _initialized = false;
 
   void init() {
@@ -444,6 +446,27 @@ class TeamTaskRepository with ChangeNotifier {
     await Future.wait(keysToFetch.map(fetchTasksFromApi));
   }
 
+  /// Synchronizes tasks from backend only for joined teams not yet fetched
+  /// (or all joined teams when [force] is true).
+  Future<void> syncTeamsTasksIfNeeded(
+    List<TeamModel> teams, {
+    bool force = false,
+  }) async {
+    init();
+    final pendingTeams = <TeamModel>[];
+    for (final team in teams) {
+      final key = team.id.trim().isNotEmpty
+          ? team.id.trim()
+          : (team.inviteCode?.trim() ?? '');
+      if (key.isEmpty) continue;
+      if (force || _syncedTeamKeys.add(key)) {
+        pendingTeams.add(team);
+      }
+    }
+    if (pendingTeams.isEmpty) return;
+    await fetchTasksForTeams(pendingTeams);
+  }
+
   Future<void> _saveMilestonesToLocal(String teamCode) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -781,6 +804,7 @@ class TeamTaskRepository with ChangeNotifier {
   void clear() {
     _teamTasks.clear();
     _teamMilestones.clear();
+    _syncedTeamKeys.clear();
     notifyListeners();
   }
 
@@ -1114,6 +1138,30 @@ class TeamTaskRepository with ChangeNotifier {
       }
     }
     return result;
+  }
+
+  /// Single source of truth merging personal/college tasks from [TaskRepository]
+  /// with all assigned team tasks across [teams], deduplicated and sorted by
+  /// [TaskItemModel.compareTaskDeadlines] so Home, Mobile Task, and Desktop Task
+  /// show consistent items and order.
+  List<TaskItemModel> mergeVisibleTasksForUser({
+    required String userName,
+    String? userId,
+    List<TaskItemModel>? baseTasks,
+    List<TeamModel>? teams,
+  }) {
+    final source = baseTasks ?? TaskRepository().tasks;
+    final repoTasks =
+        source.where((t) => !t.isTeamTask || t.isAssignedToUser).toList();
+    final teamTasks = getAssignedTaskItemsForUser(
+      userName,
+      repoTasks,
+      userId: userId,
+      teams: teams ?? TeamRepository().teams,
+    );
+    final merged = [...repoTasks, ...teamTasks];
+    merged.sort(TaskItemModel.compareTaskDeadlines);
+    return merged;
   }
 
   TaskItemModel _convertTeamTaskToTaskItem(

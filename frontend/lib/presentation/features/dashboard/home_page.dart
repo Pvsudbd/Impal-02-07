@@ -78,7 +78,6 @@ class _HomePageState extends State<HomePage> {
       GlobalKey<DashboardTeamPageState>();
   String _selectedTeamCode = '7X29';
   String? _currentUserId;
-  final Set<String> _syncedTeamTaskKeys = {};
   bool _isSidebarCollapsed = false;
   bool _isDesktopAddTaskPanelOpen = false;
   bool _isDesktopSchedulePanelOpen = false;
@@ -123,30 +122,16 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _syncAssignedTeamTasksFromApi() async {
-    final teams = TeamRepository().teams;
-    final newKeys = teams
-        .map((t) =>
-            t.id.trim().isNotEmpty ? t.id.trim() : (t.inviteCode?.trim() ?? ''))
-        .where((k) => k.isNotEmpty && !_syncedTeamTaskKeys.contains(k))
-        .toList();
-    if (newKeys.isEmpty) return;
-    _syncedTeamTaskKeys.addAll(newKeys);
-    await TeamTaskRepository().fetchTasksForTeams(teams);
+    await TeamTaskRepository().syncTeamsTasksIfNeeded(TeamRepository().teams);
   }
 
   void _syncTasksFromRepo() {
     if (!mounted) return;
-    final repoTasks = TaskRepository()
-        .tasks
-        .where((t) => !t.isTeamTask || t.isAssignedToUser)
-        .toList();
-    final assignedTeamTasks = TeamTaskRepository().getAssignedTaskItemsForUser(
-      widget.userName,
-      repoTasks,
+    final merged = TeamTaskRepository().mergeVisibleTasksForUser(
+      userName: widget.userName,
       userId: _currentUserId,
       teams: TeamRepository().teams,
     );
-    final merged = [...repoTasks, ...assignedTeamTasks];
     setState(() {
       _tasks = merged.map(TaskItem.fromTaskItemModel).toList();
     });

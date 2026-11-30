@@ -19,7 +19,6 @@ import 'package:impal_smart_todolist/presentation/features/smart_system/smart_pr
 import 'package:impal_smart_todolist/presentation/features/task/models/task_repository.dart';
 import 'package:impal_smart_todolist/presentation/features/task/task_page.dart';
 import 'package:impal_smart_todolist/presentation/features/task/widgets/task_filter_bar.dart';
-import 'package:impal_smart_todolist/presentation/features/task/widgets/task_tag_picker.dart';
 import 'package:impal_smart_todolist/presentation/features/team/create_task_team.dart'
     hide CreateTaskPage;
 import 'package:impal_smart_todolist/presentation/features/team/dashboard_team_page.dart';
@@ -147,7 +146,7 @@ void main() {
   });
 
   testWidgets(
-      'Decluttered TaskContentView renders cleanly at 320dp & 390dp and unfolds FoldDown tags without darker backdrop',
+      'Decluttered TaskContentView renders Home-style inline category/tag strip beneath Today Task and clean IconExpand Search at 320dp & 390dp',
       (tester) async {
     for (final size in [const Size(320, 740), const Size(390, 844)]) {
       tester.view.physicalSize = size;
@@ -161,146 +160,55 @@ void main() {
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
       await tester.pumpAndSettle();
 
-      // Add Task and AI Smart Priority icon removed from Task Timeline row (handled by bottom bar)
+      // Add Task, AI Smart Priority icon, and old Tags popover toggle are removed
       expect(
         find.byKey(const ValueKey('mobile_ai_smart_priority_pill')),
         findsNothing,
       );
       expect(find.byKey(const ValueKey('add_task_button')), findsNothing);
-      expect(find.byKey(const ValueKey('task_tags_toggle_btn')), findsOneWidget);
+      expect(find.byKey(const ValueKey('task_tags_toggle_btn')), findsNothing);
+      expect(find.byKey(const ValueKey('task_tags_popover_card')), findsNothing);
       expect(
         find.byKey(const ValueKey('task_search_expand_btn')),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('tag_filter_all')), findsNothing);
+      expect(find.byKey(const ValueKey('tag_filter_all')), findsOneWidget);
+      expect(find.byType(HomeCategoriesSection), findsOneWidget);
       expect(find.byKey(const ValueKey('task_search_bar')), findsNothing);
 
-      final timelineRect = tester.getRect(find.text('Timeline'));
+      final timelineRect = tester.getRect(find.text('Task Overview'));
       final filterRect = tester.getRect(find.byType(TaskFilterBar));
-      final tagsRect =
-          tester.getRect(find.byKey(const ValueKey('task_tags_toggle_btn')));
+      final todayTaskRect = tester.getRect(find.text('Today Task'));
+      final stripRect = tester.getRect(find.byType(HomeCategoriesSection));
       expect(timelineRect.bottom, lessThan(filterRect.top));
-      expect(filterRect.bottom, lessThan(tagsRect.top));
+      expect(filterRect.bottom, lessThan(todayTaskRect.top));
+      expect(stripRect.top, greaterThan(todayTaskRect.bottom));
 
       expect(tester.takeException(), isNull);
     }
 
-    // 1. Open Floating Wrapped Tag Tray in front of cards without dimming screen
-    final tagsTopBefore =
-        tester.getRect(find.byKey(const ValueKey('task_tags_toggle_btn'))).top;
-    await tester.tap(find.byKey(const ValueKey('task_tags_toggle_btn')));
-    await tester.pump();
+    // 1. Multi-select inline tags & root category filter directly without any popup
+    final figmaChip = find.byKey(const ValueKey('tag_filter_chip_tag_figma'));
+    await tester.ensureVisible(figmaChip);
+    await tester.tap(figmaChip);
+    await tester.pumpAndSettle();
+    final codeChip = find.byKey(const ValueKey('tag_filter_chip_tag_code'));
+    await tester.ensureVisible(codeChip);
+    await tester.tap(codeChip);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('task_tags_popover_card')), findsNothing);
+
+    // Tapping All resets category and multi-tag selection
+    final allTagChip = find.byKey(const ValueKey('tag_filter_all'));
+    await tester.ensureVisible(allTagChip);
+    await tester.tap(allTagChip);
     await tester.pumpAndSettle();
 
-    final popoverFinder = find.byKey(const ValueKey('task_tags_popover_card'));
-    expect(popoverFinder, findsOneWidget);
-    expect(
-      find.descendant(
-        of: popoverFinder,
-        matching: find.byType(TagFilterStrip),
-      ),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('tag_filter_all')), findsOneWidget);
-    expect(find.byKey(const ValueKey('tag_strip_add_btn')), findsOneWidget);
-
-    // Ensure no screen dimming overlay box exists
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('task_tags_popover_barrier')),
-        matching: find.byType(ColoredBox),
-      ),
-      findsNothing,
-    );
-
-    final popoverWidget = tester.widget<Container>(popoverFinder);
-    final popoverDecoration = popoverWidget.decoration! as BoxDecoration;
-    expect(popoverDecoration.color, equals(AppColors.bgCard));
-    expect(
-      popoverDecoration.border,
-      equals(Border.all(color: AppColors.borderSubtle, width: 0.8)),
-    );
-    expect(popoverDecoration.borderRadius, equals(BorderRadius.circular(16)));
-
-    final toggleContainer = tester.widget<Container>(
-      find.descendant(
-        of: find.byKey(const ValueKey('task_tags_toggle_btn')),
-        matching: find.byType(Container),
-      ).first,
-    );
-    final toggleDeco = toggleContainer.decoration! as BoxDecoration;
-    expect(
-      toggleDeco.border,
-      equals(Border.all(color: AppColors.borderSubtle, width: 0.8)),
-    );
-
-    final popoverRect = tester.getRect(popoverFinder);
-    expect(popoverRect.left, equals(20));
-    expect(popoverRect.right, equals(370));
-    final firstTaskCard = find.byType(TaskExpandableCard).first;
-    if (firstTaskCard.evaluate().isNotEmpty) {
-      final cardRect = tester.getRect(firstTaskCard);
-      expect(popoverRect.left, equals(cardRect.left));
-      expect(popoverRect.right, equals(cardRect.right));
-      expect(popoverRect.width, equals(cardRect.width));
-    }
-    expect(
-      tester.getRect(find.byKey(const ValueKey('task_tags_toggle_btn'))).top,
-      equals(tagsTopBefore),
-    );
-
-    // Multi-select tags: 1st shows tag label ('Figma'), 2nd shows '2', 3rd shows '3'
-    await tester.tap(find.byKey(const ValueKey('tag_filter_chip_tag_figma')));
+    // Tapping College / Personal / Team filters by root category cleanly
+    await tester.tap(find.byKey(const ValueKey('mobile_category_tab_college')));
     await tester.pumpAndSettle();
-    expect(popoverFinder, findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('task_tags_toggle_btn')),
-        matching: find.text('Figma'),
-      ),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.byKey(const ValueKey('tag_filter_chip_tag_code')));
+    await tester.tap(allTagChip);
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('task_tags_toggle_btn')),
-        matching: find.text('2'),
-      ),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.byKey(const ValueKey('tag_filter_chip_tag_backend')));
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('task_tags_toggle_btn')),
-        matching: find.text('3'),
-      ),
-      findsOneWidget,
-    );
-
-    // Selecting All Tags resets multi-selection back to 'Tags' and dismisses cleanly
-    await tester.tap(find.byKey(const ValueKey('tag_filter_all')));
-    await tester.pump();
-    await tester.pumpAndSettle();
-    expect(popoverFinder, findsNothing);
-    expect(
-      find.descendant(
-        of: find.byKey(const ValueKey('task_tags_toggle_btn')),
-        matching: find.text('Tags'),
-      ),
-      findsOneWidget,
-    );
-
-    // Re-open and dismiss via outside barrier tap
-    await tester.tap(find.byKey(const ValueKey('task_tags_toggle_btn')));
-    await tester.pumpAndSettle();
-    expect(popoverFinder, findsOneWidget);
-    await tester.tapAt(const Offset(24, 24));
-    await tester.pumpAndSettle();
-    expect(popoverFinder, findsNothing);
 
     // 2. Expand IconExpand Search smoothly (circle -> pill) and collapse cleanly
     final collapsedSearchRect =
@@ -367,12 +275,21 @@ void main() {
     await tester.pumpAndSettle();
 
     // Switch to All filter so any task is included, and scroll to Completed section
-    await tester.tap(find.text('All'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TaskFilterBar),
+        matching: find.text('All'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     final toggleFinder =
         find.byKey(const ValueKey('task_completed_section_toggle'));
-    await tester.scrollUntilVisible(toggleFinder, 200);
+    await tester.scrollUntilVisible(
+      toggleFinder,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
 
     expect(toggleFinder, findsOneWidget);
@@ -399,7 +316,12 @@ void main() {
     await tester.pumpWidget(buildTaskPageHarness(size: const Size(390, 844)));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('All'));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TaskFilterBar),
+        matching: find.text('All'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('task_search_expand_btn')));
@@ -604,7 +526,7 @@ void main() {
   });
 
   testWidgets(
-      "Section headings (Today's schedule, Timeline, Team's Schedule, Schedule) share identical coordinates and font size at 360dp and 390dp",
+      'Section headings (Today\'s schedule, Task Overview, Team\'s Schedule, Schedule) share identical coordinates and font size at 360dp and 390dp',
       (tester) async {
     Future<({Rect rect, double? fontSize})> measureHeading(
       Widget body,
@@ -689,7 +611,7 @@ void main() {
           await measureHeading(homeTopMock(), "Today's schedule", size);
       final taskHeading = await measureHeading(
         const TaskContentView(userName: 'Jarvis'),
-        'Timeline',
+        'Task Overview',
         size,
       );
       final teamHeading = await measureHeading(
@@ -1637,8 +1559,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final homeHeaderRect = tester.getRect(find.byType(HomeHeader));
+    final homeSchedHdrRect = tester.getRect(find.text("Today's schedule"));
     final ongoingText = tester.widget<Text>(find.text('Ongoing Task'));
     final ongoingRect = tester.getRect(find.text('Ongoing Task'));
+    final homeCatRect = tester.getRect(find.byType(HomeCategoriesSection));
     final homeCardBoxes = find.descendant(
       of: find.byType(HomeTaskCard),
       matching: find.byWidgetPredicate(
@@ -1650,6 +1575,7 @@ void main() {
       ),
     );
     expect(homeCardBoxes, findsAtLeastNWidgets(2));
+    final homeCard1Rect = tester.getRect(homeCardBoxes.at(0));
     final homeGap = tester.getRect(homeCardBoxes.at(1)).top -
         tester.getRect(homeCardBoxes.at(0)).bottom;
 
@@ -1665,8 +1591,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final taskHeaderRect = tester.getRect(find.byType(HomeHeader));
+    final timelineHdrRect = tester.getRect(find.text('Task Overview'));
+    final highCardRect = tester.getRect(
+      find.ancestor(of: find.text('High'), matching: find.byType(AnimatedContainer)),
+    );
+    final filterBarRect = tester.getRect(find.byType(TaskFilterBar));
     final todayText = tester.widget<Text>(find.text('Today Task'));
     final todayRect = tester.getRect(find.text('Today Task'));
+    final taskCatRect = tester.getRect(find.byType(HomeCategoriesSection));
     final taskCardBoxes = find.descendant(
       of: find.byType(TaskExpandableCard),
       matching: find.byWidgetPredicate(
@@ -1678,9 +1611,15 @@ void main() {
       ),
     );
     expect(taskCardBoxes, findsAtLeastNWidgets(2));
+    final taskCard1Rect = tester.getRect(taskCardBoxes.at(0));
     final taskGap = tester.getRect(taskCardBoxes.at(1)).top -
         tester.getRect(taskCardBoxes.at(0)).bottom;
 
+    expect(taskHeaderRect.top, equals(homeHeaderRect.top));
+    expect(timelineHdrRect.top, equals(homeSchedHdrRect.top));
+    expect(filterBarRect.top, greaterThan(highCardRect.bottom));
+    expect((taskCatRect.top - homeCatRect.top).abs(), lessThanOrEqualTo(0.5));
+    expect((taskCard1Rect.top - homeCard1Rect.top).abs(), lessThanOrEqualTo(0.5));
     final reason = 'ongoing=$ongoingRect today=$todayRect homeGap=$homeGap taskGap=$taskGap';
     expect(todayText.style?.fontSize, equals(ongoingText.style?.fontSize), reason: reason);
     expect(todayText.style?.fontWeight, equals(ongoingText.style?.fontWeight), reason: reason);
@@ -1690,5 +1629,173 @@ void main() {
     expect((todayRect.top - ongoingRect.top).abs(), lessThanOrEqualTo(0.5), reason: reason);
     expect(taskGap, equals(homeGap), reason: reason);
     expect(taskGap, equals(10.0), reason: reason);
+  });
+
+  testWidgets(
+      'Mobile Task scrolls Task Overview slower (parallax) while Today Task covers it in front and respects disableAnimations',
+      (tester) async {
+    TaskRepository().resetToDefaults();
+    addTearDown(TaskRepository().clear);
+
+    Future<({double overviewDelta, double todayDelta})> measureScroll({
+      required bool disableAnimations,
+    }) async {
+      tester.view.physicalSize = const Size(390, 520);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(
+            size: const Size(390, 520),
+            disableAnimations: disableAnimations,
+          ),
+          child: MaterialApp(
+            key: ValueKey('task_parallax_app_$disableAnimations'),
+            home: const HomePage(userName: 'Jarvis', initialTab: 1),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(TaskFilterBar),
+          matching: find.text('All'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final overviewBefore = tester.getRect(find.text('Task Overview'));
+      final todayBefore = tester.getRect(find.text('All Tasks'));
+
+      await tester.drag(
+        find.byKey(const ValueKey('task_dashboard_scroll')),
+        const Offset(0, -100),
+      );
+      await tester.pumpAndSettle();
+
+      final overviewAfter = tester.getRect(find.text('Task Overview'));
+      final todayAfter = tester.getRect(find.text('All Tasks'));
+
+      final scrollView = tester.widget<CustomScrollView>(
+        find.byKey(const ValueKey('task_dashboard_scroll')),
+      );
+      expect(scrollView.paintOrder, SliverPaintOrder.lastIsTop);
+      final sheet = tester.widget<Container>(
+        find.byKey(const ValueKey('task_today_foreground_sheet')),
+      );
+      final sheetDeco = sheet.decoration as BoxDecoration;
+      expect(sheetDeco.color, equals(AppColors.bgPrimary));
+      expect(sheetDeco.boxShadow, isNull);
+
+      expect(tester.takeException(), isNull);
+      return (
+        overviewDelta: overviewBefore.top - overviewAfter.top,
+        todayDelta: todayBefore.top - todayAfter.top,
+      );
+    }
+
+    final parallax = await measureScroll(disableAnimations: false);
+    expect(parallax.todayDelta, greaterThan(40));
+    expect(parallax.overviewDelta, greaterThan(0));
+    expect(parallax.overviewDelta, lessThan(parallax.todayDelta * 0.6));
+
+    final reducedMotion = await measureScroll(disableAnimations: true);
+    expect(reducedMotion.todayDelta, greaterThan(40));
+    expect(
+      (reducedMotion.overviewDelta - reducedMotion.todayDelta).abs(),
+      lessThan(2.0),
+    );
+  });
+
+  testWidgets(
+      'HomePage and TaskContentView merge identical tasks with auth_user_id team tasks, unified College filter, and deadline sorting',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'auth_user_id': 'usr_99',
+    });
+    final taskRepo = TaskRepository();
+    taskRepo.resetToDefaults();
+    final teamRepo = TeamTaskRepository();
+    teamRepo.init();
+    teamRepo.clear();
+    addTearDown(() {
+      taskRepo.clear();
+      teamRepo.clear();
+    });
+
+    // Team task matched strictly by assignedMemberId (display name differs)
+    teamRepo.addTask(
+      'TEAM-X',
+      TeamTaskModel(
+        id: 'tt_uid_99',
+        title: 'API Schema Audit',
+        timeRange: '14:00 - 15:00 WIB',
+        assignedTo: 'Alias Account',
+        assignedMemberId: 'usr_99',
+        assigneeColor: const Color(0xFF63CDDA),
+        priority: TaskPriority.high,
+        deadline: DateTime.now().add(const Duration(hours: 2)),
+      ),
+    );
+
+    const size = Size(390, 844);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: size),
+        child: MaterialApp(
+          home: Scaffold(
+            body: HomePage(
+              key: ValueKey('parity_home'),
+              userName: 'Jarvis',
+              initialTab: 0,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final homeTitles = tester
+        .widgetList<TaskCardTitle>(find.byType(TaskCardTitle))
+        .map((w) => w.title)
+        .toList();
+    expect(homeTitles, contains('API Schema Audit'));
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: size),
+        child: MaterialApp(
+          home: Scaffold(
+            body: HomePage(
+              key: ValueKey('parity_task'),
+              userName: 'Jarvis',
+              initialTab: 1,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(TaskFilterBar),
+        matching: find.text('All'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final activeTaskTitles = tester
+        .widgetList<TaskExpandableCard>(find.byType(TaskExpandableCard))
+        .where((c) => !c.task.isCompleted)
+        .map((c) => c.task.title)
+        .toList();
+    expect(activeTaskTitles, equals(homeTitles));
   });
 }

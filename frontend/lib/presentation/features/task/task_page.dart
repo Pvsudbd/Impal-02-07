@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -8,7 +6,9 @@ import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../dashboard/home_page.dart';
+import '../dashboard/widgets/home_categories_section.dart';
 import '../dashboard/widgets/home_header.dart';
+import '../dashboard/widgets/home_parallax_scroll.dart';
 import '../team/dashboard_team_page.dart';
 import '../team/models/team_model.dart';
 import '../team/models/team_repository.dart';
@@ -18,7 +18,6 @@ import 'models/tag_repository.dart';
 import 'models/task_repository.dart';
 import 'widgets/task_expandable_card.dart';
 import 'widgets/task_filter_bar.dart';
-import 'widgets/task_tag_picker.dart';
 import 'widgets/task_timeline_summary.dart';
 
 // Re-exports & Aliases for backward compatibility
@@ -121,14 +120,12 @@ class _TaskContentViewState extends State<TaskContentView> {
   final ScrollController _scrollController = ScrollController();
   final FocusNode _searchFocusNode = FocusNode();
   final TextEditingController _searchController = TextEditingController();
-  final OverlayPortalController _tagOverlayController =
-      OverlayPortalController();
-  final LayerLink _tagMenuLink = LayerLink();
+  String? _currentUserId;
   String _selectedFilter = 'Today';
   String? _selectedPriority;
+  String _selectedCategory = 'All';
   List<String> _selectedTagFilters = const [];
   String _searchQuery = '';
-  bool _isTagTrayOpen = false;
   bool _isSearchExpanded = false;
   bool _isCompletedExpanded = false;
 
@@ -141,56 +138,54 @@ class _TaskContentViewState extends State<TaskContentView> {
     _repository.addListener(_onRepositoryChanged);
     _teamTaskRepository.init();
     _teamTaskRepository.addListener(_onRepositoryChanged);
+    TeamRepository().teamsNotifier.addListener(_onTeamsChanged);
+    TeamRepository().fetchTeamsFromApi().then((_) {
+      if (mounted) {
+        _teamTaskRepository.syncTeamsTasksIfNeeded(TeamRepository().teams);
+      }
+    });
+    _teamTaskRepository.syncTeamsTasksIfNeeded(TeamRepository().teams);
+    _teamTaskRepository.resolveCurrentUserId().then((id) {
+      if (!mounted || id == null || id.isEmpty) return;
+      setState(() => _currentUserId = id);
+    });
   }
 
   @override
   void dispose() {
     _repository.removeListener(_onRepositoryChanged);
     _teamTaskRepository.removeListener(_onRepositoryChanged);
+    TeamRepository().teamsNotifier.removeListener(_onTeamsChanged);
     _scrollController.dispose();
     _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
+  static const List<CategoryItem> _categoryRoots = [
+    CategoryItem(name: 'College', count: '0', icon: Icons.school_rounded),
+    CategoryItem(name: 'Personal', count: '0', icon: Icons.person_rounded),
+  ];
+
   void _onRepositoryChanged() {
     if (mounted) setState(() {});
   }
 
-  void _toggleTagMenu() {
-    if (_isTagTrayOpen) {
-      _closeTagMenu();
-    } else {
-      setState(() => _isTagTrayOpen = true);
-      if (!_tagOverlayController.isShowing) {
-        _tagOverlayController.show();
-      }
-    }
+  void _onTeamsChanged() {
+    _teamTaskRepository.syncTeamsTasksIfNeeded(TeamRepository().teams);
+    if (mounted) setState(() {});
   }
 
-  void _closeTagMenu({bool immediate = false}) {
-    if (!_isTagTrayOpen && !_tagOverlayController.isShowing) return;
-    setState(() => _isTagTrayOpen = false);
-    if (immediate && _tagOverlayController.isShowing) {
-      _tagOverlayController.hide();
-    }
-  }
+  List<TaskItemModel> get _allMergedTasks =>
+      _teamTaskRepository.mergeVisibleTasksForUser(
+        userName: widget.userName,
+        userId: _currentUserId,
+        baseTasks: _repository.tasks,
+        teams: TeamRepository().teams,
+      );
 
-  List<TaskItemModel> get _filteredTasks {
-    // 1. Personal & College tasks, plus Team projects in TaskRepository assigned to user
-    final repoTasks = _repository.tasks.where((t) {
-      if (!t.isTeamTask) return true;
-      return t.isAssignedToUser;
-    }).toList();
-
-    // 2. Team tasks from TeamTaskRepository assigned to current user
-    final teamTasks = _teamTaskRepository.getAssignedTaskItemsForUser(
-      widget.userName,
-      repoTasks,
-      teams: TeamRepository().teams,
-    );
-
-    var list = [...repoTasks, ...teamTasks];
+  List<TaskItemModel> get _scopedTasksBeforeCategoryFilter {
+    var list = _allMergedTasks;
     if (_selectedFilter == 'Today') {
       final now = DateTime.now();
       list = list.where((t) {
@@ -205,7 +200,10 @@ class _TaskContentViewState extends State<TaskContentView> {
     } else if (_selectedFilter == 'Next 7 Days') {
       list = list.where((t) => t.priority != TaskPriorityLevel.low).toList();
     } else if (_selectedFilter == 'Overdue') {
-      list = list.where((t) => t.isOverdue || t.durationBadge.toLowerCase() == 'overdue').toList();
+      list = list
+          .where((t) =>
+              t.isOverdue || t.durationBadge.toLowerCase() == 'overdue')
+          .toList();
     }
 
     if (_selectedPriority != null) {
@@ -214,6 +212,20 @@ class _TaskContentViewState extends State<TaskContentView> {
               t.priorityLabel.toLowerCase() ==
               _selectedPriority!.toLowerCase())
           .toList();
+    }
+
+    return list;
+  }
+
+  List<TaskItemModel> get _filteredTasks {
+    var list = _scopedTasksBeforeCategoryFilter;
+
+    if (_selectedCategory == 'College') {
+      list = list.where((t) => t.isCollegeTask).toList();
+    } else if (_selectedCategory == 'Personal') {
+      list = list.where((t) => !t.isCollegeTask).toList();
+    } else if (_selectedCategory == 'Team') {
+      list = list.where((t) => t.isTeamTask).toList();
     }
 
     if (_selectedTagFilters.isNotEmpty) {
@@ -262,7 +274,7 @@ class _TaskContentViewState extends State<TaskContentView> {
     final willComplete = !task.isCompleted;
     if (task.id.startsWith('team_task_')) {
       final realId = task.id.replaceFirst('team_task_', '');
-      _teamTaskRepository.toggleTaskDone('7X29', realId);
+      _teamTaskRepository.toggleTaskCompletion(teamCode: '', taskId: realId);
     } else {
       _repository.toggleTaskCompletion(task.id);
     }
@@ -337,17 +349,7 @@ class _TaskContentViewState extends State<TaskContentView> {
     int mediumCount = 0;
     int lowCount = 0;
 
-    final allPersonalAndAssigned = _repository.tasks.where((t) {
-      if (!t.isTeamTask) return true;
-      return t.isAssignedToUser;
-    }).toList();
-
-    final teamTasks = _teamTaskRepository.getAssignedTaskItemsForUser(
-      widget.userName,
-      allPersonalAndAssigned,
-    );
-
-    for (final task in [...allPersonalAndAssigned, ...teamTasks]) {
+    for (final task in _allMergedTasks) {
       switch (task.priority) {
         case TaskPriorityLevel.high:
           highCount++;
@@ -361,38 +363,54 @@ class _TaskContentViewState extends State<TaskContentView> {
       }
     }
 
+    final scopedActive = _scopedTasksBeforeCategoryFilter
+        .where((t) => !t.isCompleted)
+        .toList();
     final activeTasks = _activeTasks;
     final completedTasks = _completedTasks;
     final hasAnyTasks = activeTasks.isNotEmpty || completedTasks.isNotEmpty;
 
     return RefreshIndicator(
       onRefresh: () async {
-        await _repository.fetchTasksFromApi();
+        await Future.wait([
+          _repository.fetchTasksFromApi(),
+          TeamRepository().fetchTeamsFromApi().then((_) async {
+            await _teamTaskRepository.syncTeamsTasksIfNeeded(
+              TeamRepository().teams,
+              force: true,
+            );
+          }),
+        ]);
       },
       color: AppColors.primary,
       backgroundColor: AppColors.bgCard,
-      child: CustomScrollView(
+      child: HomeParallaxScroll(
+        scrollViewKey: const ValueKey('task_dashboard_scroll'),
+        parallaxLayerKey: const ValueKey('task_overview_parallax_layer'),
+        foregroundSheetKey: const ValueKey('task_today_foreground_sheet'),
+        foregroundPadding: const EdgeInsets.fromLTRB(20, 7.5, 20, 0),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-          sliver: SliverList(
-            delegate: SliverChildListDelegate([
-              // 1. Unified Home Header
-              HomeHeader(
-                userName: widget.userName,
-                subtitle: 'Task',
-              ),
-              const SizedBox(height: 16),
-
-              // 2. Timeline Summary Cards
+        header: HomeHeader(
+          userName: widget.userName,
+          subtitle: 'Task',
+        ),
+        scheduleSection: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 2. Task Overview Summary Cards
               TaskTimelineSummary(
                 highCount: highCount,
                 mediumCount: mediumCount,
                 lowCount: lowCount,
                 selectedPriority: _selectedPriority,
-                onPrioritySelected: (p) => setState(() => _selectedPriority = p),
+                onPrioritySelected: (p) =>
+                    setState(() => _selectedPriority = p),
               ),
               const SizedBox(height: TaskTimelineSummary.filterBarSpacing),
 
@@ -401,359 +419,251 @@ class _TaskContentViewState extends State<TaskContentView> {
                 selectedFilter: _selectedFilter,
                 onFilterSelected: (f) => setState(() => _selectedFilter = f),
               ),
-              const SizedBox(height: 5.5),
-
-              // 4. Unified Section Header + Floating Staggered Tags Dropdown + IconExpand Search
-              _buildSectionToolbar(context),
-              SizedBox(height: context.rSpacing(8)),
-            ]),
+            ],
           ),
         ),
+        ongoingSection: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // 4. Standardized Section Heading ('Today Task') + Single Search Icon
+            _buildSectionToolbar(context),
+            const SizedBox(height: 5.5),
 
-        // 6. Active Task Cards + Collapsible Completed (N) Drawer
-        if (!hasAnyTasks)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: context.rSpacing(20),
-              ),
-              child: Container(
-                width: double.infinity,
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.rSpacing(20),
-                  vertical: context.rSpacing(28),
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.bgCard,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.borderSubtle, width: 0.5),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: _searchQuery.trim().isNotEmpty
-                            ? AppColors.primaryAccent.withValues(alpha: 0.15)
-                            : AppColors.primary.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        _searchQuery.trim().isNotEmpty
-                            ? Icons.search_off_rounded
-                            : Icons.check_circle_outline_rounded,
-                        color: _searchQuery.trim().isNotEmpty
-                            ? AppColors.primaryAccent
-                            : AppColors.primary,
-                        size: 28,
-                      ),
-                    ),
-                    SizedBox(height: context.rSpacing(12)),
-                    Text(
-                      _searchQuery.trim().isNotEmpty
-                          ? 'No Matching Tasks'
-                          : 'No Tasks Found',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: context.rFont(16, min: 14, max: 18),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    SizedBox(height: context.rSpacing(6)),
-                    Text(
-                      _searchQuery.trim().isNotEmpty
-                          ? 'No tasks match "$_searchQuery". Try searching with another keyword.'
-                          : 'No tasks match the selected filter criteria.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: context.rFont(12, min: 11, max: 13),
-                        fontFamily: 'Inter',
-                      ),
-                    ),
-                    SizedBox(height: context.rSpacing(14)),
-                    OutlinedButton.icon(
-                      onPressed: () {
-                        setState(() {
-                          if (_searchQuery.trim().isNotEmpty) {
-                            _searchQuery = '';
-                            _searchController.clear();
-                          } else {
-                            _selectedFilter = 'All';
-                            _selectedPriority = null;
-                            _selectedTagFilters = const [];
-                          }
-                        });
-                      },
-                      icon: Icon(
-                        _searchQuery.trim().isNotEmpty
-                            ? Icons.clear_rounded
-                            : Icons.refresh_rounded,
-                        size: 16,
-                      ),
-                      label: Text(
-                        _searchQuery.trim().isNotEmpty
-                            ? 'Clear Search'
-                            : 'Reset Filter',
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.primaryAccent,
-                        side: const BorderSide(
-                          color: AppColors.primaryAccent,
-                          width: 1,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            // 5. Inline Category & Tag Filter Strip matching HomePage
+            HomeCategoriesSection(
+              categories: _categoryRoots,
+              selectedCategory: _selectedCategory,
+              selectedTags: _selectedTagFilters,
+              allTabKey: const ValueKey('tag_filter_all'),
+              onCategorySelected: (cat) {
+                setState(() {
+                  if (cat == 'All') {
+                    _selectedCategory = 'All';
+                    _selectedTagFilters = const [];
+                  } else {
+                    _selectedCategory = _selectedCategory == cat ? 'All' : cat;
+                  }
+                });
+              },
+              onSelectedTagsChanged: (tags) {
+                setState(() => _selectedTagFilters = tags);
+              },
+              totalCount: scopedActive.length,
+              collegeCount: scopedActive.where((t) => t.isCollegeTask).length,
+              personalCount: scopedActive.where((t) => !t.isCollegeTask).length,
+              teamCount: scopedActive.where((t) => t.isTeamTask).length,
             ),
-          )
-        else ...[
-          if (activeTasks.isNotEmpty)
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final task = activeTasks[index];
-                    return TaskExpandableCard(
-                      key: ValueKey('task_card_${task.id}'),
-                      task: task,
-                      isLast: index == activeTasks.length - 1,
-                      enablePeekHint: index == 0,
-                      onEdit: () => _openEditTask(task),
-                      onToggleCompletion: () => _toggleTaskCompletion(task),
-                    );
-                  },
-                  childCount: activeTasks.length,
-                ),
-              ),
-            )
-          else
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  context.rSpacing(8),
-                  20,
-                  context.rSpacing(12),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.check_circle_rounded,
-                      color: AppColors.statusCompleted,
-                      size: 18,
+            const SizedBox(height: 12),
+
+            // 6. Active Task Cards + Collapsible Completed (N) Drawer
+            if (!hasAnyTasks)
+              Padding(
+                padding: EdgeInsets.symmetric(vertical: context.rSpacing(20)),
+                child: Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: context.rSpacing(20),
+                    vertical: context.rSpacing(28),
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.bgCard,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: AppColors.borderSubtle,
+                      width: 0.5,
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'All active tasks in this view are completed.',
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: _searchQuery.trim().isNotEmpty
+                              ? AppColors.primaryAccent.withValues(alpha: 0.15)
+                              : AppColors.primary.withValues(alpha: 0.15),
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          _searchQuery.trim().isNotEmpty
+                              ? Icons.search_off_rounded
+                              : Icons.check_circle_outline_rounded,
+                          color: _searchQuery.trim().isNotEmpty
+                              ? AppColors.primaryAccent
+                              : AppColors.primary,
+                          size: 28,
+                        ),
+                      ),
+                      SizedBox(height: context.rSpacing(12)),
+                      Text(
+                        _searchQuery.trim().isNotEmpty
+                            ? 'No Matching Tasks'
+                            : 'No Tasks Found',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: context.rFont(16, min: 14, max: 18),
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      SizedBox(height: context.rSpacing(6)),
+                      Text(
+                        _searchQuery.trim().isNotEmpty
+                            ? 'No tasks match "$_searchQuery". Try searching with another keyword.'
+                            : 'No tasks match the selected filter criteria.',
+                        textAlign: TextAlign.center,
                         style: TextStyle(
                           color: AppColors.textMuted,
-                          fontSize: context.rFont(12.5, min: 11, max: 14),
+                          fontSize: context.rFont(12, min: 11, max: 13),
                           fontFamily: 'Inter',
-                          fontWeight: FontWeight.w500,
                         ),
                       ),
-                    ),
-                  ],
+                      SizedBox(height: context.rSpacing(14)),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            if (_searchQuery.trim().isNotEmpty) {
+                              _searchQuery = '';
+                              _searchController.clear();
+                            } else {
+                              _selectedFilter = 'All';
+                              _selectedPriority = null;
+                              _selectedCategory = 'All';
+                              _selectedTagFilters = const [];
+                            }
+                          });
+                        },
+                        icon: Icon(
+                          _searchQuery.trim().isNotEmpty
+                              ? Icons.clear_rounded
+                              : Icons.refresh_rounded,
+                          size: 16,
+                        ),
+                        label: Text(
+                          _searchQuery.trim().isNotEmpty
+                              ? 'Clear Search'
+                              : 'Reset Filter',
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primaryAccent,
+                          side: const BorderSide(
+                            color: AppColors.primaryAccent,
+                            width: 1,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
+              )
+            else ...[
+              if (activeTasks.isNotEmpty)
+                for (int i = 0; i < activeTasks.length; i++)
+                  RepaintBoundary(
+                    child: TaskExpandableCard(
+                      key: ValueKey('task_card_${activeTasks[i].id}'),
+                      task: activeTasks[i],
+                      isLast: i == activeTasks.length - 1,
+                      enablePeekHint: i == 0,
+                      onEdit: () => _openEditTask(activeTasks[i]),
+                      onToggleCompletion: () =>
+                          _toggleTaskCompletion(activeTasks[i]),
+                    ),
+                  )
+              else
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    0,
+                    context.rSpacing(8),
+                    0,
+                    context.rSpacing(12),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        color: AppColors.statusCompleted,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'All active tasks in this view are completed.',
+                          style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: context.rFont(12.5, min: 11, max: 14),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
 
-          if (completedTasks.isNotEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                child: _buildCompletedSection(context, completedTasks),
-              ),
-            ),
-        ],
+              if (completedTasks.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: _buildCompletedSection(context, completedTasks),
+                ),
+            ],
 
-        // Bottom clearance for the scooped navigation bar & software keyboard
-        SliverToBoxAdapter(
-          child: KeyboardBottomSpacer(
-            minHeight: context.rSpacing(100),
-            extraInsetPadding: context.rSpacing(24),
-          ),
+            // Bottom clearance for the scooped navigation bar & software keyboard
+            KeyboardBottomSpacer(
+              minHeight: context.rSpacing(100),
+              extraInsetPadding: context.rSpacing(24),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      ),
+    );
 }
 
   Widget _buildSectionToolbar(BuildContext context) {
-    final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final int selectedTagCount = _selectedTagFilters.length;
-    final activeTagModel = selectedTagCount == 1
-        ? TaskTagRepository().findByLabel(_selectedTagFilters.first)
-        : null;
-    final String tagButtonLabel = selectedTagCount == 0
-        ? 'Tags'
-        : selectedTagCount == 1
-            ? (activeTagModel?.label ?? _selectedTagFilters.first)
-            : '$selectedTagCount';
-
     return LayoutBuilder(
-      builder: (context, constraints) => OverlayPortal(
-        controller: _tagOverlayController,
-        overlayChildBuilder: (overlayContext) => _FloatingStaggeredTagPopover(
-          link: _tagMenuLink,
-          trayWidth: constraints.maxWidth,
-          isOpen: _isTagTrayOpen,
-          selectedTags: _selectedTagFilters,
-          onSelectedTagsChanged: (tags) {
-            setState(() => _selectedTagFilters = tags);
-          },
-          onAllTagsCleared: _closeTagMenu,
-          onDismissRequested: _closeTagMenu,
-          onDismissAnimationComplete: () {
-            if (mounted &&
-                !_isTagTrayOpen &&
-                _tagOverlayController.isShowing) {
-              _tagOverlayController.hide();
-            }
-          },
-        ),
-        child: CompositedTransformTarget(
-          link: _tagMenuLink,
-          child: IconExpandSearchToolbar(
-            maxWidth: constraints.maxWidth,
-            isExpanded: _isSearchExpanded,
-            focusNode: _searchFocusNode,
-            controller: _searchController,
-            hintText: 'Search tasks by title, course, or tag...',
-            expandButtonKey: const ValueKey('task_search_expand_btn'),
-            expandedBoxKey: const ValueKey('task_toolbar_search_expanded'),
-            textFieldKey: const ValueKey('task_search_bar'),
-            clearButtonKey: const ValueKey('task_search_clear_btn'),
-            collapseButtonKey: const ValueKey('task_search_collapse_btn'),
-            onExpand: () {
-              _closeTagMenu(immediate: true);
-              setState(() => _isSearchExpanded = true);
-            },
-            onCollapse: () {
-              _searchFocusNode.unfocus();
-              _searchController.clear();
-              setState(() {
-                _searchQuery = '';
-                _isSearchExpanded = false;
-              });
-            },
-            onQueryChanged: (q) => setState(() => _searchQuery = q),
-            leadingToolbar: Row(
-              key: const ValueKey('task_toolbar_collapsed'),
-              children: [
-                Expanded(
-                  child: Text(
-                    _selectedFilter == 'Today'
-                        ? 'Today Task'
-                        : '$_selectedFilter Tasks',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontFamily: 'Inter',
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.04,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                // 1. Floating Wrapped Tag Tray Trigger Pill
-                _TactileScaleTap(
-                  key: const ValueKey('task_tags_toggle_btn'),
-                  onTap: _toggleTagMenu,
-                  child: Container(
-                    height: 36,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: _isTagTrayOpen || selectedTagCount > 0
-                          ? Color.alphaBlend(
-                              AppColors.primary.withValues(alpha: 0.20),
-                              AppColors.bgCard,
-                            )
-                          : AppColors.bgCard,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: (!_isTagTrayOpen && selectedTagCount > 0)
-                            ? AppColors.primary
-                            : AppColors.borderSubtle,
-                        width: 0.8,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (selectedTagCount == 1 && activeTagModel != null)
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: activeTagModel.backgroundColor,
-                              shape: BoxShape.circle,
-                            ),
-                          )
-                        else
-                          Icon(
-                            Icons.local_offer_outlined,
-                            size: 13,
-                            color: _isTagTrayOpen || selectedTagCount > 0
-                                ? AppColors.primaryAccent
-                                : AppColors.textMuted,
-                          ),
-                        const SizedBox(width: 5),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 64),
-                          child: Text(
-                            tagButtonLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: _isTagTrayOpen || selectedTagCount > 0
-                                  ? AppColors.textWhite
-                                  : AppColors.textBody,
-                              fontSize: context.rFont(11, min: 10, max: 12),
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: selectedTagCount >= 2
-                                  ? const [FontFeature.tabularFigures()]
-                                  : null,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 2),
-                        AnimatedRotation(
-                          turns: _isTagTrayOpen ? 0.5 : 0.0,
-                          duration: disableMotion
-                              ? Duration.zero
-                              : const Duration(milliseconds: 380),
-                          curve: const Cubic(0.16, 1.0, 0.3, 1.0),
-                          child: Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: 16,
-                            color: _isTagTrayOpen || selectedTagCount > 0
-                                ? AppColors.primaryAccent
-                                : AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
+      builder: (context, constraints) => IconExpandSearchToolbar(
+        maxWidth: constraints.maxWidth,
+        height: 36,
+        collapsedSize: 36,
+        expandedHeight: 40,
+        isExpanded: _isSearchExpanded,
+        focusNode: _searchFocusNode,
+        controller: _searchController,
+        hintText: 'Search tasks by title, course, or tag...',
+        expandButtonKey: const ValueKey('task_search_expand_btn'),
+        expandedBoxKey: const ValueKey('task_toolbar_search_expanded'),
+        textFieldKey: const ValueKey('task_search_bar'),
+        clearButtonKey: const ValueKey('task_search_clear_btn'),
+        collapseButtonKey: const ValueKey('task_search_collapse_btn'),
+        onExpand: () => setState(() => _isSearchExpanded = true),
+        onCollapse: () {
+          _searchFocusNode.unfocus();
+          _searchController.clear();
+          setState(() {
+            _searchQuery = '';
+            _isSearchExpanded = false;
+          });
+        },
+        onQueryChanged: (q) => setState(() => _searchQuery = q),
+        leadingToolbar: Text(
+          _selectedFilter == 'Today'
+              ? 'Today Task'
+              : '$_selectedFilter Tasks',
+          key: const ValueKey('task_toolbar_collapsed'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.04,
           ),
         ),
       ),
@@ -862,61 +772,6 @@ class _TaskContentViewState extends State<TaskContentView> {
   }
 }
 
-/// Micro-interaction press bounce adapted from `flutter_motion_studio`
-/// (`TactileBounceButton`).
-class _TactileScaleTap extends StatefulWidget {
-  final Widget child;
-  final VoidCallback onTap;
-
-  const _TactileScaleTap({
-    super.key,
-    required this.child,
-    required this.onTap,
-  });
-
-  @override
-  State<_TactileScaleTap> createState() => _TactileScaleTapState();
-}
-
-class _TactileScaleTapState extends State<_TactileScaleTap> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-
-    return RepaintBoundary(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => setState(() => _pressed = true),
-        onTapUp: (_) {
-          if (_pressed) {
-            setState(() => _pressed = false);
-            widget.onTap();
-          }
-        },
-        onTapCancel: () {
-          if (_pressed) setState(() => _pressed = false);
-        },
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
-          child: Center(
-            widthFactor: 1.0,
-            child: AnimatedScale(
-              scale: (!disableMotion && _pressed) ? 0.94 : 1.0,
-              duration: disableMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 140),
-              curve: const Cubic(0.16, 1.0, 0.3, 1.0),
-              child: widget.child,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// 3D origami Fold-Down unroll container adapted from `flutter_motion_studio`
 /// (`fold_down_menu.dart`).
 class _FoldDownTagTray extends StatefulWidget {
@@ -1007,201 +862,4 @@ class _FoldDownTagTrayState extends State<_FoldDownTagTray>
   }
 }
 
-/// Floating Wrapped Tag Overlay adapted from `flutter_motion_studio`
-/// (`fold_down_menu.dart`).
-/// Renders the familiar horizontal wrapped pill strip inside an `AppColors.bgCard`
-/// (`#323846`) container floating directly in front of the task cards underneath,
-/// with zero screen dimming and zero layout shift.
-class _FloatingStaggeredTagPopover extends StatefulWidget {
-  final LayerLink link;
-  final double trayWidth;
-  final bool isOpen;
-  final List<String> selectedTags;
-  final ValueChanged<List<String>> onSelectedTagsChanged;
-  final VoidCallback onAllTagsCleared;
-  final VoidCallback onDismissRequested;
-  final VoidCallback onDismissAnimationComplete;
 
-  const _FloatingStaggeredTagPopover({
-    required this.link,
-    required this.trayWidth,
-    required this.isOpen,
-    required this.selectedTags,
-    required this.onSelectedTagsChanged,
-    required this.onAllTagsCleared,
-    required this.onDismissRequested,
-    required this.onDismissAnimationComplete,
-  });
-
-  @override
-  State<_FloatingStaggeredTagPopover> createState() =>
-      _FloatingStaggeredTagPopoverState();
-}
-
-class _FloatingStaggeredTagPopoverState
-    extends State<_FloatingStaggeredTagPopover>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _expandCurve;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 360),
-    );
-    _expandCurve = CurvedAnimation(
-      parent: _controller,
-      curve: const Cubic(0.16, 1.0, 0.3, 1.0),
-      reverseCurve: Curves.easeInCubic,
-    );
-    _controller.forward();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (disableMotion) {
-      _controller.duration = Duration.zero;
-      if (widget.isOpen) {
-        _controller.value = 1.0;
-      }
-    } else if (_controller.duration == Duration.zero) {
-      _controller.duration = const Duration(milliseconds: 360);
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant _FloatingStaggeredTagPopover oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.isOpen == oldWidget.isOpen) return;
-    final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (widget.isOpen) {
-      if (disableMotion) {
-        _controller.value = 1.0;
-      } else {
-        _controller.forward();
-      }
-    } else {
-      if (disableMotion) {
-        _controller.value = 0.0;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && !widget.isOpen) widget.onDismissAnimationComplete();
-        });
-      } else {
-        _controller.reverse().whenComplete(() {
-          if (mounted && !widget.isOpen) widget.onDismissAnimationComplete();
-        });
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final screenSize = MediaQuery.sizeOf(context);
-    final double trayWidth = widget.trayWidth;
-    final double maxTrayHeight = math.min(260.0, screenSize.height * 0.40);
-
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) {
-          final double t =
-              disableMotion ? (widget.isOpen ? 1.0 : 0.0) : _expandCurve.value;
-          if (t <= 0.001 && !widget.isOpen) {
-            return const SizedBox.shrink();
-          }
-
-          return Stack(
-            children: [
-              // Completely transparent tap-outside barrier (no screen darkening)
-              Positioned.fill(
-                child: GestureDetector(
-                  key: const ValueKey('task_tags_popover_barrier'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onDismissRequested,
-                  child: const SizedBox.expand(),
-                ),
-              ),
-              CompositedTransformFollower(
-                link: widget.link,
-                showWhenUnlinked: false,
-                targetAnchor: Alignment.bottomLeft,
-                followerAnchor: Alignment.topLeft,
-                offset: const Offset(-16, 0),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: ClipRect(
-                    clipBehavior: t < 0.999 ? Clip.hardEdge : Clip.none,
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      heightFactor: t.clamp(0.0, 1.0),
-                      widthFactor: 1.0,
-                      child: Opacity(
-                        opacity: t.clamp(0.0, 1.0),
-                        child: Transform(
-                          alignment: Alignment.topCenter,
-                          transform: Matrix4.identity()
-                            ..setEntry(3, 2, 0.0012)
-                            ..rotateX((1.0 - t) * -0.35),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                            child: Container(
-                              key: const ValueKey('task_tags_popover_card'),
-                              width: trayWidth,
-                              constraints:
-                                  BoxConstraints(maxHeight: maxTrayHeight),
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: AppColors.bgCard,
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: AppColors.borderSubtle,
-                                  width: 0.8,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color:
-                                        Colors.black.withValues(alpha: 0.45 * t),
-                                    blurRadius: 18,
-                                    offset: const Offset(0, 8),
-                                  ),
-                                ],
-                              ),
-                              child: child,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: TagFilterStrip(
-            selectedTags: widget.selectedTags,
-            onSelectedTagsChanged: widget.onSelectedTagsChanged,
-            onAllTagsCleared: widget.onAllTagsCleared,
-            includeAllOption: true,
-            showAddButton: true,
-            scrollable: false,
-            chipSurfaceColor: AppColors.bgPrimary,
-          ),
-        ),
-      ),
-    );
-  }
-}

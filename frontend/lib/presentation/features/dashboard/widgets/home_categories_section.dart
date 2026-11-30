@@ -10,6 +10,9 @@ class HomeCategoriesSection extends StatelessWidget {
   final List<CategoryItem> categories;
   final String selectedCategory;
   final ValueChanged<String> onCategorySelected;
+  final List<String>? selectedTags;
+  final ValueChanged<List<String>>? onSelectedTagsChanged;
+  final Key? allTabKey;
   final int? totalCount;
   final int? collegeCount;
   final int? personalCount;
@@ -21,6 +24,9 @@ class HomeCategoriesSection extends StatelessWidget {
     required this.categories,
     required this.selectedCategory,
     required this.onCategorySelected,
+    this.selectedTags,
+    this.onSelectedTagsChanged,
+    this.allTabKey,
     this.totalCount,
     this.collegeCount,
     this.personalCount,
@@ -49,13 +55,14 @@ class HomeCategoriesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool hasMultiTags = selectedTags != null && selectedTags!.isNotEmpty;
     final rootPills = <Widget>[
       _buildRootTabPill(
         context,
-        tabKey: const ValueKey('mobile_category_tab_all'),
+        tabKey: allTabKey ?? const ValueKey('mobile_category_tab_all'),
         label: 'All',
         count: totalCount,
-        isSelected: selectedCategory == 'All',
+        isSelected: selectedCategory == 'All' && !hasMultiTags,
         onTap: () => onCategorySelected('All'),
       ),
       ...categories.map((cat) {
@@ -80,13 +87,17 @@ class HomeCategoriesSection extends StatelessWidget {
 
     // Single inline scrollable row: [All] [College] [Personal] [Team] + Tags
     return TagFilterStrip(
-      selectedTag: _activeTagFilter,
+      selectedTag: onSelectedTagsChanged == null ? _activeTagFilter : null,
+      selectedTags: selectedTags,
+      onSelectedTagsChanged: onSelectedTagsChanged,
       scrollable: true,
       leadingChips: rootPills,
       visibleTagLabels: usedTagLabels,
-      onTagSelected: (tagLabel) {
-        onCategorySelected(tagLabel ?? 'All');
-      },
+      onTagSelected: onSelectedTagsChanged == null
+          ? (tagLabel) {
+              onCategorySelected(tagLabel ?? 'All');
+            }
+          : null,
     );
   }
 

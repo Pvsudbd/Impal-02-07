@@ -40,7 +40,7 @@ class TaskTimelineSummary extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         ImpalSectionHeader(
-          title: 'Timeline',
+          title: 'Task Overview',
           trailing: trailingHeader,
         ),
         SizedBox(height: context.rSpacing(10)),
