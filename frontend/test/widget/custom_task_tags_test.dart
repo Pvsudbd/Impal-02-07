@@ -253,6 +253,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        final additionalToggle =
+            find.byKey(const ValueKey('task_form_additional_toggle'));
+        await tester.ensureVisible(additionalToggle);
+        await tester.tap(additionalToggle);
+        await tester.pumpAndSettle();
+
         expect(find.text('Hold tag to delete'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('task_tag_delete_tag_code')),

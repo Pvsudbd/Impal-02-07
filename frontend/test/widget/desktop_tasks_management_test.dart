@@ -406,7 +406,7 @@ void main() {
         expect(inModal('Create Task'), findsNWidgets(2));
         expect(inModal('Task Details'), findsNothing);
         expect(inModal('Task Category'), findsOneWidget);
-        expect(inModal('College Task'), findsOneWidget);
+        expect(inModal('College'), findsOneWidget);
         expect(inModal('Personal'), findsOneWidget);
         expect(inModal('Task Title'), findsOneWidget);
         expect(inModal('Course'), findsOneWidget);

@@ -635,7 +635,7 @@ class _TaskContentViewState extends State<TaskContentView> {
         isExpanded: _isSearchExpanded,
         focusNode: _searchFocusNode,
         controller: _searchController,
-        hintText: 'Search tasks by title, course, or tag...',
+        hintText: 'Search tasks...',
         expandButtonKey: const ValueKey('task_search_expand_btn'),
         expandedBoxKey: const ValueKey('task_toolbar_search_expanded'),
         textFieldKey: const ValueKey('task_search_bar'),

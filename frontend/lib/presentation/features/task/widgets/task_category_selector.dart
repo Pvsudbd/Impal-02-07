@@ -37,7 +37,7 @@ class TaskCategorySelector extends StatelessWidget {
             Expanded(
               child: _buildCategoryOption(
                 context,
-                title: 'College Task',
+                title: 'College',
                 icon: Icons.school_rounded,
                 isSelected: isCollegeTask,
                 onTap: () => onCategoryChanged(true),

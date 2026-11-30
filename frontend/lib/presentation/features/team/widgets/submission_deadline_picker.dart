@@ -74,21 +74,23 @@ class SubmissionDeadlinePicker extends StatelessWidget {
             letterSpacing: -0.2,
           ),
         ),
-        SizedBox(height: context.rSpacing(8)),
+        SizedBox(height: context.rSpacing(3)),
         Row(
           children: [
-            // Date Picker Tile
+            // Date Picker Tile (full half-width, slim 38dp box)
             Expanded(
               child: _PickerTile(
+                key: const ValueKey('deadline_date_picker_tile'),
                 icon: Icons.calendar_today_outlined,
                 text: _formatDate(selectedDate),
                 onTap: () => _pickDate(context),
               ),
             ),
             SizedBox(width: context.rSpacing(8)),
-            // Time Picker Tile
+            // Time Picker Tile (full half-width, slim 38dp box)
             Expanded(
               child: _PickerTile(
+                key: const ValueKey('deadline_time_picker_tile'),
                 icon: Icons.access_time_rounded,
                 text: _formatTime(selectedTime),
                 onTap: () => _pickTime(context),
@@ -107,6 +109,7 @@ class _PickerTile extends StatelessWidget {
   final VoidCallback onTap;
 
   const _PickerTile({
+    super.key,
     required this.icon,
     required this.text,
     required this.onTap,
@@ -118,41 +121,45 @@ class _PickerTile extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          height: 44,
-          padding: EdgeInsets.symmetric(horizontal: context.rSpacing(10)),
-          decoration: BoxDecoration(
-            color: AppColors.bgCard,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: AppColors.borderSubtle,
-              width: 1,
+        borderRadius: BorderRadius.circular(9),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Container(
+            height: 38,
+            padding: EdgeInsets.symmetric(horizontal: context.rSpacing(10)),
+            decoration: BoxDecoration(
+              color: AppColors.bgCard,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: AppColors.borderSubtle,
+                width: 1,
+              ),
             ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                color: AppColors.textMuted,
-                size: context.rIcon(14),
-              ),
-              SizedBox(width: context.rSpacing(6)),
-              Flexible(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    color: AppColors.textWhite,
-                    fontSize: context.rFont(12, min: 11, max: 14),
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w500,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                  overflow: TextOverflow.ellipsis,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  color: AppColors.textMuted,
+                  size: context.rIcon(13.5),
                 ),
-              ),
-            ],
+                SizedBox(width: context.rSpacing(6)),
+                Flexible(
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.textWhite,
+                      fontSize: context.rFont(11.5, min: 10.5, max: 13),
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w500,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

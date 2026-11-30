@@ -20,7 +20,7 @@ import 'package:impal_smart_todolist/presentation/features/task/models/task_repo
 import 'package:impal_smart_todolist/presentation/features/task/task_page.dart';
 import 'package:impal_smart_todolist/presentation/features/task/widgets/task_filter_bar.dart';
 import 'package:impal_smart_todolist/presentation/features/team/create_task_team.dart'
-    hide CreateTaskPage;
+    hide CreateTaskPage, EditTaskPage;
 import 'package:impal_smart_todolist/presentation/features/team/dashboard_team_page.dart';
 import 'package:impal_smart_todolist/presentation/features/team/models/team_model.dart';
 import 'package:impal_smart_todolist/presentation/features/team/models/team_repository.dart';
@@ -28,6 +28,7 @@ import 'package:impal_smart_todolist/presentation/features/team/models/team_task
 import 'package:impal_smart_todolist/presentation/features/team/pop_up_create_meeting.dart';
 import 'package:impal_smart_todolist/presentation/features/team/pop_up_create_team.dart';
 import 'package:impal_smart_todolist/presentation/features/team/pop_up_join_team.dart';
+import 'package:impal_smart_todolist/presentation/features/team/widgets/submission_deadline_picker.dart';
 import 'package:impal_smart_todolist/presentation/features/team/widgets/team_header.dart';
 import 'package:impal_smart_todolist/presentation/features/team/widgets/team_schedule_section.dart';
 import 'package:impal_smart_todolist/presentation/features/team/widgets/team_task_card.dart';
@@ -227,6 +228,7 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('task_search_bar')), findsOneWidget);
+    expect(find.text('Search tasks...'), findsOneWidget);
     expect(midTextField.focusNode!.hasFocus, isTrue);
 
     await tester.tap(find.byKey(const ValueKey('task_search_collapse_btn')));
@@ -1797,5 +1799,174 @@ void main() {
         .map((c) => c.task.title)
         .toList();
     expect(activeTaskTitles, equals(homeTitles));
+  });
+
+  testWidgets(
+      'CreateTaskPage & EditTaskPage collapse Additional Details (Tags & Notes) cleanly and auto-expand on Edit only when populated',
+      (tester) async {
+    const size = Size(390, 844);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // 1. Add Task: Additional Details collapsed by default; horizontal Course strip
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: size),
+        child: MaterialApp(home: CreateTaskPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Additional Details'), findsOneWidget);
+    expect(find.text('Tags & Notes (Optional)'), findsOneWidget);
+    final toggleFinder = find.byKey(const ValueKey('task_form_additional_toggle'));
+    expect(
+      find.descendant(of: toggleFinder, matching: find.byType(Container)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: find.byType(CreateTaskPage), matching: find.byType(Divider)),
+      findsNothing,
+    );
+    expect(tester.getSize(toggleFinder).height, greaterThanOrEqualTo(48.0));
+    final additionalFade = find.byType(AnimatedCrossFade).last;
+    expect(
+      tester.widget<AnimatedCrossFade>(additionalFade).crossFadeState,
+      CrossFadeState.showSecond,
+    );
+    expect(tester.getSize(additionalFade).height, equals(0.0));
+    expect(find.text('Create Task'), findsWidgets);
+
+    final toggle = find.byKey(const ValueKey('task_form_additional_toggle'));
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<AnimatedCrossFade>(additionalFade).crossFadeState,
+      CrossFadeState.showFirst,
+    );
+    expect(tester.getSize(additionalFade).height, greaterThan(100.0));
+    expect(find.text('Notes & Instructions'), findsOneWidget);
+    expect(find.text('Hold tag to delete'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // 2. Edit Task with populated notes: auto-expands Additional Details
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: size),
+        child: MaterialApp(
+          home: EditTaskPage(
+            key: const ValueKey('edit_populated_task_page'),
+            task: TaskItemModel(
+              id: 'edit_pop_1',
+              title: 'Prefilled Task',
+              priority: TaskPriorityLevel.medium,
+              durationBadge: '1d',
+              durationBadgeColor: const Color(0xFF5B93FF),
+              durationTextColor: Colors.white,
+              deadlineDate: DateTime(2026, 12, 1, 23, 59),
+              formattedDeadline: 'Tue 1 Dec 2026, 23:59 WIB',
+              notes: 'Read chapter 4 carefully',
+              isCollegeTask: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<AnimatedCrossFade>(additionalFade).crossFadeState,
+      CrossFadeState.showFirst,
+    );
+    expect(tester.getSize(additionalFade).height, greaterThan(100.0));
+    expect(find.text('Notes & Instructions'), findsOneWidget);
+    expect(find.text('Read chapter 4 carefully'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'SubmissionDeadlinePicker keeps full-width 50/50 alignment with slim 38dp box at 320dp and 390dp',
+      (tester) async {
+    for (final width in [320.0, 390.0]) {
+      final size = Size(width, 844);
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(size: size),
+          child: const MaterialApp(home: CreateTaskPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final dateTile = find.byKey(const ValueKey('deadline_date_picker_tile'));
+      final timeTile = find.byKey(const ValueKey('deadline_time_picker_tile'));
+      expect(dateTile, findsOneWidget);
+      expect(timeTile, findsOneWidget);
+
+      final dateSize = tester.getSize(dateTile);
+      final timeSize = tester.getSize(timeTile);
+      final dateBox = tester.getSize(
+        find.descendant(of: dateTile, matching: find.byType(Container)),
+      );
+      final timeBox = tester.getSize(
+        find.descendant(of: timeTile, matching: find.byType(Container)),
+      );
+
+      // Visual box is slim (38dp) while InkWell touch area remains >= 48dp
+      expect(dateBox.height, equals(38.0));
+      expect(timeBox.height, equals(38.0));
+      expect(dateSize.height, greaterThanOrEqualTo(48.0));
+      expect(timeSize.height, greaterThanOrEqualTo(48.0));
+
+      // Horizontal span remains balanced 50/50 across the form width
+      final pickerWidth =
+          tester.getSize(find.byType(SubmissionDeadlinePicker)).width;
+      expect(dateSize.width, closeTo(timeSize.width, 0.5));
+      expect(dateSize.width + timeSize.width, closeTo(pickerWidth - 8.0, 4.0));
+      expect(tester.takeException(), isNull);
+    }
+    tester.view.reset();
+  });
+
+  testWidgets(
+      'CreateTaskPage pins submit button at bottom on both College and Personal modes and renames College Task to College',
+      (tester) async {
+    const size = Size(390, 640);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: size),
+        child: MaterialApp(home: CreateTaskPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('College'), findsOneWidget);
+    expect(find.text('College Task'), findsNothing);
+    expect(find.text('Enter task title...'), findsOneWidget);
+    expect(find.text('IMPAL Architecture Analysis'), findsNothing);
+
+    final submitBtn = find.byKey(const ValueKey('submit_task_button'));
+    expect(submitBtn, findsOneWidget);
+    final initialBottomY = tester.getBottomRight(submitBtn).dy;
+    // Pinned near the bottom of the 640dp viewport without scrolling
+    expect(initialBottomY, greaterThan(560.0));
+    expect(initialBottomY, lessThanOrEqualTo(640.0));
+
+    // Scroll form body (and switch to Personal mode) -> button stays pinned at identical Y
+    await tester.tap(find.text('Personal'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    expect(tester.getBottomRight(submitBtn).dy, closeTo(initialBottomY, 0.5));
+    expect(tester.takeException(), isNull);
   });
 }

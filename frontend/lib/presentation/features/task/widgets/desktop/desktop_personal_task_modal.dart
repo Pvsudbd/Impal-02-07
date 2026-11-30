@@ -678,7 +678,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
                 child: _buildCategoryTab(
                   context,
                   tabKey: const ValueKey('desktop_task_category_college'),
-                  label: 'College Task',
+                  label: 'College',
                   icon: Icons.school_rounded,
                   isSelected: _isCollegeTask,
                   duration: duration,
@@ -782,7 +782,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         _buildTextField(
           fieldKey: const ValueKey('desktop_task_title_input'),
           controller: _titleController,
-          hintText: 'IMPAL Architecture Analysis',
+          hintText: 'Enter task title...',
           maxLength: 80,
           validator: (value) {
             if (value == null || value.trim().isEmpty) {

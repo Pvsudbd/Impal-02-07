@@ -154,7 +154,7 @@ void main() {
 
     expect(find.text('Edit Task'), findsOneWidget);
     expect(find.text('Tugas Besar Kecerdasan AI'), findsOneWidget);
-    expect(find.text('College Task'), findsOneWidget);
+    expect(find.text('College'), findsOneWidget);
     expect(find.text('Personal'), findsOneWidget);
 
     // Since sampleTask has isCollegeTask: true, Course is visible
@@ -287,8 +287,8 @@ void main() {
       expect(find.text('Medium'), findsOneWidget);
       expect(find.text('Low'), findsOneWidget);
 
-      // Switch back to College Task -> Automatic returns and Course chips work.
-      await tester.tap(find.text('College Task'));
+      // Switch back to College -> Automatic returns and Course chips work.
+      await tester.tap(find.text('College'));
       await tester.pumpAndSettle();
       expect(find.text('Automatic'), findsOneWidget);
 
