@@ -15,6 +15,7 @@ class HomeScheduleSection extends StatelessWidget {
   final void Function(ScheduleModel) onEditSchedule;
   final void Function(ScheduleModel) onDeleteSchedule;
   final void Function(ScheduleModel)? onToggleAlert;
+  final double horizontalPadding;
 
   const HomeScheduleSection({
     super.key,
@@ -23,6 +24,7 @@ class HomeScheduleSection extends StatelessWidget {
     required this.onEditSchedule,
     required this.onDeleteSchedule,
     this.onToggleAlert,
+    this.horizontalPadding = 0.0,
   });
 
   @override
@@ -67,15 +69,20 @@ class HomeScheduleSection extends StatelessWidget {
         return LayoutBuilder(
           builder: (context, constraints) {
             final availableWidth = constraints.maxWidth;
+            final isFullBleed = horizontalPadding > 0.0;
+            final contentWidth =
+                (availableWidth - horizontalPadding * 2).clamp(0.0, double.infinity);
 
             Widget scheduleContent;
             if (sortedItems.isEmpty && fallbackSchedules.isNotEmpty) {
               final isHorizontal = fallbackSchedules.length > 1;
-              final effectiveWidth =
-                  ImpalHorizontalScheduleList.resolveSnapPeekCardWidth(
-                availableWidth,
-                fallbackSchedules.length,
-              );
+              final effectiveWidth = isFullBleed
+                  ? contentWidth
+                  : ImpalHorizontalScheduleList.resolveSnapPeekCardWidth(
+                      contentWidth,
+                      fallbackSchedules.length,
+                    );
+              final cardSpacing = isFullBleed ? 8.0 : 12.0;
               final cardWidgets = <Widget>[];
               for (int i = 0; i < fallbackSchedules.length; i++) {
                 final isLast = i == fallbackSchedules.length - 1;
@@ -83,6 +90,7 @@ class HomeScheduleSection extends StatelessWidget {
                   context,
                   fallbackSchedules[i],
                   cardWidth: effectiveWidth,
+                  horizontalSpacing: cardSpacing,
                   isHorizontal: isHorizontal,
                   isLast: isLast,
                 ));
@@ -99,6 +107,9 @@ class HomeScheduleSection extends StatelessWidget {
                       child: SingleChildScrollView(
                         key: const ValueKey('today_schedules_horizontal_scroll'),
                         scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: horizontalPadding,
+                        ),
                         physics: const BouncingScrollPhysics(),
                         clipBehavior: Clip.none,
                         child: Row(
@@ -107,45 +118,58 @@ class HomeScheduleSection extends StatelessWidget {
                         ),
                       ),
                     )
-                  : cardWidgets.first;
+                  : Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: horizontalPadding,
+                      ),
+                      child: cardWidgets.first,
+                    );
             } else if (sortedItems.isEmpty) {
-              scheduleContent = Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-                decoration: BoxDecoration(
-                  color: AppColors.bgCard,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                alignment: Alignment.center,
-                child: const Text(
-                  'No schedules for today',
-                  style: TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 13,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w500,
+              scheduleContent = Padding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                  decoration: BoxDecoration(
+                    color: AppColors.bgCard,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  alignment: Alignment.center,
+                  child: const Text(
+                    'No schedules for today',
+                    style: TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 13,
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               );
             } else if (sortedItems.length == 1) {
-              scheduleContent = ImpalScheduleCard(
-                schedule: sortedItems.first,
-                isHorizontal: false,
-                isLast: true,
-                width: availableWidth,
-                onTap: onSeeAll,
-                onEdit: () => onEditSchedule(sortedItems.first),
-                onDelete: () => onDeleteSchedule(sortedItems.first),
-                onToggleAlert: onToggleAlert != null
-                    ? () => onToggleAlert!(sortedItems.first)
-                    : null,
+              scheduleContent = Padding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                child: ImpalScheduleCard(
+                  schedule: sortedItems.first,
+                  isHorizontal: false,
+                  isLast: true,
+                  width: contentWidth,
+                  onTap: onSeeAll,
+                  onEdit: () => onEditSchedule(sortedItems.first),
+                  onDelete: () => onDeleteSchedule(sortedItems.first),
+                  onToggleAlert: onToggleAlert != null
+                      ? () => onToggleAlert!(sortedItems.first)
+                      : null,
+                ),
               );
             } else {
               scheduleContent = ImpalHorizontalScheduleList(
                 key: const ValueKey('home_today_schedule_list'),
                 scrollKey: const ValueKey('today_schedules_horizontal_scroll'),
                 schedules: sortedItems,
-                cardWidth: availableWidth,
+                cardWidth: contentWidth,
+                cardSpacing: isFullBleed ? 8.0 : 12.0,
+                outerHorizontalPadding: horizontalPadding,
                 onCardTap: (s) => onSeeAll(),
                 onEdit: (s) => onEditSchedule(s),
                 onDelete: (s) => onDeleteSchedule(s),
@@ -156,20 +180,23 @@ class HomeScheduleSection extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ImpalSectionHeader(
-                  title: "Today's schedule",
-                  trailing: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onSeeAll,
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                      child: Text(
-                        'See all',
-                        style: TextStyle(
-                          color: AppColors.primaryLight,
-                          fontSize: 12,
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w600,
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                  child: ImpalSectionHeader(
+                    title: "Today's schedule",
+                    trailing: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onSeeAll,
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                        child: Text(
+                          'See all',
+                          style: TextStyle(
+                            color: AppColors.primaryLight,
+                            fontSize: 12,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
@@ -189,6 +216,7 @@ class HomeScheduleSection extends StatelessWidget {
     BuildContext context,
     ScheduleItem schedule, {
     double? cardWidth,
+    double horizontalSpacing = 12.0,
     bool isHorizontal = false,
     bool isLast = false,
   }) {
@@ -196,7 +224,7 @@ class HomeScheduleSection extends StatelessWidget {
       onTap: onSeeAll,
       child: Container(
         margin: EdgeInsets.only(
-          right: isHorizontal ? (isLast ? 0 : 12) : 0,
+          right: isHorizontal ? (isLast ? 0 : horizontalSpacing) : 0,
           bottom: !isHorizontal ? (isLast ? 0 : 10) : 0,
         ),
         width: isHorizontal ? (cardWidth ?? 285) : double.infinity,

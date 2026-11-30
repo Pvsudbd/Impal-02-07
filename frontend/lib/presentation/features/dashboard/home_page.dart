@@ -46,6 +46,7 @@ import 'widgets/desktop/desktop_stats_panel.dart';
 import 'widgets/desktop/desktop_top_header.dart';
 import 'widgets/home_categories_section.dart';
 import 'widgets/home_header.dart';
+import 'widgets/home_parallax_scroll.dart';
 import 'widgets/home_schedule_section.dart';
 import 'widgets/home_task_card.dart';
 
@@ -361,29 +362,18 @@ class _HomePageState extends State<HomePage> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 600;
 
-    final dashboardContent = CustomScrollView(
-      key: const ValueKey('home_dashboard_scroll'),
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
-          sliver: SliverList(
-            delegate: SliverChildListDelegate([
-              HomeHeader(userName: widget.userName),
-              const SizedBox(height: 16),
-              HomeScheduleSection(
-                fallbackSchedules: _schedules,
-                onSeeAll: () => _onTabSelected(3),
-                onEditSchedule: _openEditSchedule,
-                onDeleteSchedule: _deleteSchedule,
-                onToggleAlert: _toggleScheduleAlert,
-              ),
-              const SizedBox(height: 16),
-              _buildOngoingTaskSection(),
-            ]),
-          ),
-        ),
-      ],
+    final dashboardContent = HomeParallaxScroll(
+      scrollViewKey: const ValueKey('home_dashboard_scroll'),
+      header: HomeHeader(userName: widget.userName),
+      scheduleSection: HomeScheduleSection(
+        horizontalPadding: 20.0,
+        fallbackSchedules: _schedules,
+        onSeeAll: () => _onTabSelected(3),
+        onEditSchedule: _openEditSchedule,
+        onDeleteSchedule: _deleteSchedule,
+        onToggleAlert: _toggleScheduleAlert,
+      ),
+      ongoingSection: _buildOngoingTaskSection(),
     );
 
     final mobileTabIndex = _currentTab == 5

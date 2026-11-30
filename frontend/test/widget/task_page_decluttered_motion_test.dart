@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impal_smart_todolist/core/theme/app_colors.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_bottom_nav_bar.dart';
+import 'package:impal_smart_todolist/presentation/common_widgets/impal_schedule_card.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_section_header.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/home_page.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_categories_section.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_header.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_schedule_section.dart';
+import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_task_card.dart';
+import 'package:impal_smart_todolist/presentation/features/schedule/models/schedule_model.dart';
+import 'package:impal_smart_todolist/presentation/features/schedule/models/schedule_repository.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/schedule_form_page.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/schedule_page.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/widgets/schedule_filter_bar.dart';
@@ -1180,6 +1184,146 @@ void main() {
     final ongoingRect = tester.getRect(find.text('Ongoing Task'));
     final filterRect = tester.getRect(find.byType(HomeCategoriesSection));
     expect(filterRect.top, greaterThan(ongoingRect.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      "Mobile Home scrolls Today's schedule slower (parallax) while Ongoing Task scrolls at normal speed and respects disableAnimations",
+      (tester) async {
+    TaskRepository().resetToDefaults();
+    addTearDown(TaskRepository().clear);
+
+    Future<({double scheduleDelta, double ongoingDelta})> measureScroll({
+      required bool disableAnimations,
+    }) async {
+      tester.view.physicalSize = const Size(390, 620);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(
+            size: const Size(390, 620),
+            disableAnimations: disableAnimations,
+          ),
+          child: MaterialApp(
+            key: ValueKey('home_parallax_app_$disableAnimations'),
+            home: const HomePage(userName: 'Jarvis', initialTab: 0),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scheduleBefore = tester.getRect(find.text("Today's schedule"));
+      final ongoingBefore = tester.getRect(find.text('Ongoing Task'));
+
+      await tester.drag(
+        find.byKey(const ValueKey('home_dashboard_scroll')),
+        const Offset(0, -80),
+      );
+      await tester.pumpAndSettle();
+
+      final scheduleAfter = tester.getRect(find.text("Today's schedule"));
+      final ongoingAfter = tester.getRect(find.text('Ongoing Task'));
+
+      final scrollView = tester.widget<CustomScrollView>(
+        find.byKey(const ValueKey('home_dashboard_scroll')),
+      );
+      expect(scrollView.paintOrder, SliverPaintOrder.lastIsTop);
+      final sheet = tester.widget<Container>(
+        find.byKey(const ValueKey('home_ongoing_foreground_sheet')),
+      );
+      final sheetDeco = sheet.decoration as BoxDecoration;
+      expect(sheetDeco.color?.a, equals(1.0));
+
+      expect(tester.takeException(), isNull);
+      return (
+        scheduleDelta: scheduleBefore.top - scheduleAfter.top,
+        ongoingDelta: ongoingBefore.top - ongoingAfter.top,
+      );
+    }
+
+    final parallax = await measureScroll(disableAnimations: false);
+    expect(parallax.ongoingDelta, greaterThan(40));
+    expect(parallax.scheduleDelta, greaterThan(0));
+    // Parallax speed (~0.45x) should be clearly slower than normal 1.0x speed
+    expect(parallax.scheduleDelta, lessThan(parallax.ongoingDelta * 0.6));
+
+    final reducedMotion = await measureScroll(disableAnimations: true);
+    expect(reducedMotion.ongoingDelta, greaterThan(40));
+    expect(
+      (reducedMotion.scheduleDelta - reducedMotion.ongoingDelta).abs(),
+      lessThan(2.0),
+    );
+  });
+
+  testWidgets(
+      'Mobile Home full-bleed schedule carousel matches HomeTaskCard width and peeks next card at right edge',
+      (tester) async {
+    TaskRepository().resetToDefaults();
+    final scheduleRepo = ScheduleRepository();
+    scheduleRepo.init();
+    final now = DateTime.now();
+    await scheduleRepo.addSchedule(ScheduleModel(
+      id: 'home_fullbleed_future',
+      title: 'Full Bleed Late Session',
+      type: 'Lecture',
+      location: 'Room Z',
+      date: now,
+      timeStart: '23:45',
+      timeEnd: '23:55',
+    ));
+    addTearDown(() async {
+      TaskRepository().clear();
+      await scheduleRepo.deleteSchedule('home_fullbleed_future');
+    });
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(390, 844)),
+        child: MaterialApp(
+          home: HomePage(userName: 'Jarvis', initialTab: 0),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Ensure carousel is positioned at card 0 so card 0 aligns cleanly and card 1 peeks right
+    final scrollView = tester.widget<SingleChildScrollView>(
+      find.byKey(const ValueKey('today_schedules_horizontal_scroll')),
+    );
+    scrollView.controller!.jumpTo(0);
+    await tester.pumpAndSettle();
+
+    final firstTaskRect = tester.getRect(find.byType(HomeTaskCard).first);
+    final firstScheduleBody = find
+        .descendant(
+          of: find.byType(ImpalScheduleCard).at(0),
+          matching: find.byType(Material),
+        )
+        .first;
+    final secondScheduleBody = find
+        .descendant(
+          of: find.byType(ImpalScheduleCard).at(1),
+          matching: find.byType(Material),
+        )
+        .first;
+
+    final firstScheduleRect = tester.getRect(firstScheduleBody);
+    final secondScheduleRect = tester.getRect(secondScheduleBody);
+
+    // Active schedule card aligns pixel-for-pixel left and right with Task card (20..370)
+    expect(firstScheduleRect.left, closeTo(firstTaskRect.left, 0.5));
+    expect(firstScheduleRect.right, closeTo(firstTaskRect.right, 0.5));
+    expect(firstScheduleRect.width, closeTo(firstTaskRect.width, 0.5));
+
+    // Next schedule card visibly peeks inside the 390dp right edge (~12dp visible)
+    expect(secondScheduleRect.left, greaterThan(firstScheduleRect.right));
+    expect(secondScheduleRect.left, lessThan(390.0));
     expect(tester.takeException(), isNull);
   });
 }

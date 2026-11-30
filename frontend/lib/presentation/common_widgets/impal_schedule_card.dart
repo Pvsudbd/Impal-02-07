@@ -22,6 +22,7 @@ class ImpalScheduleCard extends StatelessWidget {
   final VoidCallback? onToggleAlert;
   final Key? targetKey;
   final String? customTimeText;
+  final double horizontalSpacing;
 
   const ImpalScheduleCard({
     super.key,
@@ -35,6 +36,7 @@ class ImpalScheduleCard extends StatelessWidget {
     this.onToggleAlert,
     this.targetKey,
     this.customTimeText,
+    this.horizontalSpacing = 12.0,
   });
 
   @override
@@ -54,7 +56,7 @@ class ImpalScheduleCard extends StatelessWidget {
       key: targetKey,
       width: cardWidth,
       margin: EdgeInsets.only(
-        right: isHorizontal ? (isLast ? 0 : 12) : 0,
+        right: isHorizontal ? (isLast ? 0 : horizontalSpacing) : 0,
         bottom: !isHorizontal ? (isLast ? 0 : 10) : 0,
       ),
       decoration: BoxDecoration(
@@ -388,6 +390,7 @@ class ImpalHorizontalScheduleList extends StatefulWidget {
   final void Function(ScheduleModel schedule)? onToggleAlert;
   final double cardWidth;
   final double cardSpacing;
+  final double outerHorizontalPadding;
   final Key? scrollKey;
   final String Function(ScheduleModel schedule)? customTimeFormatter;
 
@@ -400,6 +403,7 @@ class ImpalHorizontalScheduleList extends StatefulWidget {
     this.onToggleAlert,
     this.cardWidth = 285.0,
     this.cardSpacing = 12.0,
+    this.outerHorizontalPadding = 0.0,
     this.scrollKey,
     this.customTimeFormatter,
   });
@@ -422,11 +426,12 @@ class _ImpalHorizontalScheduleListState
   late final ScrollController _scrollController;
   bool _didAutoScroll = false;
 
-  double get _effectiveCardWidth =>
-      ImpalHorizontalScheduleList.resolveSnapPeekCardWidth(
-        widget.cardWidth,
-        widget.schedules.length,
-      );
+  double get _effectiveCardWidth => widget.outerHorizontalPadding > 0
+      ? widget.cardWidth
+      : ImpalHorizontalScheduleList.resolveSnapPeekCardWidth(
+          widget.cardWidth,
+          widget.schedules.length,
+        );
 
   double get _pitch => _effectiveCardWidth + widget.cardSpacing;
 
@@ -507,6 +512,9 @@ class _ImpalHorizontalScheduleListState
         key: widget.scrollKey,
         controller: _scrollController,
         scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.symmetric(
+          horizontal: widget.outerHorizontalPadding,
+        ),
         physics: isSnapPeek
             ? _SnapPeekScrollPhysics(
                 itemExtent: pitch,
@@ -528,6 +536,7 @@ class _ImpalHorizontalScheduleListState
                   isHorizontal: true,
                   isLast: i == widget.schedules.length - 1,
                   width: effectiveWidth,
+                  horizontalSpacing: widget.cardSpacing,
                   customTimeText: widget.customTimeFormatter != null
                       ? widget.customTimeFormatter!(widget.schedules[i])
                       : null,
@@ -587,7 +596,9 @@ class _SnapPeekCardWrapper extends StatelessWidget {
           opacity: opacity,
           child: Transform.scale(
             scale: scale,
-            alignment: Alignment.centerLeft,
+            alignment: index < currentPage
+                ? Alignment.centerRight
+                : Alignment.centerLeft,
             child: cachedChild,
           ),
         );
