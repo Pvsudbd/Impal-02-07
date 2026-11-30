@@ -410,6 +410,19 @@ void main() {
         expect(inModal('Personal'), findsOneWidget);
         expect(inModal('Task Title'), findsOneWidget);
         expect(inModal('Course'), findsOneWidget);
+        // Course selection is pick-only (no free-text course input field)
+        expect(
+          find.byKey(const ValueKey('desktop_task_course_input')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('desktop_task_course_course_ai')),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('desktop_task_course_course_ai')),
+        );
+        await tester.pumpAndSettle();
         expect(inModal('Submission Deadline'), findsOneWidget);
         expect(inModal('Task Grade Weight'), findsOneWidget);
         expect(inModal('Automatic'), findsOneWidget);

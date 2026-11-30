@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_task_card.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/models/dashboard_models.dart';
 import 'package:impal_smart_todolist/presentation/features/task/edit_task.dart';
 import 'package:impal_smart_todolist/presentation/features/task/widgets/course_grade_weight_chips.dart';
+import 'package:impal_smart_todolist/presentation/features/task/widgets/desktop/desktop_personal_task_modal.dart';
 import 'package:impal_smart_todolist/presentation/features/task/widgets/task_expandable_card.dart';
 
 void main() {
@@ -217,4 +219,164 @@ void main() {
 
     expect(editTapped, isTrue);
   });
+
+  testWidgets(
+    'CreateTaskPage, EditTaskPage, and DesktopPersonalTaskModal use pick-only course chips with no course text input',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      TaskItemModel? createdTask;
+      TaskItemModel? updatedTask;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Column(
+                children: [
+                  ElevatedButton(
+                    key: const ValueKey('open_create_task_btn'),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => CreateTaskPage(
+                            onTaskCreated: (task) => createdTask = task,
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Open Create'),
+                  ),
+                  ElevatedButton(
+                    key: const ValueKey('open_edit_task_btn'),
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => EditTaskPage(
+                            task: createdTask,
+                            onTaskUpdated: (task) => updatedTask = task,
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Open Edit'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // 1. Mobile CreateTaskPage: pick-only course chips, no course text field.
+      await tester.tap(find.byKey(const ValueKey('open_create_task_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextFormField), findsNWidgets(2));
+      expect(
+        find.byKey(const ValueKey('task_course_chip_course_ai')),
+        findsOneWidget,
+      );
+      expect(find.text('Automatic'), findsOneWidget);
+
+      // Switching to Personal hides Automatic and shows High/Medium/Low priority options.
+      await tester.tap(find.text('Personal'));
+      await tester.pumpAndSettle();
+      expect(find.text('Automatic'), findsNothing);
+      expect(find.text('High'), findsOneWidget);
+      expect(find.text('Medium'), findsOneWidget);
+      expect(find.text('Low'), findsOneWidget);
+
+      // Switch back to College Task -> Automatic returns and Course chips work.
+      await tester.tap(find.text('College Task'));
+      await tester.pumpAndSettle();
+      expect(find.text('Automatic'), findsOneWidget);
+
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Pick Only Course Task',
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('task_course_chip_course_ai')),
+      );
+      await tester.pumpAndSettle();
+
+      final submitFinder = find.byKey(const ValueKey('submit_task_button'));
+      await tester.ensureVisible(submitFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(submitFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      expect(createdTask, isNotNull);
+      expect(createdTask!.isCollegeTask, isTrue);
+      expect(createdTask!.course, contains('Artificial Intelligence'));
+
+      // 2. Mobile EditTaskPage: pick-only course chips, no course text field.
+      await tester.tap(find.byKey(const ValueKey('open_edit_task_btn')));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextFormField), findsNWidgets(2));
+      expect(
+        find.byKey(const ValueKey('task_course_chip_course_impal')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('task_course_chip_course_impal')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(submitFinder);
+      await tester.pumpAndSettle();
+      await tester.tap(submitFinder);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+
+      expect(updatedTask, isNotNull);
+      expect(updatedTask!.isCollegeTask, isTrue);
+      expect(updatedTask!.course, contains('Software Testing'));
+
+      // 3. Desktop Add/Edit Task modal: pick-only Course chips & no text input,
+      // and Personal category has no Automatic toggle.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DesktopPersonalTaskModal(task: updatedTask),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TextFormField), findsNWidgets(2));
+      expect(
+        find.byKey(const ValueKey('desktop_task_course_input')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('desktop_task_course_course_ai')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('desktop_task_automatic_toggle')),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.byKey(const ValueKey('desktop_task_category_personal')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('desktop_task_automatic_toggle')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('desktop_task_priority_high')).hitTestable(),
+        findsOneWidget,
+      );
+    },
+  );
 }

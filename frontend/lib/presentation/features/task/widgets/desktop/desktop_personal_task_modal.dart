@@ -71,7 +71,6 @@ class DesktopPersonalTaskModal extends StatefulWidget {
 class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
-  late final TextEditingController _courseController;
   late final TextEditingController _notesController;
 
   late bool _isCollegeTask;
@@ -81,6 +80,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   late bool _isAutomaticWeight;
   late bool _isAlertEnabled;
   String? _selectedCourseId;
+  String _selectedCourseLabel = '';
   String? _selectedComponentId;
   int? _customWeightPercent;
   List<String> _selectedTagLabels = [];
@@ -99,7 +99,6 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     if (existing != null) {
       _isCollegeTask = existing.isCollegeTask;
       _titleController = TextEditingController(text: existing.title);
-      _courseController = TextEditingController(text: existing.course);
       _notesController = TextEditingController(text: existing.notes);
       _selectedDate = existing.deadlineDate;
       _selectedTime = _parseTimeOfDay(existing.formattedDeadline);
@@ -114,10 +113,18 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
           .toList();
       final matched = _rubricRepo.getCourseById(existing.rubricCourseId) ??
           _rubricRepo.findCourseByTextOrId(existing.course);
-      _selectedCourseId = matched?.id;
+      final fallbackCourse = matched == null &&
+              existing.course.trim().isEmpty &&
+              _rubricRepo.courses.isNotEmpty
+          ? _rubricRepo.courses.first
+          : null;
+      final resolvedCourse = matched ?? fallbackCourse;
+      _selectedCourseId = resolvedCourse?.id;
+      _selectedCourseLabel =
+          resolvedCourse?.displayLabel ?? existing.course.trim();
       _selectedComponentId = existing.rubricComponentId ??
-          (matched != null && matched.components.isNotEmpty
-              ? matched.components.first.id
+          (resolvedCourse != null && resolvedCourse.components.isNotEmpty
+              ? resolvedCourse.components.first.id
               : null);
       if (existing.rubricComponentId == null &&
           existing.gradeWeightPercent != null) {
@@ -129,11 +136,8 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
       final defaultCourse = _rubricRepo.courses.isNotEmpty
           ? _rubricRepo.courses.first
           : null;
-      _courseController = TextEditingController(
-        text: defaultCourse?.displayLabel ??
-            'SSIF-04-REG • Software Testing & Implementation',
-      );
       _selectedCourseId = defaultCourse?.id;
+      _selectedCourseLabel = defaultCourse?.displayLabel ?? '';
       _selectedComponentId =
           (defaultCourse != null && defaultCourse.components.isNotEmpty)
               ? defaultCourse.components.first.id
@@ -150,12 +154,30 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   }
 
   void _onRubricsChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      if (_selectedCourseId == null && _rubricRepo.courses.isNotEmpty) {
+        final existing = widget.task;
+        final matched = existing != null
+            ? (_rubricRepo.getCourseById(existing.rubricCourseId) ??
+                _rubricRepo.findCourseByTextOrId(_selectedCourseLabel))
+            : null;
+        final resolved = matched ??
+            (_selectedCourseLabel.isEmpty ? _rubricRepo.courses.first : null);
+        if (resolved != null) {
+          _selectedCourseId = resolved.id;
+          _selectedCourseLabel = resolved.displayLabel;
+          _selectedComponentId ??= resolved.components.isNotEmpty
+              ? resolved.components.first.id
+              : null;
+        }
+      }
+    });
   }
 
   CourseRubricModel? get _activeRubricCourse =>
       _rubricRepo.getCourseById(_selectedCourseId) ??
-      _rubricRepo.findCourseByTextOrId(_courseController.text);
+      _rubricRepo.findCourseByTextOrId(_selectedCourseLabel);
 
   void _onTitleChanged() {
     if (mounted) setState(() {});
@@ -166,7 +188,6 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     _rubricRepo.removeListener(_onRubricsChanged);
     _titleController.removeListener(_onTitleChanged);
     _titleController.dispose();
-    _courseController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -262,8 +283,11 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     await Future.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
 
+    final activeCourse = _activeRubricCourse;
     final title = _titleController.text.trim();
-    final course = _isCollegeTask ? _courseController.text.trim() : '';
+    final course = _isCollegeTask
+        ? (activeCourse?.displayLabel ?? _selectedCourseLabel.trim())
+        : '';
     final notes = _notesController.text.trim();
     final fullDeadline = DateTime(
       _selectedDate.year,
@@ -274,13 +298,13 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     );
     final formattedDeadline = _formatDeadline(_selectedDate, _selectedTime);
 
-    final activeCourse = _activeRubricCourse;
     final selectedComp = _rubricRepo.findComponent(
       activeCourse?.id,
       _selectedComponentId,
     );
-    final resolvedWeight = _isAutomaticWeight
-        ? (_customWeightPercent ?? (_isCollegeTask ? selectedComp?.weightPercent : 30))
+    final effectiveAutomatic = _isCollegeTask && _isAutomaticWeight;
+    final resolvedWeight = effectiveAutomatic
+        ? (_customWeightPercent ?? selectedComp?.weightPercent)
         : null;
     final customTags = TaskTagRepository().toTaskTagModels(_selectedTagLabels);
     final mergedTags = <TaskTagModel>[
@@ -291,16 +315,8 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
           backgroundColor: _selectedPriority.badgeBg,
           textColor: Colors.white,
         ),
-      if (!_isCollegeTask && resolvedWeight != null)
-        TaskTagModel(
-          label: 'Weight: $resolvedWeight%',
-          backgroundColor: _selectedPriority.badgeBg,
-          textColor: Colors.white,
-        ),
       ...customTags,
-      if (!(_isCollegeTask && selectedComp != null) &&
-          !(!_isCollegeTask && resolvedWeight != null) &&
-          customTags.isEmpty)
+      if (!(_isCollegeTask && selectedComp != null) && customTags.isEmpty)
         TaskTagModel(
           label: 'Task',
           backgroundColor: _selectedPriority.badgeBg,
@@ -319,7 +335,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
           deadlineDate: fullDeadline,
           formattedDeadline: formattedDeadline,
           priority: _selectedPriority,
-          isAutomaticWeight: _isAutomaticWeight,
+          isAutomaticWeight: effectiveAutomatic,
           isCollegeTask: _isCollegeTask,
           isAlertEnabled: _isAlertEnabled,
           rubricCourseId: _isCollegeTask ? activeCourse?.id : null,
@@ -352,7 +368,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         formattedDeadline: formattedDeadline,
         priority: _selectedPriority,
         durationBadge: _selectedPriority == TaskPriorityLevel.high ? '12h' : '24h',
-        isAutomaticWeight: _isAutomaticWeight,
+        isAutomaticWeight: effectiveAutomatic,
         isCollegeTask: _isCollegeTask,
         isAlertEnabled: _isAlertEnabled,
         rubricCourseId: _isCollegeTask ? activeCourse?.id : null,
@@ -387,6 +403,10 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
               ? errText
               : 'Could not connect to database. Make sure backend server is running.',
         );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
       }
     }
   }
@@ -787,66 +807,108 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         children: [
           _buildLabel(context, 'Course'),
           const SizedBox(height: 6),
-          if (_rubricRepo.courses.isNotEmpty) ...[
+          if (_rubricRepo.courses.isNotEmpty ||
+              (_activeRubricCourse == null &&
+                  _selectedCourseLabel.isNotEmpty)) ...[
             Wrap(
               spacing: 8,
               runSpacing: 6,
-              children: _rubricRepo.courses.map((courseItem) {
-                final isSelected = _activeRubricCourse?.id == courseItem.id;
-                return InkWell(
-                  key: ValueKey('desktop_task_course_${courseItem.id}'),
-                  onTap: () {
-                    setState(() {
-                      _selectedCourseId = courseItem.id;
-                      _courseController.text = courseItem.displayLabel;
-                      _customWeightPercent = null;
-                      _selectedComponentId = courseItem.components.isNotEmpty
-                          ? courseItem.components.first.id
-                          : null;
-                    });
-                  },
-                  borderRadius: BorderRadius.circular(999),
-                  child: Container(
+              children: [
+                if (_activeRubricCourse == null &&
+                    _selectedCourseLabel.isNotEmpty)
+                  Container(
+                    key: const ValueKey('desktop_task_course_legacy'),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                      horizontal: 12,
+                      vertical: 8,
                     ),
                     decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.primary.withValues(alpha: 0.2)
-                          : _controlSurfaceColor,
+                      color: AppColors.primary.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.borderSubtle,
-                      ),
+                      border: Border.all(color: AppColors.primary),
                     ),
                     child: Text(
-                      courseItem.courseCode.isNotEmpty
-                          ? '${courseItem.courseCode} • ${courseItem.courseName}'
-                          : courseItem.courseName,
+                      _selectedCourseLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: isSelected ? Colors.white : AppColors.textMuted,
+                        color: Colors.white,
                         fontSize: context.rFont(11, min: 10, max: 12.5),
-                        fontWeight:
-                            isSelected ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                );
-              }).toList(),
+                ..._rubricRepo.courses.map((courseItem) {
+                  final isSelected = _activeRubricCourse?.id == courseItem.id;
+                  return InkWell(
+                    key: ValueKey('desktop_task_course_${courseItem.id}'),
+                    onTap: () {
+                      setState(() {
+                        _selectedCourseId = courseItem.id;
+                        _selectedCourseLabel = courseItem.displayLabel;
+                        _customWeightPercent = null;
+                        _selectedComponentId = courseItem.components.isNotEmpty
+                            ? courseItem.components.first.id
+                            : null;
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppColors.primary.withValues(alpha: 0.2)
+                            : _controlSurfaceColor,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppColors.primary
+                              : AppColors.borderSubtle,
+                        ),
+                      ),
+                      child: Text(
+                        courseItem.courseCode.isNotEmpty
+                            ? '${courseItem.courseCode} • ${courseItem.courseName}'
+                            : courseItem.courseName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color:
+                              isSelected ? Colors.white : AppColors.textMuted,
+                          fontSize: context.rFont(11, min: 10, max: 12.5),
+                          fontWeight:
+                              isSelected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
             ),
-            const SizedBox(height: 8),
-          ],
-          _buildTextField(
-            fieldKey: const ValueKey('desktop_task_course_input'),
-            controller: _courseController,
-            hintText: 'SSIF-04-REG • Software Testing & Implementation',
-            maxLength: 80,
-          ),
+          ] else
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+              decoration: BoxDecoration(
+                color: _controlSurfaceColor,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.borderSubtle),
+              ),
+              child: Text(
+                'No courses available yet. Add a course in Smart Priority.',
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: context.rFont(12, min: 11, max: 13.5),
+                  fontFamily: 'Inter',
+                ),
+              ),
+            ),
           SizedBox(height: context.rSpacing(14)),
         ],
       ),
@@ -948,6 +1010,8 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   }
 
   Widget _buildTaskGradeWeightSection(BuildContext context, Duration duration) {
+    final effectiveAutomatic = _isCollegeTask && _isAutomaticWeight;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -957,72 +1021,75 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Flexible(child: _buildLabel(context, 'Task Grade Weight')),
-            const SizedBox(width: 8),
-            InkWell(
-              key: const ValueKey('desktop_task_automatic_toggle'),
-              onTap: () =>
-                  setState(() => _isAutomaticWeight = !_isAutomaticWeight),
-              borderRadius: BorderRadius.circular(999),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Automatic',
-                      style: TextStyle(
-                        color: _isAutomaticWeight
-                            ? Colors.white
-                            : AppColors.textMuted,
-                        fontSize: context.rFont(12, min: 11, max: 13),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w500,
+            if (_isCollegeTask) ...[
+              const SizedBox(width: 8),
+              InkWell(
+                key: const ValueKey('desktop_task_automatic_toggle'),
+                onTap: () =>
+                    setState(() => _isAutomaticWeight = !_isAutomaticWeight),
+                borderRadius: BorderRadius.circular(999),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Automatic',
+                        style: TextStyle(
+                          color: _isAutomaticWeight
+                              ? Colors.white
+                              : AppColors.textMuted,
+                          fontSize: context.rFont(12, min: 11, max: 13),
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    AnimatedContainer(
-                      duration: duration,
-                      curve: Curves.easeInOut,
-                      width: 40,
-                      height: 22,
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                      decoration: BoxDecoration(
-                        color: _isAutomaticWeight
-                            ? AppColors.primary
-                            : _controlSurfaceColor,
-                        borderRadius: BorderRadius.circular(999),
-                        border: _isAutomaticWeight
-                            ? null
-                            : Border.all(
-                                color: AppColors.borderSubtle,
-                                width: 1,
-                              ),
-                      ),
-                      child: AnimatedAlign(
+                      const SizedBox(width: 8),
+                      AnimatedContainer(
                         duration: duration,
                         curve: Curves.easeInOut,
-                        alignment: _isAutomaticWeight
-                            ? Alignment.centerRight
-                            : Alignment.centerLeft,
-                        child: Container(
-                          width: 16,
-                          height: 16,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
+                        width: 40,
+                        height: 22,
+                        padding: const EdgeInsets.symmetric(horizontal: 3),
+                        decoration: BoxDecoration(
+                          color: _isAutomaticWeight
+                              ? AppColors.primary
+                              : _controlSurfaceColor,
+                          borderRadius: BorderRadius.circular(999),
+                          border: _isAutomaticWeight
+                              ? null
+                              : Border.all(
+                                  color: AppColors.borderSubtle,
+                                  width: 1,
+                                ),
+                        ),
+                        child: AnimatedAlign(
+                          duration: duration,
+                          curve: Curves.easeInOut,
+                          alignment: _isAutomaticWeight
+                              ? Alignment.centerRight
+                              : Alignment.centerLeft,
+                          child: Container(
+                            width: 16,
+                            height: 16,
+                            decoration: const BoxDecoration(
+                              color: Colors.white,
+                              shape: BoxShape.circle,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
         AnimatedCrossFade(
           duration: duration,
-          crossFadeState: _isAutomaticWeight
+          crossFadeState: effectiveAutomatic
               ? CrossFadeState.showFirst
               : CrossFadeState.showSecond,
           firstChild: _isCollegeTask
@@ -1037,12 +1104,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
                     _customWeightPercent = w;
                   }),
                 )
-              : PersonalTaskWeightSelector(
-                  selectedWeight: _customWeightPercent,
-                  onWeightChanged: (w) => setState(() {
-                    _customWeightPercent = w;
-                  }),
-                ),
+              : const SizedBox.shrink(),
           secondChild: Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Row(

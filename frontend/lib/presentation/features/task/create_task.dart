@@ -56,7 +56,6 @@ class CreateTaskPage extends StatefulWidget {
 class _CreateTaskPageState extends State<CreateTaskPage> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
-  late final TextEditingController _courseController;
   late final TextEditingController _notesController;
 
   late bool _isCollegeTask;
@@ -66,6 +65,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
   late bool _isAutomaticWeight;
   late bool _isAlertEnabled;
   String? _selectedCourseId;
+  String _selectedCourseLabel = '';
   String? _selectedComponentId;
   int? _customWeightPercent;
   List<String> _selectedTagLabels = [];
@@ -84,7 +84,6 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
     if (task != null) {
       _isCollegeTask = task.isCollegeTask;
       _titleController = TextEditingController(text: task.title);
-      _courseController = TextEditingController(text: task.course);
       _notesController = TextEditingController(text: task.notes);
       _selectedDate = task.deadlineDate;
       _selectedTime = _parseTimeOfDay(task.formattedDeadline);
@@ -99,10 +98,17 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           .toList();
       final matched = _rubricRepo.getCourseById(task.rubricCourseId) ??
           _rubricRepo.findCourseByTextOrId(task.course);
-      _selectedCourseId = matched?.id;
+      final fallbackCourse = matched == null &&
+              task.course.trim().isEmpty &&
+              _rubricRepo.courses.isNotEmpty
+          ? _rubricRepo.courses.first
+          : null;
+      final resolvedCourse = matched ?? fallbackCourse;
+      _selectedCourseId = resolvedCourse?.id;
+      _selectedCourseLabel = resolvedCourse?.displayLabel ?? task.course.trim();
       _selectedComponentId = task.rubricComponentId ??
-          (matched != null && matched.components.isNotEmpty
-              ? matched.components.first.id
+          (resolvedCourse != null && resolvedCourse.components.isNotEmpty
+              ? resolvedCourse.components.first.id
               : null);
       if (task.rubricComponentId == null && task.gradeWeightPercent != null) {
         _customWeightPercent = task.gradeWeightPercent;
@@ -113,11 +119,8 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
       final defaultCourse = _rubricRepo.courses.isNotEmpty
           ? _rubricRepo.courses.first
           : null;
-      _courseController = TextEditingController(
-        text: defaultCourse?.displayLabel ??
-            'SSIF-04-REG • Software Testing & Implementation',
-      );
       _selectedCourseId = defaultCourse?.id;
+      _selectedCourseLabel = defaultCourse?.displayLabel ?? '';
       _selectedComponentId =
           (defaultCourse != null && defaultCourse.components.isNotEmpty)
               ? defaultCourse.components.first.id
@@ -133,18 +136,35 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
   }
 
   void _onRubricsChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      if (_selectedCourseId == null && _rubricRepo.courses.isNotEmpty) {
+        final target = widget.targetTask;
+        final matched = target != null
+            ? (_rubricRepo.getCourseById(target.rubricCourseId) ??
+                _rubricRepo.findCourseByTextOrId(_selectedCourseLabel))
+            : null;
+        final resolved = matched ??
+            (_selectedCourseLabel.isEmpty ? _rubricRepo.courses.first : null);
+        if (resolved != null) {
+          _selectedCourseId = resolved.id;
+          _selectedCourseLabel = resolved.displayLabel;
+          _selectedComponentId ??= resolved.components.isNotEmpty
+              ? resolved.components.first.id
+              : null;
+        }
+      }
+    });
   }
 
   CourseRubricModel? get _activeRubricCourse =>
       _rubricRepo.getCourseById(_selectedCourseId) ??
-      _rubricRepo.findCourseByTextOrId(_courseController.text);
+      _rubricRepo.findCourseByTextOrId(_selectedCourseLabel);
 
   @override
   void dispose() {
     _rubricRepo.removeListener(_onRubricsChanged);
     _titleController.dispose();
-    _courseController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -201,17 +221,19 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
 
     setState(() => _isSubmitting = true);
 
-    final title = _titleController.text.trim();
-    final course = _isCollegeTask ? _courseController.text.trim() : '';
-    final notes = _notesController.text.trim();
-
     final activeCourse = _activeRubricCourse;
+    final title = _titleController.text.trim();
+    final course = _isCollegeTask
+        ? (activeCourse?.displayLabel ?? _selectedCourseLabel.trim())
+        : '';
+    final notes = _notesController.text.trim();
     final selectedComp = _rubricRepo.findComponent(
       activeCourse?.id,
       _selectedComponentId,
     );
-    final resolvedWeight = _isAutomaticWeight
-        ? (_customWeightPercent ?? (_isCollegeTask ? selectedComp?.weightPercent : 30))
+    final effectiveAutomatic = _isCollegeTask && _isAutomaticWeight;
+    final resolvedWeight = effectiveAutomatic
+        ? (_customWeightPercent ?? selectedComp?.weightPercent)
         : null;
     final customTags = TaskTagRepository().toTaskTagModels(_selectedTagLabels);
     final mergedTags = <TaskTagModel>[
@@ -222,19 +244,12 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           backgroundColor: _selectedPriority.badgeBg,
           textColor: Colors.white,
         ),
-      if (!_isCollegeTask && resolvedWeight != null)
-        TaskTagModel(
-          label: 'Weight: $resolvedWeight%',
-          backgroundColor: _selectedPriority.badgeBg,
-          textColor: Colors.white,
-        ),
       ...customTags,
-      if (!(_isCollegeTask && selectedComp != null) &&
-          !(!_isCollegeTask && resolvedWeight != null) &&
-          customTags.isEmpty)
+      if (!(_isCollegeTask && selectedComp != null) && customTags.isEmpty)
         TaskTagModel(
           label: isPastDeadline ? 'Overdue' : 'Task',
-          backgroundColor: isPastDeadline ? const Color(0xFFFF7D65) : _selectedPriority.badgeBg,
+          backgroundColor:
+              isPastDeadline ? const Color(0xFFFF7D65) : _selectedPriority.badgeBg,
           textColor: Colors.white,
         ),
     ];
@@ -252,7 +267,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           priority: _selectedPriority,
           durationBadge: isPastDeadline ? 'Overdue' : widget.targetTask!.durationBadge,
           durationBadgeColor: isPastDeadline ? const Color(0xFFFF7D65) : widget.targetTask!.durationBadgeColor,
-          isAutomaticWeight: isPastDeadline ? false : _isAutomaticWeight,
+          isAutomaticWeight: isPastDeadline ? false : effectiveAutomatic,
           centroidDefuzzification: isPastDeadline ? 'N/A (Overdue)' : widget.targetTask!.centroidDefuzzification,
           isCollegeTask: _isCollegeTask,
           isAlertEnabled: _isAlertEnabled,
@@ -294,7 +309,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
               ? const Color(0xFFFF7D65)
               : const Color(0xFF5B93FF),
           durationTextColor: Colors.white,
-          isAutomaticWeight: isPastDeadline ? false : _isAutomaticWeight,
+          isAutomaticWeight: isPastDeadline ? false : effectiveAutomatic,
           isCollegeTask: _isCollegeTask,
           isAlertEnabled: _isAlertEnabled,
           rubricCourseId: _isCollegeTask ? activeCourse?.id : null,
@@ -444,75 +459,122 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                       children: [
                         _buildFieldLabel(context, 'Course'),
                         const SizedBox(height: 6),
-                        if (_rubricRepo.courses.isNotEmpty) ...[
+                        if (_rubricRepo.courses.isNotEmpty ||
+                            (_activeRubricCourse == null &&
+                                _selectedCourseLabel.isNotEmpty)) ...[
                           Wrap(
                             spacing: 8,
                             runSpacing: 6,
-                            children: _rubricRepo.courses.map((courseItem) {
-                              final isSelected =
-                                  _activeRubricCourse?.id == courseItem.id;
-                              return InkWell(
-                                key: ValueKey(
-                                    'task_course_chip_${courseItem.id}'),
-                                onTap: () {
-                                  setState(() {
-                                    _selectedCourseId = courseItem.id;
-                                    _courseController.text =
-                                        courseItem.displayLabel;
-                                    _customWeightPercent = null;
-                                    _selectedComponentId =
-                                        courseItem.components.isNotEmpty
-                                            ? courseItem.components.first.id
-                                            : null;
-                                  });
-                                },
-                                borderRadius: BorderRadius.circular(999),
-                                child: Container(
+                            children: [
+                              if (_activeRubricCourse == null &&
+                                  _selectedCourseLabel.isNotEmpty)
+                                Container(
+                                  key: const ValueKey(
+                                      'task_course_chip_legacy'),
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
+                                    horizontal: 12,
+                                    vertical: 8,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? AppColors.primary
-                                            .withValues(alpha: 0.2)
-                                        : AppColors.bgCard,
+                                    color: AppColors.primary
+                                        .withValues(alpha: 0.2),
                                     borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? AppColors.primary
-                                          : AppColors.borderSubtle,
-                                    ),
+                                    border: Border.all(color: AppColors.primary),
                                   ),
                                   child: Text(
-                                    courseItem.courseCode.isNotEmpty
-                                        ? '${courseItem.courseCode} • ${courseItem.courseName}'
-                                        : courseItem.courseName,
+                                    _selectedCourseLabel,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: isSelected
-                                          ? Colors.white
-                                          : AppColors.textMuted,
+                                      color: Colors.white,
                                       fontSize: context.rFont(11,
                                           min: 10, max: 12.5),
-                                      fontWeight: isSelected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
+                                      fontWeight: FontWeight.w700,
                                     ),
                                   ),
                                 ),
-                              );
-                            }).toList(),
+                              ..._rubricRepo.courses.map((courseItem) {
+                                final isSelected =
+                                    _activeRubricCourse?.id == courseItem.id;
+                                return InkWell(
+                                  key: ValueKey(
+                                      'task_course_chip_${courseItem.id}'),
+                                  onTap: () {
+                                    setState(() {
+                                      _selectedCourseId = courseItem.id;
+                                      _selectedCourseLabel =
+                                          courseItem.displayLabel;
+                                      _customWeightPercent = null;
+                                      _selectedComponentId =
+                                          courseItem.components.isNotEmpty
+                                              ? courseItem.components.first.id
+                                              : null;
+                                    });
+                                  },
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: isSelected
+                                          ? AppColors.primary
+                                              .withValues(alpha: 0.2)
+                                          : AppColors.bgCard,
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? AppColors.primary
+                                            : AppColors.borderSubtle,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      courseItem.courseCode.isNotEmpty
+                                          ? '${courseItem.courseCode} • ${courseItem.courseName}'
+                                          : courseItem.courseName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: isSelected
+                                            ? Colors.white
+                                            : AppColors.textMuted,
+                                        fontSize: context.rFont(11,
+                                            min: 10, max: 12.5),
+                                        fontWeight: isSelected
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }),
+                            ],
                           ),
-                          const SizedBox(height: 8),
-                        ],
-                        _buildTextField(
-                          controller: _courseController,
-                          hintText:
-                              'SSIF-04-REG • Software Testing & Implementa...',
-                          maxLength: 80,
-                        ),
+                        ] else
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.bgCard,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppColors.borderSubtle,
+                              ),
+                            ),
+                            child: Text(
+                              'No courses available yet. Add a course in Smart Priority.',
+                              style: TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize:
+                                    context.rFont(12, min: 11, max: 13.5),
+                                fontFamily: 'Inter',
+                              ),
+                            ),
+                          ),
                         SizedBox(height: context.rSpacing(14)),
                       ],
                     ),
