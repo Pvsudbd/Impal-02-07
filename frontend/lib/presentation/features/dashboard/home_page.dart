@@ -379,25 +379,6 @@ class _HomePageState extends State<HomePage> {
                 onToggleAlert: _toggleScheduleAlert,
               ),
               const SizedBox(height: 16),
-              HomeCategoriesSection(
-                categories: _categories,
-                selectedCategory: _selectedCategory,
-                onCategorySelected: _onCategorySelected,
-                totalCount: _tasks.where((t) => !t.isCompleted).length,
-                collegeCount: _tasks
-                    .where((t) => !t.isCompleted && t.isCollegeTask)
-                    .length,
-                personalCount: _tasks
-                    .where((t) => !t.isCompleted && !t.isCollegeTask)
-                    .length,
-                teamCount:
-                    _tasks.where((t) => !t.isCompleted && t.isTeamTask).length,
-                usedTagLabels: _tasks
-                    .where((t) => !t.isCompleted)
-                    .expand((t) => t.tags.map((tag) => tag.label.trim().toLowerCase()))
-                    .toSet(),
-              ),
-              const SizedBox(height: 16),
               _buildOngoingTaskSection(),
             ]),
           ),
@@ -626,6 +607,19 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
         const SizedBox(height: 10),
+        HomeCategoriesSection(
+          categories: _categories,
+          selectedCategory: _selectedCategory,
+          onCategorySelected: _onCategorySelected,
+          totalCount: activeTasks.length,
+          collegeCount: activeTasks.where((t) => t.isCollegeTask).length,
+          personalCount: activeTasks.where((t) => !t.isCollegeTask).length,
+          teamCount: activeTasks.where((t) => t.isTeamTask).length,
+          usedTagLabels: activeTasks
+              .expand((t) => t.tags.map((tag) => tag.label.trim().toLowerCase()))
+              .toSet(),
+        ),
+        const SizedBox(height: 12),
         if (displayedTasks.isEmpty)
           Container(
             width: double.infinity,

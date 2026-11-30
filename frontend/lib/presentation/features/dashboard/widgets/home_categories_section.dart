@@ -5,7 +5,7 @@ import '../../task/widgets/task_tag_picker.dart';
 import '../models/dashboard_models.dart';
 
 /// Compact root category tabs (`All`, `College`, `Personal`, `Team`) aligned
-/// inline with the horizontally scrollable tag strip and Desktop-style `+` pill.
+/// inline with the horizontally scrollable tag strip.
 class HomeCategoriesSection extends StatelessWidget {
   final List<CategoryItem> categories;
   final String selectedCategory;
@@ -78,73 +78,15 @@ class HomeCategoriesSection extends StatelessWidget {
       ),
     ];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Categories',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: context.rFont(18, min: 16, max: 20),
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
-          ),
-        ),
-        SizedBox(height: context.rSpacing(10)),
-        // Single inline scrollable row: [All] [College] [Personal] [Team] + Tags + fixed (+) pill
-        Row(
-          children: [
-            Expanded(
-              child: TagFilterStrip(
-                selectedTag: _activeTagFilter,
-                scrollable: true,
-                leadingChips: rootPills,
-                visibleTagLabels: usedTagLabels,
-                onTagSelected: (tagLabel) {
-                  onCategorySelected(tagLabel ?? 'All');
-                },
-              ),
-            ),
-            SizedBox(width: context.rSpacing(8)),
-            Tooltip(
-              message: 'Add custom tag',
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  key: const ValueKey('mobile_add_category_btn'),
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: () async {
-                    final created = await AddCustomTagDialog.show(context);
-                    if (created != null) {
-                      onCategorySelected(created.label);
-                    }
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.bgCard,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: AppColors.borderSubtle,
-                        width: 1,
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.add_rounded,
-                      size: context.rIcon(16),
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
+    // Single inline scrollable row: [All] [College] [Personal] [Team] + Tags
+    return TagFilterStrip(
+      selectedTag: _activeTagFilter,
+      scrollable: true,
+      leadingChips: rootPills,
+      visibleTagLabels: usedTagLabels,
+      onTagSelected: (tagLabel) {
+        onCategorySelected(tagLabel ?? 'All');
+      },
     );
   }
 

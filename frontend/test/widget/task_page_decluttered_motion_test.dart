@@ -4,6 +4,7 @@ import 'package:impal_smart_todolist/core/theme/app_colors.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_bottom_nav_bar.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_section_header.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/home_page.dart';
+import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_categories_section.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_header.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_schedule_section.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/schedule_form_page.dart';
@@ -1155,5 +1156,30 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('fab_fan_team_add_task_btn')));
     await tester.pumpAndSettle();
     expect(find.byType(CreateTaskTeamPage), findsOneWidget);
+  });
+
+  testWidgets(
+      'Mobile Home embeds category/tag filter strip directly beneath Ongoing Task heading without standalone Categories header',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(390, 844)),
+        child: MaterialApp(
+          home: HomePage(userName: 'Jarvis', initialTab: 0),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Categories'), findsNothing);
+    expect(find.byKey(const ValueKey('mobile_add_category_btn')), findsNothing);
+    final ongoingRect = tester.getRect(find.text('Ongoing Task'));
+    final filterRect = tester.getRect(find.byType(HomeCategoriesSection));
+    expect(filterRect.top, greaterThan(ongoingRect.bottom));
+    expect(tester.takeException(), isNull);
   });
 }
