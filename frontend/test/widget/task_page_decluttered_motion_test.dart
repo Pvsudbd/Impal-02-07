@@ -775,21 +775,76 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    // On Home (tab 0): Plus opens Quick Create sheet
+    // On Home (tab 0): Plus opens FAB Fan with New Task & New Schedule along polar arc
     await tester.tap(find.byKey(const ValueKey('impal_nav_tab_0')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
     await tester.pumpAndSettle();
-    expect(find.text('Quick Create'), findsOneWidget);
-    expect(find.byKey(const ValueKey('quick_create_task_tile')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('quick_create_schedule_tile')),
-      findsOneWidget,
+
+    final fanTaskBtn = find.byKey(const ValueKey('fab_fan_add_task_btn'));
+    final fanSchedBtn = find.byKey(const ValueKey('fab_fan_add_schedule_btn'));
+    expect(fanTaskBtn, findsOneWidget);
+    expect(fanSchedBtn, findsOneWidget);
+    expect(find.text('New Task'), findsOneWidget);
+    expect(find.text('New Schedule'), findsOneWidget);
+
+    final plusRect =
+        tester.getRect(find.byKey(const ValueKey('impal_nav_add_button')));
+    final fanTaskRect = tester.getRect(fanTaskBtn);
+    final fanSchedRect = tester.getRect(fanSchedBtn);
+    // Speed Dial stacks vertically straight above '+', right-aligned with '+'
+    expect((fanTaskRect.right - plusRect.right).abs(), lessThan(8.0));
+    expect((fanSchedRect.right - plusRect.right).abs(), lessThan(8.0));
+    expect(fanTaskRect.bottom, lessThan(plusRect.top));
+    expect(fanSchedRect.bottom, lessThan(fanTaskRect.top));
+
+    // Dismiss barrier closes Speed Dial cleanly
+    await tester.tapAt(const Offset(40, 40));
+    await tester.pumpAndSettle();
+    expect(fanTaskBtn, findsNothing);
+    expect(fanSchedBtn, findsNothing);
+  });
+
+  testWidgets(
+      'Home FAB Fan buttons open CreateTaskPage and ScheduleFormPage cleanly',
+      (tester) async {
+    tester.view.physicalSize = const Size(520, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // 1. Tap FAB Fan -> New Task -> CreateTaskPage
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(520, 844)),
+        child: MaterialApp(
+          key: ValueKey('app_fan_task'),
+          home: HomePage(userName: 'Jarvis', initialTab: 0),
+        ),
+      ),
     );
-    expect(
-      find.byKey(const ValueKey('quick_create_meeting_tile')),
-      findsOneWidget,
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('fab_fan_add_task_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTaskPage), findsOneWidget);
+
+    // 2. Tap FAB Fan -> New Schedule -> ScheduleFormPage
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(520, 844)),
+        child: MaterialApp(
+          key: ValueKey('app_fan_schedule'),
+          home: HomePage(userName: 'Jarvis', initialTab: 0),
+        ),
+      ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('fab_fan_add_schedule_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ScheduleFormPage), findsOneWidget);
   });
 
   testWidgets(
