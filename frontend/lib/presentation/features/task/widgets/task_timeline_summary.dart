@@ -1,13 +1,21 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_schedule_card.dart';
 import '../../../common_widgets/impal_section_header.dart';
+import 'task_filter_bar.dart';
 
 /// Section showing Timeline priority counters in 3 side-by-side cards.
 ///
 /// Complies with AGENTS.md ResponsiveContext, Tabular Numbers, and TactileBounce
 /// micro-interaction from `flutter_motion_studio`.
 class TaskTimelineSummary extends StatelessWidget {
+  static const double filterBarSpacing = 8.0;
+  static const double cardHeight =
+      ImpalScheduleCard.standardHorizontalCardHeight -
+          TaskFilterBar.standardHeight -
+          filterBarSpacing;
+
   final int highCount;
   final int mediumCount;
   final int lowCount;
@@ -124,9 +132,12 @@ class _TactileCounterCardState extends State<_TactileCounterCard> {
             duration: disableMotion
                 ? Duration.zero
                 : const Duration(milliseconds: 200),
+            constraints: const BoxConstraints(
+              minHeight: TaskTimelineSummary.cardHeight,
+            ),
             padding: EdgeInsets.symmetric(
               horizontal: context.rSpacing(14),
-              vertical: context.rSpacing(11),
+              vertical: 10,
             ),
             decoration: BoxDecoration(
               color: widget.isSelected
@@ -137,11 +148,12 @@ class _TactileCounterCardState extends State<_TactileCounterCard> {
                 color: widget.isSelected
                     ? AppColors.primaryAccent
                     : AppColors.borderSubtle,
-                width: widget.isSelected ? 1.5 : 0.5,
+                width: 1.0,
               ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
@@ -153,18 +165,25 @@ class _TactileCounterCardState extends State<_TactileCounterCard> {
                     fontSize: context.rFont(20, min: 17, max: 24),
                     fontFamily: 'Inter',
                     fontWeight: FontWeight.w700,
+                    height: 1.15,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  widget.label,
-                  style: TextStyle(
-                    color:
-                        widget.isSelected ? Colors.white : AppColors.textMuted,
-                    fontSize: context.rFont(12, min: 11, max: 14),
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w500,
+                const SizedBox(height: 3),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color:
+                          widget.isSelected ? Colors.white : AppColors.textMuted,
+                      fontSize: context.rFont(12, min: 11, max: 14),
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w500,
+                      height: 1.2,
+                    ),
                   ),
                 ),
               ],

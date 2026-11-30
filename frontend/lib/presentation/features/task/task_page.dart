@@ -394,7 +394,7 @@ class _TaskContentViewState extends State<TaskContentView> {
                 selectedPriority: _selectedPriority,
                 onPrioritySelected: (p) => setState(() => _selectedPriority = p),
               ),
-              SizedBox(height: context.rSpacing(14)),
+              const SizedBox(height: TaskTimelineSummary.filterBarSpacing),
 
               // 3. Sliding Thumb Day Filter Tabs (All, Today, Next 7 Days, Overdue)
               TaskFilterBar(

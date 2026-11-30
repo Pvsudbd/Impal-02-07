@@ -1557,4 +1557,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getSize(dashTitleFinder).width, equals(dashWidthBefore));
   });
+
+  testWidgets(
+      'Task Timeline cards + TaskFilterBar combined height matches Home ImpalScheduleCard height',
+      (tester) async {
+    for (final size in [const Size(320, 740), const Size(390, 844)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(size: size),
+          child: MaterialApp(
+            home: Scaffold(
+              body: HomeScheduleSection(
+                horizontalPadding: 20.0,
+                fallbackSchedules: const [],
+                onSeeAll: () {},
+                onEditSchedule: (_) {},
+                onDeleteSchedule: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scheduleCardFinder = find.descendant(
+        of: find.byType(ImpalScheduleCard).first,
+        matching: find.byType(Material),
+      ).first;
+      final scheduleSize = tester.getSize(scheduleCardFinder);
+
+      await tester.pumpWidget(buildTaskPageHarness(size: size));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      final highCardRect = tester.getRect(
+        find.ancestor(
+          of: find.text('High'),
+          matching: find.byType(AnimatedContainer),
+        ),
+      );
+      final filterBarRect = tester.getRect(find.byType(TaskFilterBar));
+      final combinedHeight = filterBarRect.bottom - highCardRect.top;
+      final combinedWidth = filterBarRect.width;
+
+      // Filter bar is slimmer (32dp) while High/Medium/Low cards are larger (64dp)
+      final reason =
+          'size=$size schedule=$scheduleSize highCard=${highCardRect.size} filter=${filterBarRect.size} combined=$combinedHeight';
+      expect(filterBarRect.height, equals(32.0), reason: reason);
+      expect(highCardRect.height, greaterThan(filterBarRect.height), reason: reason);
+      expect((combinedWidth - scheduleSize.width).abs(), lessThanOrEqualTo(0.5), reason: reason);
+      expect((combinedHeight - scheduleSize.height).abs(), lessThanOrEqualTo(0.5), reason: reason);
+    }
+  });
 }

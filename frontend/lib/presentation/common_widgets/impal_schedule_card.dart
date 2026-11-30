@@ -12,6 +12,10 @@ import 'pop_up_pemberitahuan.dart';
 /// Features left status accent strip, title, status pill (Ongoing, Overdue, Upcoming),
 /// location info, time details, and quick action icons (Edit & Delete).
 class ImpalScheduleCard extends StatelessWidget {
+  /// Standard height of horizontal schedule cards on Home (single source of
+  /// truth shared with Task Timeline + FilterBar combined height).
+  static const double standardHorizontalCardHeight = 104.0;
+
   final ScheduleModel schedule;
   final bool isHorizontal;
   final bool isLast;
@@ -23,6 +27,7 @@ class ImpalScheduleCard extends StatelessWidget {
   final Key? targetKey;
   final String? customTimeText;
   final double horizontalSpacing;
+  final bool? enforceStandardHeight;
 
   const ImpalScheduleCard({
     super.key,
@@ -37,6 +42,7 @@ class ImpalScheduleCard extends StatelessWidget {
     this.targetKey,
     this.customTimeText,
     this.horizontalSpacing = 12.0,
+    this.enforceStandardHeight,
   });
 
   @override
@@ -76,23 +82,30 @@ class ImpalScheduleCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap ?? onEdit,
           borderRadius: BorderRadius.circular(12),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 1. Left Indicator Stripe (5.0dp exact FigCraft spec)
-                Container(
-                  width: 5.0,
-                  color: stripeColor,
-                ),
-                const SizedBox(width: 9.0),
-                // 2. Card Content (Padding top:16, bottom:16, right:18, gap:9.0)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 16, 18, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: (enforceStandardHeight ?? isHorizontal)
+                  ? standardHorizontalCardHeight
+                  : 0.0,
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 1. Left Indicator Stripe (5.0dp exact FigCraft spec)
+                  Container(
+                    width: 5.0,
+                    color: stripeColor,
+                  ),
+                  const SizedBox(width: 9.0),
+                  // 2. Card Content (Padding top:15, bottom:15, right:18, gap:9.0)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 15, 18, 15),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
                       children: [
                         // Row 1: Title & Right Group (Bell + Status Pill)
                         Row(
@@ -147,6 +160,7 @@ class ImpalScheduleCard extends StatelessWidget {
                               fontSize: context.rFont(11.0, min: 10, max: 12.5),
                               fontFamily: 'Inter',
                               fontWeight: FontWeight.w500,
+                              height: 1.25,
                               letterSpacing: 0.0,
                             ),
                           ),
@@ -189,6 +203,7 @@ class ImpalScheduleCard extends StatelessWidget {
                                         fontSize: context.rFont(10.8, min: 10, max: 12.0),
                                         fontFamily: 'Inter',
                                         fontWeight: FontWeight.w500,
+                                        height: 1.2,
                                         letterSpacing: 0.0,
                                         fontFeatures: const [FontFeature.tabularFigures()],
                                       ),
@@ -246,6 +261,7 @@ class ImpalScheduleCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
         ),
       ),
     );

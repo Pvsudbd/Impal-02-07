@@ -12,6 +12,8 @@ import '../../../../core/utils/responsive_context.dart';
 /// IMPAL's existing colors (`AppColors.bgCard` rail + solid `AppColors.primary`
 /// thumb), nested border radius (`r_inner = 10 - 3 = 7`), and 48 dp hit targets.
 class TaskFilterBar extends StatefulWidget {
+  static const double standardHeight = 32.0;
+
   final String selectedFilter;
   final ValueChanged<String> onFilterSelected;
 
@@ -36,7 +38,7 @@ class _TaskFilterBarState extends State<TaskFilterBar>
     with SingleTickerProviderStateMixin {
   static const double _springDurationMs = 650.0;
   static const double _railOuterRadius = 10.0;
-  static const double _railPadding = 3.0;
+  static const double _railPadding = 2.5;
 
   late final AnimationController _controller;
   late int _targetIndex;
@@ -134,7 +136,7 @@ class _TaskFilterBarState extends State<TaskFilterBar>
     final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final count = TaskFilterBar.defaultFilters.length;
     const double innerRadius = _railOuterRadius - _railPadding;
-    final double railHeight = context.rSpacing(44).clamp(44.0, 48.0);
+    const double railHeight = TaskFilterBar.standardHeight;
 
     return RepaintBoundary(
       child: LayoutBuilder(
@@ -236,10 +238,11 @@ class _TaskFilterBarState extends State<TaskFilterBar>
                                           style: TextStyle(
                                             color: textColor,
                                             fontSize: context.rFont(
-                                              11.5,
-                                              min: 9.5,
-                                              max: 13,
+                                              10.5,
+                                              min: 9.0,
+                                              max: 12.0,
                                             ),
+                                            height: 1.15,
                                             fontFamily: 'Inter',
                                             fontWeight: FontWeight.lerp(
                                               FontWeight.w500,

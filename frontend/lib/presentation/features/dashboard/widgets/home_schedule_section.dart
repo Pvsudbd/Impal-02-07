@@ -153,6 +153,7 @@ class HomeScheduleSection extends StatelessWidget {
                   schedule: sortedItems.first,
                   isHorizontal: false,
                   isLast: true,
+                  enforceStandardHeight: true,
                   width: contentWidth,
                   onTap: onSeeAll,
                   onEdit: () => onEditSchedule(sortedItems.first),
