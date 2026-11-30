@@ -6,6 +6,7 @@ import '../../schedule/models/schedule_model.dart';
 import '../../task/models/task_item_model.dart';
 import '../../task/models/task_repository.dart';
 import 'team_milestone_model.dart';
+import 'team_model.dart';
 import 'team_task_model.dart';
 
 export 'team_milestone_model.dart';
@@ -385,6 +386,62 @@ class TeamTaskRepository with ChangeNotifier {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Resolves the active user's ID from SharedPreferences or JWT payload.
+  Future<String?> resolveCurrentUserId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getString('auth_user_id')?.trim();
+      if (stored != null && stored.isNotEmpty) return stored;
+
+      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      if (token == null || token.trim().isEmpty) return null;
+      final parts = token.split('.');
+      if (parts.length < 2) return null;
+
+      final normalized = base64Url.normalize(parts[1]);
+      final decoded = utf8.decode(base64Url.decode(normalized));
+      final payload = jsonDecode(decoded);
+      if (payload is Map) {
+        final rawId = payload['id_user'] ??
+            payload['id'] ??
+            payload['userId'] ??
+            payload['sub'];
+        final idStr = rawId?.toString().trim();
+        if (idStr != null && idStr.isNotEmpty) return idStr;
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  /// Fetches tasks from backend for all joined teams so Home/Task views stay synced.
+  Future<void> fetchTasksForTeams(List<TeamModel> teams) async {
+    init();
+    final token = await _getToken();
+    if (token == null || token.isEmpty || teams.isEmpty) return;
+
+    final seenKeys = <String>{};
+    final keysToFetch = <String>[];
+    for (final team in teams) {
+      final key = team.id.trim().isNotEmpty
+          ? team.id.trim()
+          : (team.inviteCode?.trim() ?? '');
+      if (key.isEmpty || !seenKeys.add(key)) continue;
+      keysToFetch.add(key);
+    }
+    if (keysToFetch.isEmpty) return;
+
+    final has7x29 = teams.any(
+      (t) => t.id == '7X29' || (t.inviteCode?.trim().toUpperCase() == '7X29'),
+    );
+    if (!has7x29 && _teamTasks.containsKey('7X29')) {
+      _teamTasks.remove('7X29');
+    }
+
+    await Future.wait(keysToFetch.map(fetchTasksFromApi));
   }
 
   Future<void> _saveMilestonesToLocal(String teamCode) async {
@@ -941,12 +998,38 @@ class TeamTaskRepository with ChangeNotifier {
     }
   }
 
-  /// Returns true when [task] is assigned to [userName].
-  bool isTaskAssignedToUser(TeamTaskModel task, String userName) {
+  String _normalizeUserId(String? raw) {
+    if (raw == null) return '';
+    final trimmed = raw.trim().toLowerCase();
+    if (trimmed.isEmpty) return '';
+    return trimmed.replaceFirst(RegExp(r'^(member_|usr_|user_)'), '');
+  }
+
+  /// Returns true when [task] is assigned to [userName] or [userId].
+  bool isTaskAssignedToUser(
+    TeamTaskModel task,
+    String userName, {
+    String? userId,
+  }) {
+    final cleanTaskId = _normalizeUserId(task.assignedMemberId);
+    final cleanUserId = _normalizeUserId(userId);
+    if (cleanUserId.isNotEmpty &&
+        cleanTaskId.isNotEmpty &&
+        cleanTaskId == cleanUserId) {
+      return true;
+    }
+
     final userLower = userName.toLowerCase().trim();
     final assignedLower = task.assignedTo.toLowerCase().trim();
-    if (userLower.isEmpty) return false;
-    if (assignedLower.contains(userLower) || userLower.contains(assignedLower)) return true;
+    if (userLower.isEmpty ||
+        assignedLower.isEmpty ||
+        assignedLower == 'unassigned' ||
+        assignedLower == '-') {
+      return false;
+    }
+    if (assignedLower.contains(userLower) || userLower.contains(assignedLower)) {
+      return true;
+    }
     if (userLower == 'jarvis' &&
         (assignedLower.contains('yoga') || assignedLower.contains('jarvis'))) {
       return true;
@@ -962,35 +1045,106 @@ class TeamTaskRepository with ChangeNotifier {
     return false;
   }
 
-  /// Converts team tasks assigned to [userName] into [TaskItemModel] items
-  /// not already duplicated by title in [existingRepoTasks].
+  ({String teamName, String courseLabel}) _resolveTeamMeta(
+    String teamKey,
+    List<TeamModel>? teams,
+  ) {
+    final cleanKey = teamKey.trim();
+    final lowerKey = cleanKey.toLowerCase();
+    if (teams != null && teams.isNotEmpty) {
+      final matched = teams
+          .where(
+            (t) =>
+                t.id.trim().toLowerCase() == lowerKey ||
+                (t.inviteCode != null &&
+                    t.inviteCode!.trim().toLowerCase() == lowerKey) ||
+                t.name.trim().toLowerCase() == lowerKey,
+          )
+          .firstOrNull;
+      if (matched != null) {
+        final code = matched.inviteCode?.trim();
+        final course = (code != null && code.isNotEmpty)
+            ? '${matched.name} • $code'
+            : matched.name;
+        return (teamName: matched.name, courseLabel: course);
+      }
+    }
+    if (cleanKey.isEmpty || cleanKey.toUpperCase() == '7X29') {
+      return (teamName: 'Kelompok IMPAL', courseLabel: 'Kelompok IMPAL • 7X29');
+    }
+    return (teamName: cleanKey, courseLabel: cleanKey);
+  }
+
+  /// Converts team tasks assigned to [userName] / [userId] into [TaskItemModel]
+  /// items not already duplicated by title in [existingRepoTasks].
+  /// Scans all loaded teams unless [teamCode] is explicitly specified.
   List<TaskItemModel> getAssignedTaskItemsForUser(
     String userName,
     List<TaskItemModel> existingRepoTasks, {
-    String teamCode = '7X29',
+    String? teamCode,
+    String? userId,
+    List<TeamModel>? teams,
   }) {
-    return getTasks(teamCode)
-        .where((t) => isTaskAssignedToUser(t, userName))
-        .map(_convertTeamTaskToTaskItem)
-        .where(
-          (converted) => !existingRepoTasks.any(
-            (r) => r.title.toLowerCase() == converted.title.toLowerCase(),
+    init();
+    final seenIds = <String>{};
+    final seenTitles = existingRepoTasks
+        .map((r) => r.title.trim().toLowerCase())
+        .toSet();
+    final result = <TaskItemModel>[];
+
+    final entries = teamCode != null
+        ? [MapEntry(teamCode, getTasks(teamCode))]
+        : _teamTasks.entries;
+
+    for (final entry in entries) {
+      final meta = _resolveTeamMeta(entry.key, teams);
+      for (final task in entry.value) {
+        if (task.id.isNotEmpty && !seenIds.add(task.id)) continue;
+        if (!isTaskAssignedToUser(task, userName, userId: userId)) continue;
+        final lowerTitle = task.title.trim().toLowerCase();
+        if (seenTitles.contains(lowerTitle)) continue;
+        seenTitles.add(lowerTitle);
+        result.add(
+          _convertTeamTaskToTaskItem(
+            task,
+            teamName: meta.teamName,
+            courseLabel: meta.courseLabel,
           ),
-        )
-        .toList();
+        );
+      }
+    }
+    return result;
   }
 
-  TaskItemModel _convertTeamTaskToTaskItem(TeamTaskModel task) {
+  TaskItemModel _convertTeamTaskToTaskItem(
+    TeamTaskModel task, {
+    String teamName = 'Kelompok IMPAL',
+    String courseLabel = 'Kelompok IMPAL • 7X29',
+  }) {
     final priorityLevel = task.priority == TaskPriority.high
         ? TaskPriorityLevel.high
         : (task.priority == TaskPriority.medium
             ? TaskPriorityLevel.medium
             : TaskPriorityLevel.low);
 
+    final mergedTags = <TaskTagModel>[
+      const TaskTagModel(
+        label: 'Team',
+        backgroundColor: Color(0xFF786FA6),
+        textColor: Color(0xFF4A3C8C),
+      ),
+      for (final tag in task.tags)
+        if (tag.label.trim().toLowerCase() != 'team') tag,
+    ];
+
+    final formattedDeadline = task.deadline != null
+        ? TaskItemModel.formatDeadlineDateTime(task.deadline!)
+        : 'Sun 18 Oct 2026, ${task.timeRange}';
+
     return TaskItemModel(
       id: 'team_task_${task.id}',
       title: task.title,
-      teamName: 'Kelompok IMPAL',
+      teamName: teamName,
       priority: priorityLevel,
       durationBadge: task.effectiveDueBadge,
       durationBadgeColor: task.isUrgent
@@ -999,17 +1153,11 @@ class TeamTaskRepository with ChangeNotifier {
       durationTextColor: Colors.white,
       subtitle: task.assignedTo,
       deadlineDate: task.deadline ?? DateTime(2026, 10, 18, 23, 59),
-      formattedDeadline: 'Sun 18 Oct 2026, ${task.timeRange}',
+      formattedDeadline: formattedDeadline,
       memberAvatars: task.colors,
-      tags: const [
-        TaskTagModel(
-          label: 'Team',
-          backgroundColor: Color(0xFF786FA6),
-          textColor: Color(0xFF4A3C8C),
-        ),
-      ],
+      tags: mergedTags,
       groupMembers: [task.assignedTo],
-      course: 'Kelompok IMPAL • 7X29',
+      course: courseLabel,
       notes: task.description ?? '',
       isCompleted: task.isDone,
       isAssignedToUser: true,

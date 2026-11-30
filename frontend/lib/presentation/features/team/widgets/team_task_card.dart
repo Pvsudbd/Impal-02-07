@@ -174,6 +174,8 @@ class _TeamTaskCardState extends State<TeamTaskCard>
                   Expanded(
                     child: Text(
                       task.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: task.isDone ? const Color(0xFF7E8696) : Colors.white,
                         decoration: task.isDone ? TextDecoration.lineThrough : null,
@@ -502,7 +504,7 @@ class _TeamTaskCardState extends State<TeamTaskCard>
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: Color.lerp(baseBorder, openBorder, p)!,
-                width: 0.8 + 0.2 * p,
+                width: 1.0,
               ),
               boxShadow: [
                 BoxShadow(

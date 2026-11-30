@@ -102,6 +102,7 @@ class _DesktopTasksManagementViewState
     final teamTasks = _teamTaskRepo.getAssignedTaskItemsForUser(
       widget.userName,
       repoTasks,
+      teams: TeamRepository().teams,
     );
     return [...repoTasks, ...teamTasks];
   }

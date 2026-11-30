@@ -64,9 +64,9 @@ void main() {
       ),
     );
 
-    // Collapsed state: Title, team name under title, badges, and tags are visible (no profile avatars, progress ring exclusive to Milestones)
+    // Collapsed state: Title with 1-line inline team name ("<title> - <teamName>"), badges, and tags are visible (no profile avatars, progress ring exclusive to Milestones)
     expect(find.text('Tugas Besar Kecerdasan AI'), findsOneWidget);
-    expect(find.text('Kelompok IMPAL'), findsOneWidget);
+    expect(find.text(' - Kelompok IMPAL'), findsOneWidget);
     expect(find.byIcon(Icons.person_rounded), findsNothing);
     expect(find.text('High'), findsOneWidget);
     expect(find.text('12h'), findsOneWidget);
@@ -205,6 +205,7 @@ void main() {
     );
 
     expect(find.text('Wallet App Design'), findsOneWidget);
+    expect(find.text(' - Kelompok IMPAL'), findsOneWidget);
 
     // Tap to expand
     await tester.tap(find.text('Wallet App Design'));

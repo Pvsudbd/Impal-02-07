@@ -1104,7 +1104,7 @@ class _DesktopWorkspaceTaskCard extends StatelessWidget {
                     padding: EdgeInsets.only(right: titleRightPad),
                     child: Text(
                       task.title,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: task.isDone

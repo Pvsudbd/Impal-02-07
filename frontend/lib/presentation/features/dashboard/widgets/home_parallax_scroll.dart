@@ -90,41 +90,13 @@ class _HomeParallaxScrollState extends State<HomeParallaxScroll> {
           ),
         ),
         SliverToBoxAdapter(
-          child: AnimatedBuilder(
-            animation: _scrollController,
+          child: Container(
+            key: const ValueKey('home_ongoing_foreground_sheet'),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
+            decoration: const BoxDecoration(
+              color: AppColors.bgPrimary,
+            ),
             child: widget.ongoingSection,
-            builder: (context, child) {
-              final offset = _positiveOffset(reduceMotion);
-              final sheetProgress = (offset / 28.0).clamp(0.0, 1.0);
-              final radius = 22.0 * sheetProgress;
-
-              return Container(
-                key: const ValueKey('home_ongoing_foreground_sheet'),
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
-                decoration: BoxDecoration(
-                  color: Color.lerp(
-                    AppColors.bgPrimary,
-                    const Color(0xFF2C323E),
-                    sheetProgress,
-                  )!,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(radius),
-                  ),
-                  boxShadow: sheetProgress > 0
-                      ? [
-                          BoxShadow(
-                            color: Colors.black.withValues(
-                              alpha: 0.45 * sheetProgress,
-                            ),
-                            offset: const Offset(0, -10),
-                            blurRadius: 20,
-                          ),
-                        ]
-                      : null,
-                ),
-                child: child,
-              );
-            },
           ),
         ),
       ],

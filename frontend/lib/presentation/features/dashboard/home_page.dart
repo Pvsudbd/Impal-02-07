@@ -77,6 +77,8 @@ class _HomePageState extends State<HomePage> {
   final GlobalKey<DashboardTeamPageState> _teamDashboardKey =
       GlobalKey<DashboardTeamPageState>();
   String _selectedTeamCode = '7X29';
+  String? _currentUserId;
+  final Set<String> _syncedTeamTaskKeys = {};
   bool _isSidebarCollapsed = false;
   bool _isDesktopAddTaskPanelOpen = false;
   bool _isDesktopSchedulePanelOpen = false;
@@ -99,11 +101,20 @@ class _HomePageState extends State<HomePage> {
     UserProfileRepository().init(userName: widget.userName);
     NotificationRepository.instance.init();
     ReminderNotificationService().init();
-    TeamRepository().fetchTeamsFromApi();
+    TeamRepository().fetchTeamsFromApi().then((_) {
+      if (mounted) _syncAssignedTeamTasksFromApi();
+    });
     TeamRepository().teamsNotifier.addListener(_syncTeamsFromRepo);
     _syncTeamsFromRepo();
+    TeamTaskRepository().init();
     TaskRepository().fetchTasksFromApi();
     TaskRepository().addListener(_syncTasksFromRepo);
+    TeamTaskRepository().addListener(_syncTasksFromRepo);
+    TeamTaskRepository().resolveCurrentUserId().then((id) {
+      if (!mounted || id == null || id.isEmpty) return;
+      _currentUserId = id;
+      _syncTasksFromRepo();
+    });
     _syncTasksFromRepo();
     SharedPreferences.getInstance().then((prefs) {
       prefs.setBool('is_logged_in', true);
@@ -111,13 +122,33 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
+  Future<void> _syncAssignedTeamTasksFromApi() async {
+    final teams = TeamRepository().teams;
+    final newKeys = teams
+        .map((t) =>
+            t.id.trim().isNotEmpty ? t.id.trim() : (t.inviteCode?.trim() ?? ''))
+        .where((k) => k.isNotEmpty && !_syncedTeamTaskKeys.contains(k))
+        .toList();
+    if (newKeys.isEmpty) return;
+    _syncedTeamTaskKeys.addAll(newKeys);
+    await TeamTaskRepository().fetchTasksForTeams(teams);
+  }
+
   void _syncTasksFromRepo() {
     if (!mounted) return;
+    final repoTasks = TaskRepository()
+        .tasks
+        .where((t) => !t.isTeamTask || t.isAssignedToUser)
+        .toList();
+    final assignedTeamTasks = TeamTaskRepository().getAssignedTaskItemsForUser(
+      widget.userName,
+      repoTasks,
+      userId: _currentUserId,
+      teams: TeamRepository().teams,
+    );
+    final merged = [...repoTasks, ...assignedTeamTasks];
     setState(() {
-      _tasks = TaskRepository()
-          .tasks
-          .map(TaskItem.fromTaskItemModel)
-          .toList();
+      _tasks = merged.map(TaskItem.fromTaskItemModel).toList();
     });
   }
 
@@ -167,11 +198,14 @@ class _HomePageState extends State<HomePage> {
       _desktopTeams.clear();
       _desktopTeams.addAll(updated);
     });
+    _syncAssignedTeamTasksFromApi();
+    _syncTasksFromRepo();
   }
 
   @override
   void dispose() {
     TaskRepository().removeListener(_syncTasksFromRepo);
+    TeamTaskRepository().removeListener(_syncTasksFromRepo);
     TeamRepository().teamsNotifier.removeListener(_syncTeamsFromRepo);
     super.dispose();
   }
@@ -286,9 +320,17 @@ class _HomePageState extends State<HomePage> {
   Future<void> _openEditTask(TaskItem item) async {
     if (item.isTeamTask) {
       final team = TeamRepository().teams.firstWhere(
-        (t) => item.title.toLowerCase().contains(
-              t.name.toLowerCase().replaceAll('kelompok - ', '').replaceAll(' team', '').trim(),
-            ),
+        (t) {
+          final tName = t.name.toLowerCase();
+          final cleanName =
+              tName.replaceAll('kelompok - ', '').replaceAll(' team', '').trim();
+          final code = (t.inviteCode ?? '').trim().toLowerCase();
+          return item.course.toLowerCase().contains(tName) ||
+              (code.isNotEmpty && item.course.toLowerCase().contains(code)) ||
+              (item.subtitle?.toLowerCase().contains(tName) ?? false) ||
+              (cleanName.isNotEmpty &&
+                  item.title.toLowerCase().contains(cleanName));
+        },
         orElse: () => TeamRepository().teams.isNotEmpty
             ? TeamRepository().teams.first
             : const TeamModel(
@@ -520,7 +562,12 @@ class _HomePageState extends State<HomePage> {
 
   void _handleTaskCompleted(TaskItem task, {bool showPopup = true}) {
     HapticFeedback.lightImpact();
-    TaskRepository().completeTaskFromHome(task.toTaskItemModel());
+    if (task.id.startsWith('team_task_')) {
+      final realId = task.id.replaceFirst('team_task_', '');
+      TeamTaskRepository().toggleTaskCompletion(teamCode: '', taskId: realId);
+    } else {
+      TaskRepository().completeTaskFromHome(task.toTaskItemModel());
+    }
     if (!mounted) return;
     setState(() {
       _tasks.removeWhere((t) => t.id == task.id || (t.id.isEmpty && t.title == task.title));

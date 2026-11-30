@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impal_smart_todolist/core/theme/app_colors.dart';
+import 'package:impal_smart_todolist/core/widgets/task_card_title.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_bottom_nav_bar.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_schedule_card.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_section_header.dart';
@@ -22,12 +23,15 @@ import 'package:impal_smart_todolist/presentation/features/task/widgets/task_tag
 import 'package:impal_smart_todolist/presentation/features/team/create_task_team.dart'
     hide CreateTaskPage;
 import 'package:impal_smart_todolist/presentation/features/team/dashboard_team_page.dart';
+import 'package:impal_smart_todolist/presentation/features/team/models/team_model.dart';
 import 'package:impal_smart_todolist/presentation/features/team/models/team_repository.dart';
+import 'package:impal_smart_todolist/presentation/features/team/models/team_task_repository.dart';
 import 'package:impal_smart_todolist/presentation/features/team/pop_up_create_meeting.dart';
 import 'package:impal_smart_todolist/presentation/features/team/pop_up_create_team.dart';
 import 'package:impal_smart_todolist/presentation/features/team/pop_up_join_team.dart';
 import 'package:impal_smart_todolist/presentation/features/team/widgets/team_header.dart';
 import 'package:impal_smart_todolist/presentation/features/team/widgets/team_schedule_section.dart';
+import 'package:impal_smart_todolist/presentation/features/team/widgets/team_task_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -1234,7 +1238,8 @@ void main() {
         find.byKey(const ValueKey('home_ongoing_foreground_sheet')),
       );
       final sheetDeco = sheet.decoration as BoxDecoration;
-      expect(sheetDeco.color?.a, equals(1.0));
+      expect(sheetDeco.color, equals(AppColors.bgPrimary));
+      expect(sheetDeco.boxShadow, isNull);
 
       expect(tester.takeException(), isNull);
       return (
@@ -1325,5 +1330,231 @@ void main() {
     expect(secondScheduleRect.left, greaterThan(firstScheduleRect.right));
     expect(secondScheduleRect.left, lessThan(390.0));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'HomePage displays team tasks assigned to current user by name or auth_user_id across all teams and excludes unassigned/others',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'auth_user_id': 'usr-99'});
+    TaskRepository().resetToDefaults();
+    final teamRepo = TeamRepository();
+    teamRepo.reset();
+    teamRepo.addTeam(
+      const TeamModel(
+        id: 'team_custom_9',
+        name: 'Squad Sembilan',
+        inviteCode: 'SQ09',
+        memberColors: [Color(0xFF63CDDA), Color(0xFFFA6144)],
+      ),
+    );
+    final teamTaskRepo = TeamTaskRepository();
+    teamTaskRepo.resetToDefaults();
+    addTearDown(() {
+      TaskRepository().clear();
+      teamTaskRepo.resetToDefaults();
+      teamRepo.reset();
+    });
+
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(390, 900)),
+        child: MaterialApp(
+          home: HomePage(userName: 'Jarvis', initialTab: 0),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Add assigned by userId (name differs), assigned by name, unassigned, and other member
+    teamTaskRepo.addTask(
+      'team_custom_9',
+      const TeamTaskModel(
+        id: 'assigned_by_id',
+        title: 'API Team Auth Task',
+        priority: TaskPriority.high,
+        assignedTo: 'Alias Account',
+        assignedMemberId: 'usr-99',
+        assigneeColor: Color(0xFF63CDDA),
+        timeRange: '10:00 WIB',
+      ),
+    );
+    teamTaskRepo.addTask(
+      'team_custom_9',
+      const TeamTaskModel(
+        id: 'unassigned_team',
+        title: 'Unassigned Team Task Hidden',
+        priority: TaskPriority.low,
+        assignedTo: '',
+        assigneeColor: Color(0xFF786FA6),
+        timeRange: '11:00 WIB',
+      ),
+    );
+    teamTaskRepo.addTask(
+      'team_custom_9',
+      const TeamTaskModel(
+        id: 'other_member_team',
+        title: 'Other Member Task Hidden',
+        priority: TaskPriority.medium,
+        assignedTo: 'Budi Santoso',
+        assignedMemberId: 'usr-77',
+        assigneeColor: Color(0xFFF3A683),
+        timeRange: '12:00 WIB',
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Assigned tasks from default '7X29' AND custom team 'team_custom_9' appear on HomePage
+    // matching Task Page Team Card design (1-line "<title> - <teamName>", no profile avatars)
+    expect(find.text('AI System Final Project'), findsOneWidget);
+    expect(find.text('Create team UI page'), findsAtLeastNWidgets(1));
+    expect(find.text('Create task form UI'), findsOneWidget);
+    expect(find.text('API Team Auth Task'), findsOneWidget);
+    expect(find.text(' - Kelompok IMPAL'), findsAtLeastNWidgets(3));
+    expect(find.text(' - Squad Sembilan'), findsOneWidget);
+    expect(find.byIcon(Icons.person_rounded), findsNothing);
+
+    // Unassigned & other-member tasks stay excluded from HomePage
+    expect(find.text('Create home UI page'), findsNothing);
+    expect(find.text('Unassigned Team Task Hidden'), findsNothing);
+    expect(find.text('Other Member Task Hidden'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Long task titles stay strictly 1 line with ellipsis before - TeamName on Home/Task and pure ellipsis on DashboardTeam',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    const longTitle = 'Membuat UI Dashboard Analytics Yang Sangat Panjang Sekali';
+    final homeTeamItem = TaskItemModel(
+      id: 'team_task_long_1',
+      title: longTitle,
+      teamName: 'IUM',
+      priority: TaskPriorityLevel.medium,
+      durationBadge: 'Overdue',
+      deadlineDate: DateTime(2026, 10, 18, 23, 59),
+      formattedDeadline: 'Sun 18 Oct 2026, 10:00 WIB',
+      memberAvatars: const [Color(0xFF63CDDA)],
+      tags: const [TaskTagModel(label: 'Team', backgroundColor: Color(0xFF786FA6))],
+      isAssignedToUser: true,
+    );
+    final shortTaskPageItem = TaskItemModel(
+      id: 'team_task_short_1',
+      title: 'UI',
+      teamName: 'IUM',
+      priority: TaskPriorityLevel.high,
+      durationBadge: '12h',
+      deadlineDate: DateTime(2026, 10, 18, 23, 59),
+      formattedDeadline: 'Sun 18 Oct 2026, 10:00 WIB',
+      memberAvatars: const [Color(0xFF63CDDA)],
+      tags: const [TaskTagModel(label: 'Team', backgroundColor: Color(0xFF786FA6))],
+      isAssignedToUser: true,
+    );
+
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(size: Size(320, 844)),
+        child: MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  HomeTaskCard(task: TaskItem.fromTaskItemModel(homeTeamItem)),
+                  const SizedBox(height: 12),
+                  TaskExpandableCard(task: shortTaskPageItem),
+                  const SizedBox(height: 12),
+                  const TeamTaskCard(
+                    task: TeamTaskModel(
+                      id: 'dash_long_1',
+                      title: longTitle,
+                      priority: TaskPriority.high,
+                      assignedTo: 'Jarvis',
+                      assigneeColor: Color(0xFF63CDDA),
+                      timeRange: '10:00 WIB',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+
+    // Home card: 1-line truncated title + ' - IUM' stops cleanly to the left of wide Medium+Overdue pills
+    final homeTitle = find.descendant(
+      of: find.byType(HomeTaskCard),
+      matching: find.text(longTitle),
+    );
+    final homeTeamSuffix = find.descendant(
+      of: find.byType(HomeTaskCard),
+      matching: find.text(' - IUM'),
+    );
+    final mediumBadge = find.descendant(
+      of: find.byType(HomeTaskCard),
+      matching: find.text('Medium'),
+    );
+    expect(homeTitle, findsOneWidget);
+    expect(homeTeamSuffix, findsOneWidget);
+    expect(tester.getSize(homeTitle).height, lessThan(26.0));
+    expect(tester.getSize(homeTeamSuffix).height, lessThan(26.0));
+    expect(
+      tester.getRect(homeTeamSuffix).right,
+      lessThanOrEqualTo(tester.getRect(mediumBadge).left - 9.0),
+    );
+
+    // Short title on TaskExpandableCard: ' - IUM' hugs directly beside 'UI' on the left
+    final shortTitleRect = tester.getRect(
+      find.descendant(of: find.byType(TaskExpandableCard), matching: find.text('UI')),
+    );
+    final shortSuffixRect = tester.getRect(
+      find.descendant(of: find.byType(TaskExpandableCard), matching: find.text(' - IUM')),
+    );
+    expect((shortSuffixRect.left - shortTitleRect.right).abs(), lessThan(1.5));
+
+    // Verify expanding cards keeps exact same title width (0.0px shift from border width)
+    final homeExpandedFinder = find.descendant(
+      of: find.byType(HomeTaskCard),
+      matching: find.byType(TaskCardTitle),
+    );
+    final homeTitleWidthBefore = tester.getSize(homeExpandedFinder).width;
+    await tester.tap(homeTitle);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(homeExpandedFinder).width,
+      equals(homeTitleWidthBefore),
+    );
+
+    // Dashboard Team card renders pure 1-line truncated title with no ' - IUM' suffix
+    final dashTitleFinder = find.descendant(
+      of: find.byType(TeamTaskCard),
+      matching: find.text(longTitle),
+    );
+    final dashText = tester.widget<Text>(dashTitleFinder);
+    expect(dashText.maxLines, equals(1));
+    expect(dashText.overflow, equals(TextOverflow.ellipsis));
+    expect(tester.getSize(dashTitleFinder).height, lessThan(26.0));
+    expect(
+      find.descendant(
+        of: find.byType(TeamTaskCard),
+        matching: find.text(' - IUM'),
+      ),
+      findsNothing,
+    );
+
+    final dashWidthBefore = tester.getSize(dashTitleFinder).width;
+    await tester.tap(dashTitleFinder);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(dashTitleFinder).width, equals(dashWidthBefore));
   });
 }

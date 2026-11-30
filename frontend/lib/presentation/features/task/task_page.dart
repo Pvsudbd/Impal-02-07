@@ -187,6 +187,7 @@ class _TaskContentViewState extends State<TaskContentView> {
     final teamTasks = _teamTaskRepository.getAssignedTaskItemsForUser(
       widget.userName,
       repoTasks,
+      teams: TeamRepository().teams,
     );
 
     var list = [...repoTasks, ...teamTasks];
@@ -273,7 +274,16 @@ class _TaskContentViewState extends State<TaskContentView> {
   Future<void> _openEditTask(TaskItemModel task) async {
     if (task.isTeamTask) {
       final team = TeamRepository().teams.firstWhere(
-        (t) => task.title.toLowerCase().contains(t.name.toLowerCase().replaceAll('kelompok - ', '').trim()),
+        (t) {
+          final tName = t.name.toLowerCase();
+          final cleanName = tName.replaceAll('kelompok - ', '').trim();
+          final code = (t.inviteCode ?? '').trim().toLowerCase();
+          return task.effectiveTeamName.toLowerCase() == tName ||
+              task.course.toLowerCase().contains(tName) ||
+              (code.isNotEmpty && task.course.toLowerCase().contains(code)) ||
+              (cleanName.isNotEmpty &&
+                  task.title.toLowerCase().contains(cleanName));
+        },
         orElse: () => TeamRepository().teams.isNotEmpty
             ? TeamRepository().teams.first
             : const TeamModel(

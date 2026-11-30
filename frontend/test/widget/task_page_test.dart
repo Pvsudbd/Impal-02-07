@@ -28,10 +28,10 @@ void main() {
     expect(find.text('Paragraph Text Analysis'), findsNothing);
     expect(find.text('Create home UI page'), findsNothing);
 
-    // Verify Team Tasks ASSIGNED TO CURRENT USER (Jarvis / Yoga) ARE displayed with Team Name under title and no profile avatars
+    // Verify Team Tasks ASSIGNED TO CURRENT USER (Jarvis / Yoga) ARE displayed with 1-line "<title> - <teamName>" and no profile avatars
     expect(find.text('AI System Final Project'), findsOneWidget);
     expect(find.text('Create team UI page'), findsOneWidget);
-    expect(find.text('Kelompok IMPAL'), findsWidgets);
+    expect(find.text(' - Kelompok IMPAL'), findsAtLeastNWidgets(2));
     expect(find.byIcon(Icons.person_rounded), findsNothing);
 
     // Verify Non-Team Tasks ARE displayed (both College and Personal categories)

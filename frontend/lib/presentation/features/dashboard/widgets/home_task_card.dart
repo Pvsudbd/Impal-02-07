@@ -4,8 +4,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/task_accordion_reveal.dart';
 import '../../../../core/widgets/task_card_tag_list.dart';
+import '../../../../core/widgets/task_card_title.dart';
 import '../../../../core/widgets/task_swipe_reveal_action.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
+import '../../task/models/task_item_model.dart';
 import '../models/dashboard_models.dart';
 
 /// Task card component for ongoing tasks on dashboard with smooth expandable details.
@@ -49,8 +51,7 @@ class _HomeTaskCardState extends State<HomeTaskCard>
   Widget build(BuildContext context) {
     final task = widget.task;
 
-    final isGroup = (task.members != null && task.members!.isNotEmpty) ||
-        task.tags.any((t) => t.label.toLowerCase() == 'kelompok');
+    final isGroup = task.isTeamTask;
 
     final cardBody = Material(
       color: Colors.transparent,
@@ -64,162 +65,134 @@ class _HomeTaskCardState extends State<HomeTaskCard>
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              // 1. COLLAPSED VIEW (Exact HomeTaskCard Structure)
-                Stack(
-                  clipBehavior: Clip.none,
+              // 1. COLLAPSED VIEW (Header Row keeps badges pinned right with guaranteed spacing)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: TaskCardTitle(
+                      title: task.title,
+                      teamName: task.effectiveTeamName,
+                      isTeamTask: isGroup,
+                      isCompleted: task.isCompleted,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildPriorityBadge(task.effectivePriority),
+                      const SizedBox(width: 4),
+                      _buildDueBadge(task),
+                    ],
+                  ),
+                ],
+              ),
+
+              // Subtitle shown only for non-team tasks (matching Task Page card)
+              if (!isGroup &&
+                  task.subtitle != null &&
+                  task.subtitle!.isNotEmpty &&
+                  task.subtitle!.trim().toLowerCase() != 'team members') ...[
+                const SizedBox(height: 2),
+                Text(
+                  task.subtitle!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 11.5,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+
+              // Linear progress bar for non-group tasks (if specified)
+              if (!isGroup && task.progress != null) ...[
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Ensure Stack spans full card width so badges are pinned top-right
-                    const SizedBox(width: double.infinity),
-
-                    // Left Column: Title, Subtitle, Team members, Deadline, Tags
-                    Padding(
-                      padding: const EdgeInsets.only(right: 104),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Title
-                          Text(
-                            task.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-
-                          // Subtitle if available (prevent duplicate if equal to 'Team members')
-                          if (task.subtitle != null &&
-                              task.subtitle!.isNotEmpty &&
-                              task.subtitle!.trim().toLowerCase() != 'team members') ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              task.subtitle!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 11.5,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-
-                          // Team members avatar stack (only for group tasks)
-                          if (isGroup && task.members != null && task.members!.isNotEmpty) ...[
-                            const SizedBox(height: 5),
-                            _buildAvatarStack(task.members!),
-                          ],
-
-                          // Linear progress bar for non-group tasks (if specified)
-                          if (!isGroup && task.progress != null) ...[
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text(
-                                  'Progress',
-                                  style: TextStyle(
-                                    color: AppColors.textMuted,
-                                    fontSize: 11,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                Text(
-                                  '${(task.progress! * 100).toInt()}%',
-                                  style: TextStyle(
-                                    color: task.isUrgent
-                                        ? const Color(0xFFFF826E)
-                                        : const Color(0xFF55E6C1),
-                                    fontSize: 11,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w700,
-                                    fontFeatures: const [FontFeature.tabularFigures()],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: LinearProgressIndicator(
-                                value: task.progress,
-                                minHeight: 4,
-                                backgroundColor: const Color(0xFF232834),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  task.isUrgent
-                                      ? const Color(0xFFFF826E)
-                                      : const Color(0xFF55E6C1),
-                                ),
-                              ),
-                            ),
-                          ],
-
-                          const SizedBox(height: 6),
-
-                          // Deadline info with circular clock icon
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 14,
-                                height: 14,
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFFFF826E),
-                                  shape: BoxShape.circle,
-                                ),
-                                alignment: Alignment.center,
-                                child: const Icon(
-                                  Icons.access_time_filled_rounded,
-                                  size: 9.5,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  task.deadline,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppColors.textMuted,
-                                    fontSize: 11,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w500,
-                                    fontFeatures: [FontFeature.tabularFigures()],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                    const Text(
+                      'Progress',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 11,
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-
-                    // Top-right Badges (Priority pill + Due pill) pinned to top-right
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _buildPriorityBadge(task.isUrgent),
-                          const SizedBox(width: 4),
-                          _buildDueBadge(task),
-                        ],
+                    Text(
+                      '${(task.progress! * 100).toInt()}%',
+                      style: TextStyle(
+                        color: task.isUrgent
+                            ? const Color(0xFFFF826E)
+                            : const Color(0xFF55E6C1),
+                        fontSize: 11,
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
                 ),
+                const SizedBox(height: 4),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: task.progress,
+                    minHeight: 4,
+                    backgroundColor: const Color(0xFF232834),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      task.isUrgent
+                          ? const Color(0xFFFF826E)
+                          : const Color(0xFF55E6C1),
+                    ),
+                  ),
+                ),
+              ],
 
-                // Tags Row spans full card width below the top header stack
-                if (task.tags.isNotEmpty) ...[
+              const SizedBox(height: 6),
+
+              // Deadline info with circular clock icon
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 14,
+                    height: 14,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFFFF826E),
+                      shape: BoxShape.circle,
+                    ),
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      Icons.access_time_filled_rounded,
+                      size: 9.5,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      task.deadline,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 11,
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              // Tags Row spans full card width below the header info
+              if (task.tags.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   TaskCardTagList(
                     itemCount: task.tags.length,
@@ -329,7 +302,10 @@ class _HomeTaskCardState extends State<HomeTaskCard>
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Row(
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 2,
                           children: [
                             Text(
                               task.centroidDefuzzification,
@@ -341,7 +317,6 @@ class _HomeTaskCardState extends State<HomeTaskCard>
                                 fontFeatures: const [FontFeature.tabularFigures()],
                               ),
                             ),
-                            const SizedBox(width: 8),
                             Text(
                               task.centroidScale,
                               style: TextStyle(
@@ -421,7 +396,7 @@ class _HomeTaskCardState extends State<HomeTaskCard>
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: Color.lerp(AppColors.borderSubtle, AppColors.borderMedium, p)!,
-                width: 0.6 + 0.4 * p,
+                width: 1.0,
               ),
               boxShadow: [
                 BoxShadow(
@@ -460,64 +435,6 @@ class _HomeTaskCardState extends State<HomeTaskCard>
     );
   }
 
-  Widget _buildAvatarStack(List<Color> colors) {
-    const double size = 22.0;
-    const double overlap = 14.0;
-    final displayColors = colors.take(4).toList();
-    final extraCount = colors.length - displayColors.length;
-
-    return SizedBox(
-      height: size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          for (int i = 0; i < displayColors.length; i++)
-            Positioned(
-              left: i * overlap,
-              child: Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  color: displayColors[i],
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.bgCard, width: 1.5),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.person_rounded,
-                  size: 11.5,
-                  color: Colors.white.withValues(alpha: 0.9),
-                ),
-              ),
-            ),
-          if (extraCount > 0)
-            Positioned(
-              left: displayColors.length * overlap,
-              child: Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF434A59),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.bgCard, width: 1.5),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  '+$extraCount',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 9,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildTag(TaskTag tag) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -540,10 +457,20 @@ class _HomeTaskCardState extends State<HomeTaskCard>
     );
   }
 
-  Widget _buildPriorityBadge(bool isUrgent) {
-    final bg = isUrgent ? AppColors.primary : const Color(0xFFFBBF24);
-    final textColor = isUrgent ? Colors.white : const Color(0xFF1F2937);
-    final label = isUrgent ? 'High' : 'Medium';
+  Widget _buildPriorityBadge(TaskPriorityLevel priority) {
+    final (Color bg, Color textColor, String label) = switch (priority) {
+      TaskPriorityLevel.high => (AppColors.primary, Colors.white, 'High'),
+      TaskPriorityLevel.medium => (
+          const Color(0xFFFBBF24),
+          const Color(0xFF1F2937),
+          'Medium',
+        ),
+      TaskPriorityLevel.low => (
+          const Color(0xFF6EE7B7),
+          const Color(0xFF064E3B),
+          'Low',
+        ),
+    };
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
