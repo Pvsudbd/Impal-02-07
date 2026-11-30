@@ -22,7 +22,6 @@ import '../schedule/schedule_page.dart';
 import '../schedule/widgets/desktop/desktop_schedule_matrix_view.dart';
 import '../schedule/widgets/desktop/desktop_schedule_modal.dart';
 import '../smart_system/models/course_rubric_repository.dart';
-import '../smart_system/models/smart_priority_repository.dart';
 import '../smart_system/smart_priority_page.dart';
 import '../smart_system/widgets/course_rubric_modals.dart';
 import '../smart_system/widgets/desktop/desktop_smart_priority_view.dart';
@@ -397,8 +396,6 @@ class _HomePageState extends State<HomePage> {
                     .toSet(),
               ),
               const SizedBox(height: 16),
-              _buildAiSmartPriorityBanner(),
-              const SizedBox(height: 16),
               _buildOngoingTaskSection(),
             ]),
           ),
@@ -406,8 +403,9 @@ class _HomePageState extends State<HomePage> {
       ],
     );
 
-    final mobileTabIndex =
-        (_currentTab >= 0 && _currentTab <= 3) ? _currentTab : 0;
+    final mobileTabIndex = _currentTab == 5
+        ? 4
+        : ((_currentTab >= 0 && _currentTab <= 3) ? _currentTab : 0);
 
     final homeContent = Stack(
       children: [
@@ -418,41 +416,47 @@ class _HomePageState extends State<HomePage> {
           transitionBuilder: (child, animation) {
             return FadeTransition(opacity: animation, child: child);
           },
-          child: mobileTabIndex == 3
-              ? ScheduleContentView(
-                  key: const ValueKey('schedule_tab_content'),
+          child: mobileTabIndex == 4
+              ? SmartPriorityPage(
+                  key: const ValueKey('smart_priority_tab_content'),
                   userName: widget.userName,
-                  showBackButton: false,
+                  isEmbedded: true,
                 )
-              : (mobileTabIndex == 2
-                  ? (_selectedTeam != null
-                      ? DashboardTeamPage(
-                          key: ValueKey('team_dashboard_${_selectedTeam!.id}'),
-                          userName: widget.userName,
-                          teamName: _selectedTeam!.name,
-                          teamId: _selectedTeam!.id,
-                          teamCode: (_selectedTeam!.inviteCode != null &&
-                                  _selectedTeam!.inviteCode!.isNotEmpty)
-                              ? _selectedTeam!.inviteCode!
-                              : _selectedTeam!.id,
-                          memberColors: _selectedTeam!.memberColors,
-                          isStandalone: false,
-                          onBack: () => setState(() => _selectedTeam = null),
-                        )
-                      : TeamListContentView(
-                          key: const ValueKey('team_tab_content'),
-                          userName: widget.userName,
-                          showBackButton: false,
-                          onOpenSchedule: () => setState(() => _currentTab = 3),
-                          onTeamSelected: (team) => setState(() => _selectedTeam = team),
-                        ))
-                  : (mobileTabIndex == 1
-                      ? TaskContentView(
-                          key: const ValueKey('task_tab_content'),
-                          userName: widget.userName,
-                          showBackButton: false,
-                        )
-                      : dashboardContent)),
+              : (mobileTabIndex == 3
+                  ? ScheduleContentView(
+                      key: const ValueKey('schedule_tab_content'),
+                      userName: widget.userName,
+                      showBackButton: false,
+                    )
+                  : (mobileTabIndex == 2
+                      ? (_selectedTeam != null
+                          ? DashboardTeamPage(
+                              key: ValueKey('team_dashboard_${_selectedTeam!.id}'),
+                              userName: widget.userName,
+                              teamName: _selectedTeam!.name,
+                              teamId: _selectedTeam!.id,
+                              teamCode: (_selectedTeam!.inviteCode != null &&
+                                      _selectedTeam!.inviteCode!.isNotEmpty)
+                                  ? _selectedTeam!.inviteCode!
+                                  : _selectedTeam!.id,
+                              memberColors: _selectedTeam!.memberColors,
+                              isStandalone: false,
+                              onBack: () => setState(() => _selectedTeam = null),
+                            )
+                          : TeamListContentView(
+                              key: const ValueKey('team_tab_content'),
+                              userName: widget.userName,
+                              showBackButton: false,
+                              onOpenSchedule: () => setState(() => _currentTab = 3),
+                              onTeamSelected: (team) => setState(() => _selectedTeam = team),
+                            ))
+                      : (mobileTabIndex == 1
+                          ? TaskContentView(
+                              key: const ValueKey('task_tab_content'),
+                              userName: widget.userName,
+                              showBackButton: false,
+                            )
+                          : dashboardContent))),
         ),
         Positioned(
           left: 0,
@@ -460,7 +464,9 @@ class _HomePageState extends State<HomePage> {
           bottom: 0,
           child: ImpalBottomNavBar(
             currentTab: mobileTabIndex,
+            userName: widget.userName,
             onTabSelected: _onTabSelected,
+            onSmartPriorityTap: () => _onTabSelected(5),
           ),
         ),
       ],
@@ -528,151 +534,6 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
-    );
-  }
-
-  Widget _buildAiSmartPriorityBanner() {
-    return ListenableBuilder(
-      listenable: SmartPriorityRepository.instance,
-      builder: (context, _) {
-        final repo = SmartPriorityRepository.instance;
-        final isEngineActive = repo.isEngineActive;
-        final topPriority = repo.topPriority;
-
-        return Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: const Color(0xFF323846),
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x22000000),
-                blurRadius: 8,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => SmartPriorityPage(userName: widget.userName),
-                  ),
-                );
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: isEngineActive
-                            ? const Color(0xFFFA6144)
-                            : const Color(0xFF475569),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Center(
-                        child: Icon(
-                          isEngineActive
-                              ? Icons.psychology_rounded
-                              : Icons.psychology_outlined,
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              const Flexible(
-                                child: Text(
-                                  'AI Smart Priority',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13.5,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isEngineActive
-                                      ? const Color(0xFF10B981)
-                                          .withValues(alpha: 0.15)
-                                      : const Color(0xFF334155),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: isEngineActive
-                                        ? const Color(0xFF10B981)
-                                            .withValues(alpha: 0.4)
-                                        : const Color(0xFF64748B),
-                                    width: 0.8,
-                                  ),
-                                ),
-                                child: Text(
-                                  isEngineActive
-                                      ? 'Mamdani Active'
-                                      : 'Mamdani Inactive',
-                                  style: TextStyle(
-                                    color: isEngineActive
-                                        ? const Color(0xFF10B981)
-                                        : const Color(0xFF94A3B8),
-                                    fontSize: 9.5,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            !isEngineActive
-                                ? 'AI prioritization is currently paused'
-                                : (topPriority != null
-                                    ? '#1 ${topPriority.title} (${topPriority.score.toStringAsFixed(1)} High)'
-                                    : 'Mamdani Centroid Defuzzification Active'),
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFF8E95A5),
-                              fontSize: 11.5,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 14,
-                      color: Color(0xFFFF7D65),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 

@@ -543,6 +543,7 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
           bottom: 0,
           child: ImpalBottomNavBar(
             currentTab: _currentTab,
+            userName: widget.userName,
             onTabSelected: _onTabSelected,
           ),
         ),

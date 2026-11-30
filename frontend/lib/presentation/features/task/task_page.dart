@@ -9,13 +9,11 @@ import '../../common_widgets/impal_bottom_nav_bar.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../dashboard/home_page.dart';
 import '../dashboard/widgets/home_header.dart';
-import '../smart_system/models/smart_priority_repository.dart';
-import '../smart_system/smart_priority_page.dart';
 import '../team/dashboard_team_page.dart';
 import '../team/models/team_model.dart';
 import '../team/models/team_repository.dart';
 import '../team/models/team_task_repository.dart';
-import 'create_task.dart';
+import 'edit_task.dart';
 import 'models/tag_repository.dart';
 import 'models/task_repository.dart';
 import 'widgets/task_expandable_card.dart';
@@ -70,6 +68,7 @@ class TaskPage extends StatelessWidget {
               bottom: 0,
               child: ImpalBottomNavBar(
                 currentTab: 1,
+                userName: userName,
                 onTabSelected: (index) {
                   Navigator.of(context).pushAndRemoveUntil(
                     MaterialPageRoute(
@@ -271,25 +270,6 @@ class _TaskContentViewState extends State<TaskContentView> {
     }
   }
 
-  Future<void> _openCreateTask() async {
-    final newTask = await Navigator.of(context).push<TaskItemModel>(
-      MaterialPageRoute(
-        builder: (_) => CreateTaskPage(
-          userInitials: widget.userInitials,
-          onTaskCreated: (task) {
-            _repository.addTask(task);
-          },
-        ),
-      ),
-    );
-
-    if (newTask != null && mounted) {
-      if (!_repository.tasks.any((t) => t.id == newTask.id)) {
-        _repository.addTask(newTask);
-      }
-    }
-  }
-
   Future<void> _openEditTask(TaskItemModel task) async {
     if (task.isTeamTask) {
       final team = TeamRepository().teams.firstWhere(
@@ -396,21 +376,13 @@ class _TaskContentViewState extends State<TaskContentView> {
               ),
               const SizedBox(height: 16),
 
-              // 2. Timeline Summary Cards with circular AI Priority icon + "+ Add Task" on header row
+              // 2. Timeline Summary Cards
               TaskTimelineSummary(
                 highCount: highCount,
                 mediumCount: mediumCount,
                 lowCount: lowCount,
                 selectedPriority: _selectedPriority,
                 onPrioritySelected: (p) => setState(() => _selectedPriority = p),
-                trailingHeader: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildAiPriorityIconButton(context),
-                    const SizedBox(width: 8),
-                    _buildAddTaskPill(context),
-                  ],
-                ),
               ),
               SizedBox(height: context.rSpacing(14)),
 
@@ -614,137 +586,6 @@ class _TaskContentViewState extends State<TaskContentView> {
     ),
   );
 }
-
-  Widget _buildAddTaskPill(BuildContext context) {
-    return _TactileScaleTap(
-      key: const ValueKey('add_task_button'),
-      minHeight: 36,
-      onTap: _openCreateTask,
-      child: Container(
-        height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              AppColors.primaryGradientStart,
-              AppColors.primaryGradientEnd,
-            ],
-          ),
-          borderRadius: BorderRadius.circular(999),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.25),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.add_rounded,
-              size: 16,
-              color: Colors.white,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              'Add Task',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: context.rFont(12, min: 11, max: 13.5),
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAiPriorityIconButton(BuildContext context) {
-    return ListenableBuilder(
-      listenable: SmartPriorityRepository.instance,
-      builder: (context, _) {
-        final isEngineActive = SmartPriorityRepository.instance.isEngineActive;
-
-        return Semantics(
-          button: true,
-          label: 'AI Smart Priority',
-          child: Tooltip(
-            message: isEngineActive
-                ? 'AI Smart Priority (Mamdani CoG)'
-                : 'AI Smart Priority',
-            child: _TactileScaleTap(
-              key: const ValueKey('mobile_ai_smart_priority_pill'),
-              minHeight: 36,
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => SmartPriorityPage(userName: widget.userName),
-                  ),
-                );
-              },
-              child: SizedBox(
-                width: 36,
-                height: 36,
-                child: Center(
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: AppColors.bgCard,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppColors.borderSubtle,
-                            width: 0.75,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Icon(
-                          isEngineActive
-                              ? Icons.psychology_rounded
-                              : Icons.psychology_outlined,
-                          size: 18,
-                          color: isEngineActive
-                              ? AppColors.primaryAccent
-                              : AppColors.textMuted,
-                        ),
-                      ),
-                      Positioned(
-                        right: 0,
-                        top: 0,
-                        child: Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: isEngineActive
-                                ? const Color(0xFF10B981)
-                                : const Color(0xFF64748B),
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: AppColors.bgPrimary,
-                              width: 1.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
 
   Widget _buildSectionToolbar(BuildContext context) {
     final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
@@ -1026,13 +867,11 @@ class _TaskContentViewState extends State<TaskContentView> {
 class _TactileScaleTap extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
-  final double minHeight;
 
   const _TactileScaleTap({
     super.key,
     required this.child,
     required this.onTap,
-    this.minHeight = 48,
   });
 
   @override
@@ -1060,7 +899,7 @@ class _TactileScaleTapState extends State<_TactileScaleTap> {
           if (_pressed) setState(() => _pressed = false);
         },
         child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: widget.minHeight),
+          constraints: const BoxConstraints(minHeight: 48),
           child: Center(
             widthFactor: 1.0,
             child: AnimatedScale(

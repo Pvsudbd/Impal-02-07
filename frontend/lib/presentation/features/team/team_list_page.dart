@@ -98,6 +98,7 @@ class _TeamListPageState extends State<TeamListPage> {
           bottom: 0,
           child: ImpalBottomNavBar(
             currentTab: _currentTab,
+            userName: widget.userName,
             onTabSelected: (index) {
               if (index == 0) {
                 Navigator.of(context).pushAndRemoveUntil(

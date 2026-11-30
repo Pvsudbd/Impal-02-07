@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
+import '../../common_widgets/impal_bottom_nav_bar.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
-import '../notifikasi/widgets/notification_bell_button.dart';
-import '../profile/profile_page.dart';
+import '../dashboard/home_page.dart';
+import '../dashboard/widgets/home_header.dart';
 import 'detail_card_smart_priority.dart';
 import 'models/course_rubric_repository.dart';
 import 'models/smart_priority_model.dart';
@@ -18,12 +19,14 @@ class SmartPriorityPage extends StatefulWidget {
   final String userName;
   final VoidCallback? onBack;
   final int initialTab;
+  final bool isEmbedded;
 
   const SmartPriorityPage({
     super.key,
     this.userName = 'Yoga Perkasa Didik',
     this.onBack,
     this.initialTab = 0,
+    this.isEmbedded = false,
   });
 
   @override
@@ -92,9 +95,6 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
   @override
   Widget build(BuildContext context) {
     final filteredItems = _repo.getFiltered(_selectedFilter);
-    final initials = widget.userName.length >= 2
-        ? widget.userName.substring(0, 2).toUpperCase()
-        : 'YP';
 
     final filterOptions = [
       (null, 'All Priorities', _repo.getCount(null)),
@@ -107,133 +107,23 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
       (SmartPriorityLevel.low, 'Low', _repo.getCount(SmartPriorityLevel.low)),
     ];
 
-    return Scaffold(
-      backgroundColor: AppColors.bgPrimary,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // Top Navigation Header
+    final pageBody = Column(
+      children: [
+            // Unified HomeHeader Template (same as Home, Task, Team List & Schedule)
             Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.rSpacing(16),
-                vertical: context.rSpacing(12),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  // Back button
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: widget.onBack ?? () => Navigator.of(context).maybePop(),
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: AppColors.bgCard,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.borderSubtle,
-                            width: 1,
-                          ),
-                        ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(width: context.rSpacing(12)),
-
-                  // Title & Subtitle
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'AI Smart Priority',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: context.rFont(19, min: 17, max: 22),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        SizedBox(height: context.rSpacing(2)),
-                        Text(
-                          'Mamdani Fuzzy Logic Inference',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.primaryAccent,
-                            fontSize: context.rFont(11.5, min: 10, max: 13),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(width: context.rSpacing(8)),
-
-                  // Notification Bell Button (placed to the left of profile avatar)
-                  const NotificationBellButton(size: 40, iconSize: 19),
-                  SizedBox(width: context.rSpacing(8)),
-
-                  // User Avatar (tapping opens ProfilePage)
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ProfilePage(userName: widget.userName),
-                          ),
-                        );
-                      },
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.bgCard,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppColors.borderSubtle,
-                            width: 1,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          initials,
-                          style: const TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: 13,
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+              child: HomeHeader(
+                userName: widget.userName,
+                subtitle: 'AI Smart Priority',
+                showBackButton: !widget.isEmbedded,
+                onBack: widget.onBack,
               ),
             ),
+            const SizedBox(height: 16),
 
             // Top Mode Switcher (Priority Ranking | Course Rubrics)
             Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.rSpacing(16),
-                vertical: context.rSpacing(4),
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
@@ -310,19 +200,17 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
               child: _activeTab == 1
                   ? ListView(
                       physics: const BouncingScrollPhysics(),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: context.rSpacing(16),
-                      ),
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
                       children: [
-                        const CourseRubricManagerPanel(),
+                        const CourseRubricManagerPanel(
+                          showAddCourseButton: false,
+                        ),
                         SizedBox(height: context.rSpacing(24)),
                       ],
                     )
                   : ListView(
                       physics: const BouncingScrollPhysics(),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: context.rSpacing(16),
-                      ),
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
                       children: [
                   // Engine Status Card (Tap to toggle Active/Inactive)
                   SmartEngineStatusCard(
@@ -420,6 +308,42 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
 
                   SizedBox(height: context.rSpacing(24)),
                 ],
+              ),
+            ),
+          ],
+        );
+
+    if (widget.isEmbedded) {
+      return pageBody;
+    }
+
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      backgroundColor: AppColors.bgPrimary,
+      body: SafeArea(
+        bottom: false,
+        child: Stack(
+          children: [
+            pageBody,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ImpalBottomNavBar(
+                currentTab: 4,
+                userName: widget.userName,
+                onTabSelected: (index) {
+                  Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute(
+                      builder: (_) => HomePage(
+                        userName: widget.userName,
+                        initialTab: index,
+                      ),
+                    ),
+                    (route) => false,
+                  );
+                },
+                onSmartPriorityTap: () {},
               ),
             ),
           ],

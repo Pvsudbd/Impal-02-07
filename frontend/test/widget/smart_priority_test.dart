@@ -7,9 +7,11 @@ import 'package:impal_smart_todolist/presentation/features/smart_system/detail_c
 import 'package:impal_smart_todolist/presentation/features/smart_system/models/smart_priority_repository.dart';
 import 'package:impal_smart_todolist/presentation/features/smart_system/smart_priority_page.dart';
 import 'package:impal_smart_todolist/presentation/features/task/task_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     UserProfileRepository().toggleFuzzyModel(true);
     UserProfileRepository().toggleScoreExplainability(true);
   });
@@ -119,8 +121,8 @@ void main() {
       expect(find.byType(DetailCardSmartPriority), findsNothing);
     });
 
-    testWidgets('HomePage displays AI Smart Priority Banner', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(400, 1200));
+    testWidgets('HomePage provides Smart Priority via Floating Bottom Nav Circle without cluttering Home body', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 900));
 
       await tester.pumpWidget(
         const MaterialApp(
@@ -129,21 +131,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Scroll to reveal banner if needed
-      await tester.scrollUntilVisible(
-        find.text('AI Smart Priority'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
+      // Banner removed from Home body
+      expect(find.text('Mamdani Active'), findsNothing);
+      final aiBtn = find.byKey(const ValueKey('impal_nav_smart_priority_button'));
+      expect(aiBtn, findsOneWidget);
 
-      // Verify AI Smart Priority Banner in Home
+      await tester.tap(aiBtn);
+      await tester.pumpAndSettle();
       expect(find.text('AI Smart Priority'), findsOneWidget);
-      expect(find.text('Mamdani Active'), findsOneWidget);
-      expect(
-        find.textContaining('AI Major Project'),
-        findsWidgets,
-      );
     });
 
     testWidgets('TaskPage displays Mamdani AI Priority Ranking shortcut',

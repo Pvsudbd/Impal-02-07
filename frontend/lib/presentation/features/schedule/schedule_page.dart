@@ -79,6 +79,7 @@ class _SchedulePageState extends State<SchedulePage> {
           bottom: 0,
           child: ImpalBottomNavBar(
             currentTab: _currentTab,
+            userName: widget.userName,
             onTabSelected: _onTabSelected,
           ),
         ),
@@ -225,16 +226,6 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
         curve: Curves.easeInOut,
       );
     }
-  }
-
-  void _openAddSchedule() {
-    if (context.isDesktop) {
-      DesktopScheduleModal.show(context);
-      return;
-    }
-    Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const ScheduleFormPage()),
-    );
   }
 
   void _openEditSchedule(ScheduleModel item) async {
@@ -490,13 +481,9 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                       setState(() => _selectedFilter = f);
                     },
                   ),
-                  const SizedBox(height: 14),
-
-                  // 4. Full-Width Add Schedule CTA
-                  _buildAddScheduleButton(),
                   const SizedBox(height: 16),
 
-                  // 5. Schedule Items List / Empty State
+                  // 4. Schedule Items List / Empty State
                   if (groups.isEmpty)
                     if (_searchQuery.trim().isNotEmpty)
                       _buildSearchEmptyState()
@@ -524,36 +511,6 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           ],
         );
       },
-    );
-  }
-
-  Widget _buildAddScheduleButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 48,
-      child: ElevatedButton.icon(
-        key: const ValueKey('add_schedule_button'),
-        onPressed: _openAddSchedule,
-        icon: const Icon(Icons.add_rounded, color: Colors.white, size: 20),
-        label: const Text(
-          'Add Schedule',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 14.5,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.15,
-          ),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      ),
     );
   }
 

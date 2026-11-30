@@ -3,10 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:impal_smart_todolist/core/theme/app_colors.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_bottom_nav_bar.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_section_header.dart';
+import 'package:impal_smart_todolist/presentation/features/dashboard/home_page.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_header.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_schedule_section.dart';
+import 'package:impal_smart_todolist/presentation/features/schedule/schedule_form_page.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/schedule_page.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/widgets/schedule_filter_bar.dart';
+import 'package:impal_smart_todolist/presentation/features/smart_system/smart_priority_page.dart';
 import 'package:impal_smart_todolist/presentation/features/task/models/task_repository.dart';
 import 'package:impal_smart_todolist/presentation/features/task/task_page.dart';
 import 'package:impal_smart_todolist/presentation/features/task/widgets/task_filter_bar.dart';
@@ -142,30 +145,25 @@ void main() {
       await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
       await tester.pumpAndSettle();
 
+      // Add Task and AI Smart Priority icon removed from Task Timeline row (handled by bottom bar)
       expect(
         find.byKey(const ValueKey('mobile_ai_smart_priority_pill')),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.byKey(const ValueKey('add_task_button')), findsNothing);
       expect(find.byKey(const ValueKey('task_tags_toggle_btn')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('task_search_expand_btn')),
         findsOneWidget,
       );
-      expect(find.byKey(const ValueKey('add_task_button')), findsOneWidget);
       expect(find.byKey(const ValueKey('tag_filter_all')), findsNothing);
       expect(find.byKey(const ValueKey('task_search_bar')), findsNothing);
 
-      // Verify Posisi 1 visual hierarchy: [AI Icon] + [Add Task] on Timeline row -> Filter Bar -> Today Task Toolbar
-      final addRect =
-          tester.getRect(find.byKey(const ValueKey('add_task_button')));
-      final aiRect = tester
-          .getRect(find.byKey(const ValueKey('mobile_ai_smart_priority_pill')));
+      final timelineRect = tester.getRect(find.text('Timeline'));
       final filterRect = tester.getRect(find.byType(TaskFilterBar));
       final tagsRect =
           tester.getRect(find.byKey(const ValueKey('task_tags_toggle_btn')));
-      expect(aiRect.right, lessThanOrEqualTo(addRect.left));
-      expect((aiRect.center.dy - addRect.center.dy).abs(), lessThan(6.0));
-      expect(addRect.bottom, lessThan(filterRect.top));
+      expect(timelineRect.bottom, lessThan(filterRect.top));
       expect(filterRect.bottom, lessThan(tagsRect.top));
 
       expect(tester.takeException(), isNull);
@@ -483,15 +481,15 @@ void main() {
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('add_schedule_button')), findsOneWidget);
+    // In-page Add Schedule CTA removed (handled by bottom bar '+' button)
+    expect(find.byKey(const ValueKey('add_schedule_button')), findsNothing);
     expect(
       find.byKey(const ValueKey('schedule_search_expand_btn')),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('schedule_search_bar')), findsNothing);
 
-    // Search trigger sits aligned with Schedule title above ScheduleFilterBar;
-    // Add Schedule sits below ScheduleFilterBar.
+    // Search trigger sits aligned with Schedule title above ScheduleFilterBar.
     final titleRect = tester.getRect(
       find.descendant(
         of: find.byType(ImpalSectionHeader),
@@ -501,11 +499,8 @@ void main() {
     final searchBtnRect =
         tester.getRect(find.byKey(const ValueKey('schedule_search_expand_btn')));
     final filterBarRect = tester.getRect(find.byType(ScheduleFilterBar));
-    final addBtnRect =
-        tester.getRect(find.byKey(const ValueKey('add_schedule_button')));
     expect((searchBtnRect.center.dy - titleRect.center.dy).abs(), lessThan(2.0));
     expect(searchBtnRect.bottom, lessThanOrEqualTo(filterBarRect.top));
-    expect(filterBarRect.bottom, lessThan(addBtnRect.top));
 
     await tester.tap(find.byKey(const ValueKey('schedule_search_expand_btn')));
     await tester.pumpAndSettle();
@@ -578,7 +573,11 @@ void main() {
         const ScheduleContentView(userName: 'Jarvis'),
         size,
       );
-      final candidates = [taskRect, schedRect];
+      final smartRect = await measureTabHeader(
+        const SmartPriorityPage(userName: 'Jarvis', isEmbedded: true),
+        size,
+      );
+      final candidates = [taskRect, schedRect, smartRect];
       for (final rect in candidates) {
         expect(rect.left, equals(refRect.left));
         expect(rect.top, equals(refRect.top));
@@ -696,5 +695,195 @@ void main() {
         expect(heading.rect.center.dy, equals(homeHeading.rect.center.dy));
       }
     }
+  });
+
+  testWidgets(
+      'ImpalBottomNavBar uses grounded top-rounded left dock (5 icons w/ Smart Priority) + standalone Plus circle on right',
+      (tester) async {
+    for (final width in [320.0, 390.0]) {
+      int selected = 0;
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(size: Size(width, 844)),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: StatefulBuilder(
+                  builder: (context, setState) {
+                    return ImpalBottomNavBar(
+                      currentTab: selected,
+                      onTabSelected: (idx) => setState(() => selected = idx),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // No text labels inside the dock even on active tab
+      expect(find.text('Home'), findsNothing);
+      expect(find.text('Task'), findsNothing);
+      expect(find.text('Team'), findsNothing);
+      expect(find.text('Schedule'), findsNothing);
+
+      final pillThumb = find.byKey(const ValueKey('impal_nav_floating_button'));
+      final aiButton =
+          find.byKey(const ValueKey('impal_nav_smart_priority_button'));
+      final plusButton = find.byKey(const ValueKey('impal_nav_add_button'));
+      expect(pillThumb, findsOneWidget);
+      expect(aiButton, findsOneWidget);
+      expect(plusButton, findsOneWidget);
+
+      final thumbRect = tester.getRect(pillThumb);
+      final aiRect = tester.getRect(aiButton);
+      final plusRect = tester.getRect(plusButton);
+
+      // Capsule dock holds AI Smart Priority inside (left) while orange '+' circle
+      // sits separated on the right, aligned vertically with the dock.
+      expect(aiRect.left, greaterThan(thumbRect.right));
+      expect(plusRect.left, greaterThan(aiRect.right));
+      expect((plusRect.center.dy - aiRect.center.dy).abs(), lessThan(2.0));
+
+      final plusContainer = tester.widget<Container>(
+        find.descendant(
+          of: plusButton,
+          matching: find.byType(Container),
+        ).first,
+      );
+      final plusDeco = plusContainer.decoration! as BoxDecoration;
+      expect(plusDeco.shape, equals(BoxShape.circle));
+      expect((plusDeco.gradient! as LinearGradient).colors.last, equals(AppColors.primary));
+
+      for (int i = 0; i < 4; i++) {
+        expect(find.byKey(ValueKey('impal_nav_tab_$i')), findsOneWidget);
+      }
+
+      // Tap Task tab and ensure active indicator slides right with zero labels
+      await tester.tap(find.byKey(const ValueKey('impal_nav_tab_1')));
+      await tester.pumpAndSettle();
+      final nextThumbRect = tester.getRect(pillThumb);
+      expect(nextThumbRect.center.dx, greaterThan(thumbRect.center.dx));
+      expect(find.text('Task'), findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+
+    // On Home (tab 0): Plus opens Quick Create sheet
+    await tester.tap(find.byKey(const ValueKey('impal_nav_tab_0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Quick Create'), findsOneWidget);
+    expect(find.byKey(const ValueKey('quick_create_task_tile')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('quick_create_schedule_tile')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('quick_create_meeting_tile')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+      'Contextual Plus button routes Task -> CreateTaskPage, Schedule -> ScheduleFormPage, Smart Priority -> Add Course',
+      (tester) async {
+    tester.view.physicalSize = const Size(520, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // 1. Tab Task -> CreateTaskPage
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(520, 844)),
+        child: MaterialApp(
+          key: ValueKey('app_ctx_task'),
+          home: HomePage(userName: 'Jarvis', initialTab: 1),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('add_task_button')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('mobile_ai_smart_priority_pill')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTaskPage), findsOneWidget);
+
+    // 2. Tab Schedule -> ScheduleFormPage
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(520, 844)),
+        child: MaterialApp(
+          key: ValueKey('app_ctx_schedule'),
+          home: HomePage(userName: 'Jarvis', initialTab: 3),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('add_schedule_button')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ScheduleFormPage), findsOneWidget);
+
+    // 3. Tab Smart Priority -> CourseEditorDialog ('Add Course'), rubric_add_course_btn hidden
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(520, 844)),
+        child: MaterialApp(
+          key: ValueKey('app_ctx_smart'),
+          home: SmartPriorityPage(userName: 'Jarvis', initialTab: 1),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('rubric_add_course_btn')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Add Course'), findsWidgets);
+  });
+
+  testWidgets(
+      'HomePage removes large Smart Priority banner and navigates via bottom bar circle',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(390, 844)),
+        child: MaterialApp(
+          home: HomePage(userName: 'Jarvis'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('AI Smart Priority'), findsNothing);
+    expect(find.text('Mamdani Active'), findsNothing);
+
+    final aiCircle =
+        find.byKey(const ValueKey('impal_nav_smart_priority_button'));
+    expect(aiCircle, findsOneWidget);
+
+    await tester.tap(aiCircle);
+    await tester.pumpAndSettle();
+    expect(find.text('AI Smart Priority'), findsOneWidget);
+    // Bottom navbar remains visible and highlights AI Smart Priority (5th slot)
+    expect(find.byType(ImpalBottomNavBar), findsOneWidget);
+    final thumbRect =
+        tester.getRect(find.byKey(const ValueKey('impal_nav_floating_button')));
+    final aiSlotRect = tester.getRect(aiCircle);
+    expect((thumbRect.center.dx - aiSlotRect.center.dx).abs(), lessThan(2.0));
   });
 }
