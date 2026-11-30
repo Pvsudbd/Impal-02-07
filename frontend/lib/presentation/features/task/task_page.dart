@@ -386,12 +386,7 @@ class _TaskContentViewState extends State<TaskContentView> {
         physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            context.rSpacing(20),
-            context.rSpacing(14),
-            context.rSpacing(20),
-            0,
-          ),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
               // 1. Unified Home Header
@@ -399,7 +394,7 @@ class _TaskContentViewState extends State<TaskContentView> {
                 userName: widget.userName,
                 subtitle: 'Task',
               ),
-              SizedBox(height: context.rSpacing(18)),
+              const SizedBox(height: 16),
 
               // 2. Timeline Summary Cards with circular AI Priority icon + "+ Add Task" on header row
               TaskTimelineSummary(
@@ -438,7 +433,7 @@ class _TaskContentViewState extends State<TaskContentView> {
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.symmetric(
-                horizontal: context.rSpacing(20),
+                horizontal: 20,
                 vertical: context.rSpacing(20),
               ),
               child: Container(
@@ -543,9 +538,7 @@ class _TaskContentViewState extends State<TaskContentView> {
         else ...[
           if (activeTasks.isNotEmpty)
             SliverPadding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.rSpacing(20),
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
@@ -572,9 +565,9 @@ class _TaskContentViewState extends State<TaskContentView> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
-                  context.rSpacing(20),
+                  20,
                   context.rSpacing(8),
-                  context.rSpacing(20),
+                  20,
                   context.rSpacing(12),
                 ),
                 child: Row(
@@ -604,12 +597,7 @@ class _TaskContentViewState extends State<TaskContentView> {
           if (completedTasks.isNotEmpty)
             SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  context.rSpacing(20),
-                  context.rSpacing(4),
-                  context.rSpacing(20),
-                  0,
-                ),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
                 child: _buildCompletedSection(context, completedTasks),
               ),
             ),

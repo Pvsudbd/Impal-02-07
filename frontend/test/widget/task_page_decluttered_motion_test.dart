@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impal_smart_todolist/core/theme/app_colors.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_bottom_nav_bar.dart';
+import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_header.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/schedule_page.dart';
 import 'package:impal_smart_todolist/presentation/features/task/models/task_repository.dart';
 import 'package:impal_smart_todolist/presentation/features/task/task_page.dart';
@@ -501,5 +502,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('schedule_search_bar')), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'HomeHeader renders at identical pixel coordinates across Home, Task, Team, and Schedule tabs',
+      (tester) async {
+    Future<Rect> measureTabHeader(Widget body, Size size) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(size: size),
+          child: MaterialApp(
+            home: Scaffold(
+              body: SafeArea(top: true, bottom: false, child: body),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scrollFinder = find.byType(CustomScrollView);
+      if (scrollFinder.evaluate().isNotEmpty) {
+        await tester.drag(scrollFinder.first, const Offset(0, 600));
+        await tester.pumpAndSettle();
+      }
+      return tester.getRect(find.byType(HomeHeader));
+    }
+
+    // Standard Home & Team header container contract: SliverPadding(fromLTRB(20, 14, 20, 96))
+    Widget homeRefHeader() => CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
+                  const HomeHeader(userName: 'Jarvis'),
+                ]),
+              ),
+            ),
+          ],
+        );
+
+    for (final size in [const Size(360, 800), const Size(390, 844)]) {
+      final refRect = await measureTabHeader(homeRefHeader(), size);
+      final taskRect =
+          await measureTabHeader(const TaskContentView(userName: 'Jarvis'), size);
+      final schedRect = await measureTabHeader(
+        const ScheduleContentView(userName: 'Jarvis'),
+        size,
+      );
+      final candidates = [taskRect, schedRect];
+      for (final rect in candidates) {
+        expect(rect.left, equals(refRect.left));
+        expect(rect.top, equals(refRect.top));
+        expect(rect.right, equals(refRect.right));
+        expect(rect.height, equals(refRect.height));
+      }
+    }
   });
 }

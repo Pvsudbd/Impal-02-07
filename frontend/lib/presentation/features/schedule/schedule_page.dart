@@ -435,12 +435,7 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                context.rSpacing(20),
-                context.rSpacing(14),
-                context.rSpacing(20),
-                0,
-              ),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
                   // 1. Unified Schedule Header
