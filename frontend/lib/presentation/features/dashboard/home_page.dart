@@ -482,6 +482,7 @@ class _HomePageState extends State<HomePage> {
 
     if (isMobile) {
       return Scaffold(
+        resizeToAvoidBottomInset: false,
         backgroundColor: const Color(0xFF282D37),
         body: SafeArea(
           top: true,
@@ -496,6 +497,7 @@ class _HomePageState extends State<HomePage> {
     }
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: const Color(0xFF1E222B),
       body: SafeArea(
         child: Center(

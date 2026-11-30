@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impal_smart_todolist/core/theme/app_colors.dart';
+import 'package:impal_smart_todolist/presentation/common_widgets/impal_bottom_nav_bar.dart';
+import 'package:impal_smart_todolist/presentation/features/schedule/schedule_page.dart';
 import 'package:impal_smart_todolist/presentation/features/task/models/task_repository.dart';
 import 'package:impal_smart_todolist/presentation/features/task/task_page.dart';
 import 'package:impal_smart_todolist/presentation/features/task/widgets/task_filter_bar.dart';
@@ -280,11 +282,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(popoverFinder, findsNothing);
 
-    // 2. Expand IconExpand Search, then collapse cleanly
+    // 2. Expand IconExpand Search smoothly (circle -> pill) and collapse cleanly
+    final collapsedSearchRect =
+        tester.getRect(find.byKey(const ValueKey('task_search_expand_btn')));
     await tester.tap(find.byKey(const ValueKey('task_search_expand_btn')));
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final midSearchRect = tester
+        .getRect(find.byKey(const ValueKey('task_toolbar_search_expanded')));
+    expect(midSearchRect.width, greaterThan(collapsedSearchRect.width));
+    // Must not steal/request focus at mid-flight before full expand finishes
+    final midTextField = tester.widget<TextField>(
+      find.byKey(const ValueKey('task_search_bar')),
+    );
+    expect(midTextField.focusNode!.hasFocus, isFalse);
+
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('task_search_bar')), findsOneWidget);
+    expect(midTextField.focusNode!.hasFocus, isTrue);
 
     await tester.tap(find.byKey(const ValueKey('task_search_collapse_btn')));
     await tester.pump();
@@ -352,5 +367,139 @@ void main() {
     expect(find.byKey(const ValueKey('task_completed_section_list')),
         findsOneWidget);
     expect(find.text('Finished Exercise Log'), findsOneWidget);
+  });
+
+  testWidgets(
+      'IconExpand Search filters live without Enter and avoids single-letter vowel noise',
+      (tester) async {
+    final repo = TaskRepository();
+    repo.resetToDefaults();
+    addTearDown(repo.clear);
+
+    await tester.pumpWidget(buildTaskPageHarness(size: const Size(390, 844)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('All'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('task_search_expand_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('task_search_bar')), findsOneWidget);
+
+    // Collapse X button must sit separately outside the search form pill
+    final formRect = tester
+        .getRect(find.byKey(const ValueKey('task_toolbar_search_expanded')));
+    final collapseRect =
+        tester.getRect(find.byKey(const ValueKey('task_search_collapse_btn')));
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('task_toolbar_search_expanded')),
+        matching: find.byKey(const ValueKey('task_search_collapse_btn')),
+      ),
+      findsNothing,
+    );
+    expect(collapseRect.left, greaterThanOrEqualTo(formRect.right));
+
+    // Typing 'i' without Enter matches only tasks starting with 'i' word/tag/course,
+    // not tasks where 'i' only appears inside middle of words or hidden notes.
+    await tester.enterText(find.byKey(const ValueKey('task_search_bar')), 'i');
+    await tester.pumpAndSettle();
+    expect(find.text('IMPAL Figma Design'), findsOneWidget);
+    expect(find.text('Mobile App Testing Report'), findsNothing);
+    expect(find.text('Academic Advisory Consultation'), findsNothing);
+
+    // Tapping quick clear keeps search bar open and restores full list.
+    await tester.tap(find.byKey(const ValueKey('task_search_clear_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Mobile App Testing Report'), findsOneWidget);
+
+    // Multi-char query matches substrings across visible title/course/tag.
+    await tester.enterText(
+      find.byKey(const ValueKey('task_search_bar')),
+      'mobile',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Mobile App Testing Report'), findsOneWidget);
+    expect(find.text('IMPAL Figma Design'), findsNothing);
+  });
+
+  testWidgets(
+      'Bottom navbar stays pinned below keyboard when software keyboard rises',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    Future<void> pumpWithKeyboardInset(double bottomInset) async {
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(
+            size: const Size(390, 844),
+            viewInsets: EdgeInsets.only(bottom: bottomInset),
+          ),
+          child: const MaterialApp(
+            home: TaskPage(isStandalone: true, userName: 'Jarvis'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await pumpWithKeyboardInset(0);
+    final navRectClosed = tester.getRect(find.byType(ImpalBottomNavBar));
+    expect(navRectClosed.bottom, equals(844.0));
+
+    await pumpWithKeyboardInset(300);
+    final navRectKeyboardOpen = tester.getRect(find.byType(ImpalBottomNavBar));
+    expect(navRectKeyboardOpen.bottom, equals(844.0));
+    expect(navRectKeyboardOpen.top, equals(navRectClosed.top));
+  });
+
+  testWidgets(
+      'ScheduleContentView also uses IconExpand Search with separated X and no overflow',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(390, 844)),
+        child: MaterialApp(
+          home: Scaffold(
+            resizeToAvoidBottomInset: false,
+            body: ScheduleContentView(userName: 'Jarvis'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('add_schedule_button')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('schedule_search_expand_btn')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('schedule_search_bar')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('schedule_search_expand_btn')));
+    await tester.pumpAndSettle();
+
+    final fieldFinder = find.byKey(const ValueKey('schedule_search_bar'));
+    expect(fieldFinder, findsOneWidget);
+    expect(tester.widget<TextField>(fieldFinder).focusNode!.hasFocus, isTrue);
+
+    final boxRect = tester.getRect(
+      find.byKey(const ValueKey('schedule_toolbar_search_expanded')),
+    );
+    final closeRect = tester.getRect(
+      find.byKey(const ValueKey('schedule_search_collapse_btn')),
+    );
+    expect(closeRect.left, greaterThanOrEqualTo(boxRect.right));
+
+    await tester.tap(find.byKey(const ValueKey('schedule_search_collapse_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('schedule_search_bar')), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
+import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
 import '../../common_widgets/impal_schedule_card.dart';
-import '../../common_widgets/impal_search_bar.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../dashboard/home_page.dart';
 import '../profile/models/user_profile_model.dart';
@@ -99,12 +99,14 @@ class _SchedulePageState extends State<SchedulePage> {
 
     if (isMobile) {
       return Scaffold(
+        resizeToAvoidBottomInset: false,
         backgroundColor: AppColors.bgPrimary,
         body: SafeArea(top: true, bottom: false, child: wrappedContent),
       );
     }
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: const Color(0xFF1E222B),
       body: SafeArea(
         child: Center(
@@ -190,9 +192,12 @@ class _ScheduleDateGroup {
 class _ScheduleContentViewState extends State<ScheduleContentView> {
   final ScheduleRepository _repo = ScheduleRepository();
   final ScrollController _scrollController = ScrollController();
+  final FocusNode _searchFocusNode = FocusNode();
+  final TextEditingController _searchController = TextEditingController();
   final GlobalKey _todayTargetKey = GlobalKey();
   String _selectedFilter = 'All';
   String _searchQuery = '';
+  bool _isSearchExpanded = false;
   bool _didInitialScroll = false;
 
   @override
@@ -204,6 +209,8 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _searchFocusNode.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -312,15 +319,17 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
     }
 
     if (_searchQuery.trim().isNotEmpty) {
-      final q = _searchQuery.trim().toLowerCase();
-      filtered = filtered.where((s) {
-        final titleMatch = s.title.toLowerCase().contains(q);
-        final courseMatch = s.course?.toLowerCase().contains(q) ?? false;
-        final locationMatch = s.location?.toLowerCase().contains(q) ?? false;
-        final notesMatch = s.notes?.toLowerCase().contains(q) ?? false;
-        final teamMatch = s.teamName?.toLowerCase().contains(q) ?? false;
-        return titleMatch || courseMatch || locationMatch || notesMatch || teamMatch;
-      }).toList();
+      filtered = filtered
+          .where(
+            (s) => IconExpandSearchToolbar.matchesQuery(
+              query: _searchQuery,
+              title: s.title,
+              leadingField: s.course,
+              prefixTags: [if (s.location != null) s.location!],
+              substringFields: [s.location, s.teamName],
+            ),
+          )
+          .toList();
     }
 
     return filtered;
@@ -426,7 +435,12 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
+              padding: EdgeInsets.fromLTRB(
+                context.rSpacing(20),
+                context.rSpacing(14),
+                context.rSpacing(20),
+                0,
+              ),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
                   // 1. Unified Schedule Header
@@ -447,18 +461,36 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                   ),
                   const SizedBox(height: 14),
 
-                  // Quick Search Bar
-                  ImpalSearchBar(
-                    key: const ValueKey('schedule_search_bar'),
-                    hintText: 'Search schedule by title, course, location...',
-                    initialValue: _searchQuery,
-                    onChanged: (q) => setState(() => _searchQuery = q),
-                    onClear: () => setState(() => _searchQuery = ''),
+                  // 3. Add Schedule + Smooth IconExpand Search Trigger
+                  LayoutBuilder(
+                    builder: (context, constraints) => IconExpandSearchToolbar(
+                      maxWidth: constraints.maxWidth,
+                      isExpanded: _isSearchExpanded,
+                      focusNode: _searchFocusNode,
+                      controller: _searchController,
+                      hintText: 'Search schedule by title, course, location...',
+                      expandButtonKey:
+                          const ValueKey('schedule_search_expand_btn'),
+                      expandedBoxKey:
+                          const ValueKey('schedule_toolbar_search_expanded'),
+                      textFieldKey: const ValueKey('schedule_search_bar'),
+                      clearButtonKey:
+                          const ValueKey('schedule_search_clear_btn'),
+                      collapseButtonKey:
+                          const ValueKey('schedule_search_collapse_btn'),
+                      onExpand: () => setState(() => _isSearchExpanded = true),
+                      onCollapse: () {
+                        _searchFocusNode.unfocus();
+                        _searchController.clear();
+                        setState(() {
+                          _searchQuery = '';
+                          _isSearchExpanded = false;
+                        });
+                      },
+                      onQueryChanged: (q) => setState(() => _searchQuery = q),
+                      leadingToolbar: _buildAddScheduleButton(),
+                    ),
                   ),
-                  const SizedBox(height: 14),
-
-                  // 3. "Add Schedule" Action Button
-                  _buildAddScheduleButton(),
                   const SizedBox(height: 16),
 
                   // 5. Schedule Items List / Empty State
@@ -482,6 +514,9 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                     }),
                 ]),
               ),
+            ),
+            SliverToBoxAdapter(
+              child: KeyboardBottomSpacer(minHeight: context.rSpacing(96)),
             ),
           ],
         );
@@ -647,7 +682,10 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           ),
           const SizedBox(height: 14),
           OutlinedButton.icon(
-            onPressed: () => setState(() => _searchQuery = ''),
+            onPressed: () {
+              _searchController.clear();
+              setState(() => _searchQuery = '');
+            },
             icon: const Icon(Icons.clear_rounded, size: 16),
             label: const Text('Clear Search'),
             style: OutlinedButton.styleFrom(

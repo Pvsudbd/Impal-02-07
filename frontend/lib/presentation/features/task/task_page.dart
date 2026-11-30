@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
-import '../../common_widgets/impal_search_bar.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../dashboard/home_page.dart';
 import '../dashboard/widgets/home_header.dart';
@@ -53,6 +53,7 @@ class TaskPage extends StatelessWidget {
     }
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: AppColors.bgPrimary,
       body: SafeArea(
         bottom: false,
@@ -120,6 +121,7 @@ class _TaskContentViewState extends State<TaskContentView> {
   final TeamTaskRepository _teamTaskRepository = TeamTaskRepository();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _searchFocusNode = FocusNode();
+  final TextEditingController _searchController = TextEditingController();
   final OverlayPortalController _tagOverlayController =
       OverlayPortalController();
   final LayerLink _tagMenuLink = LayerLink();
@@ -148,6 +150,7 @@ class _TaskContentViewState extends State<TaskContentView> {
     _teamTaskRepository.removeListener(_onRepositoryChanged);
     _scrollController.dispose();
     _searchFocusNode.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -226,22 +229,17 @@ class _TaskContentViewState extends State<TaskContentView> {
     }
 
     if (_searchQuery.trim().isNotEmpty) {
-      final q = _searchQuery.trim().toLowerCase();
-      list = list.where((t) {
-        final titleMatch = t.title.toLowerCase().contains(q);
-        final courseMatch = t.course.toLowerCase().contains(q);
-        final notesMatch = t.notes.toLowerCase().contains(q);
-        final subtitleMatch = t.subtitle?.toLowerCase().contains(q) ?? false;
-        final teamMatch = t.teamName?.toLowerCase().contains(q) ?? false;
-        final tagsMatch =
-            t.tags.any((tag) => tag.label.toLowerCase().contains(q));
-        return titleMatch ||
-            courseMatch ||
-            notesMatch ||
-            subtitleMatch ||
-            teamMatch ||
-            tagsMatch;
-      }).toList();
+      list = list
+          .where(
+            (t) => IconExpandSearchToolbar.matchesQuery(
+              query: _searchQuery,
+              title: t.title,
+              leadingField: t.course,
+              prefixTags: t.tags.map((tag) => tag.label).toList(),
+              substringFields: [t.teamName],
+            ),
+          )
+          .toList();
     }
 
     return list;
@@ -507,6 +505,7 @@ class _TaskContentViewState extends State<TaskContentView> {
                         setState(() {
                           if (_searchQuery.trim().isNotEmpty) {
                             _searchQuery = '';
+                            _searchController.clear();
                           } else {
                             _selectedFilter = 'All';
                             _selectedPriority = null;
@@ -616,9 +615,12 @@ class _TaskContentViewState extends State<TaskContentView> {
             ),
         ],
 
-        // Bottom clearance for the scooped navigation bar
+        // Bottom clearance for the scooped navigation bar & software keyboard
         SliverToBoxAdapter(
-          child: SizedBox(height: context.rSpacing(100)),
+          child: KeyboardBottomSpacer(
+            minHeight: context.rSpacing(100),
+            extraInsetPadding: context.rSpacing(24),
+          ),
         ),
       ],
     ),
@@ -787,208 +789,136 @@ class _TaskContentViewState extends State<TaskContentView> {
             }
           },
         ),
-        child: AnimatedSwitcher(
-        duration:
-            disableMotion ? Duration.zero : const Duration(milliseconds: 280),
-        switchInCurve: const Cubic(0.16, 1.0, 0.3, 1.0),
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, anim) {
-          return FadeTransition(
-            opacity: anim,
-            child: ScaleTransition(
-              alignment: Alignment.centerRight,
-              scale: Tween<double>(begin: 0.96, end: 1.0).animate(anim),
-              child: child,
-            ),
-          );
-        },
-        child: _isSearchExpanded
-            ? Row(
-                key: const ValueKey('task_toolbar_search_expanded'),
-                children: [
-                  Expanded(
-                    child: ImpalSearchBar(
-                      key: const ValueKey('task_search_bar'),
-                      focusNode: _searchFocusNode,
-                      hintText: 'Search tasks by title, course, or tag...',
-                      initialValue: _searchQuery,
-                      onChanged: (q) => setState(() => _searchQuery = q),
-                      onClear: () => setState(() => _searchQuery = ''),
+        child: CompositedTransformTarget(
+          link: _tagMenuLink,
+          child: IconExpandSearchToolbar(
+            maxWidth: constraints.maxWidth,
+            isExpanded: _isSearchExpanded,
+            focusNode: _searchFocusNode,
+            controller: _searchController,
+            hintText: 'Search tasks by title, course, or tag...',
+            expandButtonKey: const ValueKey('task_search_expand_btn'),
+            expandedBoxKey: const ValueKey('task_toolbar_search_expanded'),
+            textFieldKey: const ValueKey('task_search_bar'),
+            clearButtonKey: const ValueKey('task_search_clear_btn'),
+            collapseButtonKey: const ValueKey('task_search_collapse_btn'),
+            onExpand: () {
+              _closeTagMenu(immediate: true);
+              setState(() => _isSearchExpanded = true);
+            },
+            onCollapse: () {
+              _searchFocusNode.unfocus();
+              _searchController.clear();
+              setState(() {
+                _searchQuery = '';
+                _isSearchExpanded = false;
+              });
+            },
+            onQueryChanged: (q) => setState(() => _searchQuery = q),
+            leadingToolbar: Row(
+              key: const ValueKey('task_toolbar_collapsed'),
+              children: [
+                Expanded(
+                  child: Text(
+                    _selectedFilter == 'Today'
+                        ? 'Today Task'
+                        : '$_selectedFilter Tasks',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: AppColors.textWhite,
+                      fontSize: context.rFont(17, min: 14.5, max: 20),
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.20,
                     ),
-                  ),
-                  SizedBox(width: context.rSpacing(4)),
-                  SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: InkWell(
-                      key: const ValueKey('task_search_collapse_btn'),
-                      borderRadius: BorderRadius.circular(24),
-                      onTap: () {
-                        _searchFocusNode.unfocus();
-                        setState(() {
-                          _searchQuery = '';
-                          _isSearchExpanded = false;
-                        });
-                      },
-                      child: const Center(
-                        child: Icon(
-                          Icons.close_rounded,
-                          size: 20,
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            : CompositedTransformTarget(
-                key: const ValueKey('task_toolbar_collapsed'),
-                link: _tagMenuLink,
-                child: SizedBox(
-                  height: 48,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _selectedFilter == 'Today'
-                              ? 'Today Task'
-                              : '$_selectedFilter Tasks',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.textWhite,
-                            fontSize: context.rFont(17, min: 14.5, max: 20),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.20,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      // 1. Floating Wrapped Tag Tray Trigger Pill
-                      _TactileScaleTap(
-                        key: const ValueKey('task_tags_toggle_btn'),
-                        onTap: _toggleTagMenu,
-                        child: Container(
-                          height: 36,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          decoration: BoxDecoration(
-                            color: _isTagTrayOpen || selectedTagCount > 0
-                                ? Color.alphaBlend(
-                                    AppColors.primary.withValues(alpha: 0.20),
-                                    AppColors.bgCard,
-                                  )
-                                : AppColors.bgCard,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(
-                              color: (!_isTagTrayOpen && selectedTagCount > 0)
-                                  ? AppColors.primary
-                                  : AppColors.borderSubtle,
-                              width: 0.8,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (selectedTagCount == 1 &&
-                                  activeTagModel != null)
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color: activeTagModel.backgroundColor,
-                                    shape: BoxShape.circle,
-                                  ),
-                                )
-                              else
-                                Icon(
-                                  Icons.local_offer_outlined,
-                                  size: 13,
-                                  color: _isTagTrayOpen || selectedTagCount > 0
-                                      ? AppColors.primaryAccent
-                                      : AppColors.textMuted,
-                                ),
-                              const SizedBox(width: 5),
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 64),
-                                child: Text(
-                                  tagButtonLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color:
-                                        _isTagTrayOpen || selectedTagCount > 0
-                                            ? AppColors.textWhite
-                                            : AppColors.textBody,
-                                    fontSize:
-                                        context.rFont(11, min: 10, max: 12),
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w600,
-                                    fontFeatures: selectedTagCount >= 2
-                                        ? const [FontFeature.tabularFigures()]
-                                        : null,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 2),
-                              AnimatedRotation(
-                                turns: _isTagTrayOpen ? 0.5 : 0.0,
-                                duration: disableMotion
-                                    ? Duration.zero
-                                    : const Duration(milliseconds: 380),
-                                curve: const Cubic(0.16, 1.0, 0.3, 1.0),
-                                child: Icon(
-                                  Icons.keyboard_arrow_down_rounded,
-                                  size: 16,
-                                  color: _isTagTrayOpen || selectedTagCount > 0
-                                      ? AppColors.primaryAccent
-                                      : AppColors.textMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      // 2. IconExpand Search Trigger (48x48 hit target)
-                      SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: InkWell(
-                          key: const ValueKey('task_search_expand_btn'),
-                          borderRadius: BorderRadius.circular(24),
-                          onTap: () {
-                            _closeTagMenu(immediate: true);
-                            setState(() => _isSearchExpanded = true);
-                            WidgetsBinding.instance.addPostFrameCallback((_) {
-                              if (mounted) _searchFocusNode.requestFocus();
-                            });
-                          },
-                          child: Center(
-                            child: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: AppColors.bgCard,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: AppColors.borderSubtle,
-                                  width: 0.75,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: const Icon(
-                                Icons.search_rounded,
-                                size: 18,
-                                color: AppColors.textBody,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
                   ),
                 ),
-              ),
+                const SizedBox(width: 6),
+                // 1. Floating Wrapped Tag Tray Trigger Pill
+                _TactileScaleTap(
+                  key: const ValueKey('task_tags_toggle_btn'),
+                  onTap: _toggleTagMenu,
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: _isTagTrayOpen || selectedTagCount > 0
+                          ? Color.alphaBlend(
+                              AppColors.primary.withValues(alpha: 0.20),
+                              AppColors.bgCard,
+                            )
+                          : AppColors.bgCard,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: (!_isTagTrayOpen && selectedTagCount > 0)
+                            ? AppColors.primary
+                            : AppColors.borderSubtle,
+                        width: 0.8,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (selectedTagCount == 1 && activeTagModel != null)
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: activeTagModel.backgroundColor,
+                              shape: BoxShape.circle,
+                            ),
+                          )
+                        else
+                          Icon(
+                            Icons.local_offer_outlined,
+                            size: 13,
+                            color: _isTagTrayOpen || selectedTagCount > 0
+                                ? AppColors.primaryAccent
+                                : AppColors.textMuted,
+                          ),
+                        const SizedBox(width: 5),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 64),
+                          child: Text(
+                            tagButtonLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _isTagTrayOpen || selectedTagCount > 0
+                                  ? AppColors.textWhite
+                                  : AppColors.textBody,
+                              fontSize: context.rFont(11, min: 10, max: 12),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: selectedTagCount >= 2
+                                  ? const [FontFeature.tabularFigures()]
+                                  : null,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        AnimatedRotation(
+                          turns: _isTagTrayOpen ? 0.5 : 0.0,
+                          duration: disableMotion
+                              ? Duration.zero
+                              : const Duration(milliseconds: 380),
+                          curve: const Cubic(0.16, 1.0, 0.3, 1.0),
+                          child: Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: 16,
+                            color: _isTagTrayOpen || selectedTagCount > 0
+                                ? AppColors.primaryAccent
+                                : AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
