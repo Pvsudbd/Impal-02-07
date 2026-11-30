@@ -1613,4 +1613,82 @@ void main() {
       expect((combinedHeight - scheduleSize.height).abs(), lessThanOrEqualTo(0.5), reason: reason);
     }
   });
+
+  testWidgets(
+      'Today Task heading position/font and card spacing match Ongoing Task on HomePage',
+      (tester) async {
+    const size = Size(390, 844);
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    TaskRepository().resetToDefaults();
+    addTearDown(TaskRepository().clear);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: size),
+        child: MaterialApp(
+          home: Scaffold(
+            body: HomePage(key: ValueKey('home_tab_align'), userName: 'Jarvis', initialTab: 0),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final ongoingText = tester.widget<Text>(find.text('Ongoing Task'));
+    final ongoingRect = tester.getRect(find.text('Ongoing Task'));
+    final homeCardBoxes = find.descendant(
+      of: find.byType(HomeTaskCard),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is DecoratedBox &&
+            w.decoration is BoxDecoration &&
+            (w.decoration as BoxDecoration).borderRadius ==
+                BorderRadius.circular(16),
+      ),
+    );
+    expect(homeCardBoxes, findsAtLeastNWidgets(2));
+    final homeGap = tester.getRect(homeCardBoxes.at(1)).top -
+        tester.getRect(homeCardBoxes.at(0)).bottom;
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: size),
+        child: MaterialApp(
+          home: Scaffold(
+            body: HomePage(key: ValueKey('task_tab_align'), userName: 'Jarvis', initialTab: 1),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final todayText = tester.widget<Text>(find.text('Today Task'));
+    final todayRect = tester.getRect(find.text('Today Task'));
+    final taskCardBoxes = find.descendant(
+      of: find.byType(TaskExpandableCard),
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is DecoratedBox &&
+            w.decoration is BoxDecoration &&
+            (w.decoration as BoxDecoration).borderRadius ==
+                BorderRadius.circular(16),
+      ),
+    );
+    expect(taskCardBoxes, findsAtLeastNWidgets(2));
+    final taskGap = tester.getRect(taskCardBoxes.at(1)).top -
+        tester.getRect(taskCardBoxes.at(0)).bottom;
+
+    final reason = 'ongoing=$ongoingRect today=$todayRect homeGap=$homeGap taskGap=$taskGap';
+    expect(todayText.style?.fontSize, equals(ongoingText.style?.fontSize), reason: reason);
+    expect(todayText.style?.fontWeight, equals(ongoingText.style?.fontWeight), reason: reason);
+    expect(todayText.style?.color, equals(ongoingText.style?.color), reason: reason);
+    expect(todayText.style?.letterSpacing, equals(ongoingText.style?.letterSpacing), reason: reason);
+    expect((todayRect.left - ongoingRect.left).abs(), lessThanOrEqualTo(0.5), reason: reason);
+    expect((todayRect.top - ongoingRect.top).abs(), lessThanOrEqualTo(0.5), reason: reason);
+    expect(taskGap, equals(homeGap), reason: reason);
+    expect(taskGap, equals(10.0), reason: reason);
+  });
 }

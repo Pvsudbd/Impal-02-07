@@ -401,11 +401,11 @@ class _TaskContentViewState extends State<TaskContentView> {
                 selectedFilter: _selectedFilter,
                 onFilterSelected: (f) => setState(() => _selectedFilter = f),
               ),
-              SizedBox(height: context.rSpacing(12)),
+              const SizedBox(height: 5.5),
 
               // 4. Unified Section Header + Floating Staggered Tags Dropdown + IconExpand Search
               _buildSectionToolbar(context),
-              SizedBox(height: context.rSpacing(12)),
+              SizedBox(height: context.rSpacing(8)),
             ]),
           ),
         ),
@@ -525,18 +525,13 @@ class _TaskContentViewState extends State<TaskContentView> {
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     final task = activeTasks[index];
-                    return Padding(
-                      padding: EdgeInsets.only(
-                        bottom: context.rSpacing(10),
-                      ),
-                      child: TaskExpandableCard(
-                        key: ValueKey('task_card_${task.id}'),
-                        task: task,
-                        isLast: index == activeTasks.length - 1,
-                        enablePeekHint: index == 0,
-                        onEdit: () => _openEditTask(task),
-                        onToggleCompletion: () => _toggleTaskCompletion(task),
-                      ),
+                    return TaskExpandableCard(
+                      key: ValueKey('task_card_${task.id}'),
+                      task: task,
+                      isLast: index == activeTasks.length - 1,
+                      enablePeekHint: index == 0,
+                      onEdit: () => _openEditTask(task),
+                      onToggleCompletion: () => _toggleTaskCompletion(task),
                     );
                   },
                   childCount: activeTasks.length,
@@ -579,7 +574,7 @@ class _TaskContentViewState extends State<TaskContentView> {
           if (completedTasks.isNotEmpty)
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
                 child: _buildCompletedSection(context, completedTasks),
               ),
             ),
@@ -666,12 +661,12 @@ class _TaskContentViewState extends State<TaskContentView> {
                         : '$_selectedFilter Tasks',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: AppColors.textWhite,
-                      fontSize: context.rFont(17, min: 14.5, max: 20),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
                       fontFamily: 'Inter',
                       fontWeight: FontWeight.w700,
-                      letterSpacing: -0.20,
+                      letterSpacing: -0.04,
                     ),
                   ),
                 ),
@@ -849,19 +844,14 @@ class _TaskContentViewState extends State<TaskContentView> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (int i = 0; i < completedTasks.length; i++)
-                  Padding(
-                    padding: EdgeInsets.only(
-                      bottom: context.rSpacing(10),
-                    ),
-                    child: TaskExpandableCard(
-                      key: ValueKey('task_card_${completedTasks[i].id}'),
-                      task: completedTasks[i],
-                      isLast: i == completedTasks.length - 1,
-                      enablePeekHint: false,
-                      onEdit: () => _openEditTask(completedTasks[i]),
-                      onToggleCompletion: () =>
-                          _toggleTaskCompletion(completedTasks[i]),
-                    ),
+                  TaskExpandableCard(
+                    key: ValueKey('task_card_${completedTasks[i].id}'),
+                    task: completedTasks[i],
+                    isLast: i == completedTasks.length - 1,
+                    enablePeekHint: false,
+                    onEdit: () => _openEditTask(completedTasks[i]),
+                    onToggleCompletion: () =>
+                        _toggleTaskCompletion(completedTasks[i]),
                   ),
               ],
             ),
