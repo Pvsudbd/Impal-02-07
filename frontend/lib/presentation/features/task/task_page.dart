@@ -407,7 +407,7 @@ class _TaskContentViewState extends State<TaskContentView> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _buildAiPriorityIconButton(context),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 8),
                     _buildAddTaskPill(context),
                   ],
                 ),
@@ -618,6 +618,7 @@ class _TaskContentViewState extends State<TaskContentView> {
   Widget _buildAddTaskPill(BuildContext context) {
     return _TactileScaleTap(
       key: const ValueKey('add_task_button'),
+      minHeight: 36,
       onTap: _openCreateTask,
       child: Container(
         height: 36,
@@ -679,6 +680,7 @@ class _TaskContentViewState extends State<TaskContentView> {
                 : 'AI Smart Priority',
             child: _TactileScaleTap(
               key: const ValueKey('mobile_ai_smart_priority_pill'),
+              minHeight: 36,
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -687,8 +689,8 @@ class _TaskContentViewState extends State<TaskContentView> {
                 );
               },
               child: SizedBox(
-                width: 48,
-                height: 48,
+                width: 36,
+                height: 36,
                 child: Center(
                   child: Stack(
                     clipBehavior: Clip.none,
@@ -1024,11 +1026,13 @@ class _TaskContentViewState extends State<TaskContentView> {
 class _TactileScaleTap extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
+  final double minHeight;
 
   const _TactileScaleTap({
     super.key,
     required this.child,
     required this.onTap,
+    this.minHeight = 48,
   });
 
   @override
@@ -1056,7 +1060,7 @@ class _TactileScaleTapState extends State<_TactileScaleTap> {
           if (_pressed) setState(() => _pressed = false);
         },
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48),
+          constraints: BoxConstraints(minHeight: widget.minHeight),
           child: Center(
             widthFactor: 1.0,
             child: AnimatedScale(

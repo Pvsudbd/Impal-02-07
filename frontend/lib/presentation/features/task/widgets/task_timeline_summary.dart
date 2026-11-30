@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_section_header.dart';
 
 /// Section showing Timeline priority counters in 3 side-by-side cards.
 ///
@@ -30,22 +31,9 @@ class TaskTimelineSummary extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Timeline',
-                style: TextStyle(
-                  color: AppColors.textWhite,
-                  fontSize: context.rFont(18, min: 16, max: 22),
-                  fontFamily: 'Inter',
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.20,
-                ),
-              ),
-            ),
-            if (trailingHeader != null) trailingHeader!,
-          ],
+        ImpalSectionHeader(
+          title: 'Timeline',
+          trailing: trailingHeader,
         ),
         SizedBox(height: context.rSpacing(10)),
         Row(

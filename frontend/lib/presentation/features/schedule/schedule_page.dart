@@ -4,6 +4,7 @@ import '../../../core/utils/responsive_context.dart';
 import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
 import '../../common_widgets/impal_schedule_card.dart';
+import '../../common_widgets/impal_section_header.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../dashboard/home_page.dart';
 import '../profile/models/user_profile_model.dart';
@@ -447,7 +448,11 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                   ),
                   const SizedBox(height: 16),
 
-                  // 2. Segmented Filter Pill Bar (All, Today, Week, Month)
+                  // 2. Standardized Section Heading aligned across Home, Task, Team List & Schedule
+                  const ImpalSectionHeader(title: 'Schedule'),
+                  SizedBox(height: context.rSpacing(10)),
+
+                  // 3. Segmented Filter Pill Bar (All, Today, Week, Month)
                   ScheduleFilterBar(
                     selectedFilter: _selectedFilter,
                     onFilterChanged: (f) {

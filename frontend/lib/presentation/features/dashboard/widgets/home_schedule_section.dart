@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../common_widgets/impal_schedule_card.dart';
+import '../../../common_widgets/impal_section_header.dart';
 import '../../schedule/models/schedule_model.dart';
 import '../../schedule/models/schedule_repository.dart';
 import '../models/dashboard_models.dart';
@@ -155,24 +156,14 @@ class HomeScheduleSection extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
+                ImpalSectionHeader(
+                  title: "Today's schedule",
+                  trailing: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onSeeAll,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 4, horizontal: 2),
                       child: Text(
-                        "Today's schedule",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: context.rFont(18, min: 16, max: 20),
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.04,
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      onTap: onSeeAll,
-                      child: const Text(
                         'See all',
                         style: TextStyle(
                           color: AppColors.primaryLight,
@@ -182,7 +173,7 @@ class HomeScheduleSection extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
                 SizedBox(height: context.rSpacing(10)),
                 scheduleContent,

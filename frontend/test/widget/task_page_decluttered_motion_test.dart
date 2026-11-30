@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impal_smart_todolist/core/theme/app_colors.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_bottom_nav_bar.dart';
+import 'package:impal_smart_todolist/presentation/common_widgets/impal_section_header.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_header.dart';
+import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_schedule_section.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/schedule_page.dart';
 import 'package:impal_smart_todolist/presentation/features/task/models/task_repository.dart';
 import 'package:impal_smart_todolist/presentation/features/task/task_page.dart';
 import 'package:impal_smart_todolist/presentation/features/task/widgets/task_filter_bar.dart';
 import 'package:impal_smart_todolist/presentation/features/task/widgets/task_tag_picker.dart';
+import 'package:impal_smart_todolist/presentation/features/team/widgets/team_header.dart';
+import 'package:impal_smart_todolist/presentation/features/team/widgets/team_schedule_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -560,6 +564,116 @@ void main() {
         expect(rect.top, equals(refRect.top));
         expect(rect.right, equals(refRect.right));
         expect(rect.height, equals(refRect.height));
+      }
+    }
+  });
+
+  testWidgets(
+      "Section headings (Today's schedule, Timeline, Team's Schedule, Schedule) share identical coordinates and font size at 360dp and 390dp",
+      (tester) async {
+    Future<({Rect rect, double? fontSize})> measureHeading(
+      Widget body,
+      String headingText,
+      Size size,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: MediaQueryData(size: size),
+          child: MaterialApp(
+            home: Scaffold(
+              body: SafeArea(top: true, bottom: false, child: body),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scrollFinder = find.byType(CustomScrollView);
+      if (scrollFinder.evaluate().isNotEmpty) {
+        await tester.drag(scrollFinder.first, const Offset(0, 600));
+        await tester.pumpAndSettle();
+      }
+      final headingFinder = find.descendant(
+        of: find.byType(ImpalSectionHeader),
+        matching: find.text(headingText),
+      );
+      expect(headingFinder, findsOneWidget);
+      final textWidget = tester.widget<Text>(headingFinder);
+      return (
+        rect: tester.getRect(headingFinder),
+        fontSize: textWidget.style?.fontSize,
+      );
+    }
+
+    Widget homeTopMock() => CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
+                  const HomeHeader(userName: 'Jarvis'),
+                  const SizedBox(height: 16),
+                  HomeScheduleSection(
+                    fallbackSchedules: const [],
+                    onSeeAll: () {},
+                    onEditSchedule: (_) {},
+                    onDeleteSchedule: (_) {},
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        );
+
+    Widget teamTopMock() => CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
+                  const TeamHeader(userName: 'Jarvis', subtitle: 'Team List'),
+                  const SizedBox(height: 16),
+                  TeamScheduleSection(
+                    isDashboard: false,
+                    onActionTap: () {},
+                    onEditSchedule: (_) {},
+                    onDeleteSchedule: (_) {},
+                  ),
+                ]),
+              ),
+            ),
+          ],
+        );
+
+    for (final size in [const Size(360, 800), const Size(390, 844)]) {
+      final homeHeading =
+          await measureHeading(homeTopMock(), "Today's schedule", size);
+      final taskHeading = await measureHeading(
+        const TaskContentView(userName: 'Jarvis'),
+        'Timeline',
+        size,
+      );
+      final teamHeading = await measureHeading(
+        teamTopMock(),
+        "Team's Schedule",
+        size,
+      );
+      final scheduleHeading = await measureHeading(
+        const ScheduleContentView(userName: 'Jarvis'),
+        'Schedule',
+        size,
+      );
+
+      for (final heading in [taskHeading, teamHeading, scheduleHeading]) {
+        expect(heading.fontSize, equals(homeHeading.fontSize));
+        expect(heading.rect.left, equals(homeHeading.rect.left));
+        expect(heading.rect.top, equals(homeHeading.rect.top));
+        expect(heading.rect.height, equals(homeHeading.rect.height));
+        expect(heading.rect.center.dy, equals(homeHeading.rect.center.dy));
       }
     }
   });

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../common_widgets/impal_schedule_card.dart';
+import '../../../common_widgets/impal_section_header.dart';
 import '../../schedule/models/schedule_model.dart';
 import '../../schedule/models/schedule_repository.dart';
 
@@ -264,67 +265,50 @@ class TeamScheduleSection extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        "Team's Schedule",
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    if (isDashboard)
-                      GestureDetector(
-                        key: const ValueKey('dashboard_create_meeting_button'),
-                        onTap: onActionTap,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(6),
+                ImpalSectionHeader(
+                  title: "Team's Schedule",
+                  trailing: isDashboard
+                      ? GestureDetector(
+                          key: const ValueKey('dashboard_create_meeting_button'),
+                          onTap: onActionTap,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              '+ Create Meeting',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 9.5,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
-                          child: const Text(
-                            '+ Create Meeting',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 9.5,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
+                        )
+                      : GestureDetector(
+                          key: const ValueKey('team_schedule_see_all'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: onActionTap,
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                                vertical: 4, horizontal: 2),
+                            child: Text(
+                              'See all',
+                              style: TextStyle(
+                                color: AppColors.primaryLight,
+                                fontSize: 12,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ),
-                      )
-                    else
-                      GestureDetector(
-                        key: const ValueKey('team_schedule_see_all'),
-                        onTap: onActionTap,
-                        child: const Padding(
-                          padding:
-                              EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-                          child: Text(
-                            'See all',
-                            style: TextStyle(
-                              color: AppColors.primaryLight,
-                              fontSize: 12,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
                 ),
-                SizedBox(height: context.rSpacing(12)),
+                SizedBox(height: context.rSpacing(10)),
                 scheduleContent,
               ],
             );
