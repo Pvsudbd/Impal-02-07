@@ -293,22 +293,33 @@ class TaskItemModel {
 
   /// Serializes TaskItemModel into backend compatible JSON payload.
   Map<String, dynamic> toBackendJson() {
+    final trimmedCourse = course.trim();
+    final safeCourse = trimmedCourse.length > 100
+        ? trimmedCourse.substring(0, 100)
+        : trimmedCourse;
     return {
       'id_task': id,
       'task_title': title,
       'description': notes,
-      'course_code': course,
+      'course_code': safeCourse,
       'deadline': deadlineDate.toIso8601String(),
       'priority': priority.label.toUpperCase(),
       'is_fuzzy_auto': isAutomaticWeight,
       'is_completed': isCompleted,
       'grade_weight': (gradeWeightPercent != null ? gradeWeightPercent!.toDouble() : 0.0),
       'tags': tags
-          .map((t) => {
-                'label': t.label,
-                'background_color': t.backgroundColor.toARGB32(),
-                'text_color': t.textColor.toARGB32(),
-              })
+          .map((t) {
+            final trimmedLabel = t.label.trim();
+            final safeLabel = trimmedLabel.length > 32
+                ? trimmedLabel.substring(0, 32)
+                : trimmedLabel;
+            return {
+              'label': safeLabel,
+              'background_color': t.backgroundColor.toARGB32(),
+              'text_color': t.textColor.toARGB32(),
+            };
+          })
+          .where((m) => (m['label'] as String).isNotEmpty)
           .toList(),
     };
   }

@@ -14,6 +14,13 @@ import 'package:impal_smart_todolist/presentation/features/task/models/task_repo
 import 'package:impal_smart_todolist/presentation/features/task/task_page.dart';
 import 'package:impal_smart_todolist/presentation/features/task/widgets/task_filter_bar.dart';
 import 'package:impal_smart_todolist/presentation/features/task/widgets/task_tag_picker.dart';
+import 'package:impal_smart_todolist/presentation/features/team/create_task_team.dart'
+    hide CreateTaskPage;
+import 'package:impal_smart_todolist/presentation/features/team/dashboard_team_page.dart';
+import 'package:impal_smart_todolist/presentation/features/team/models/team_repository.dart';
+import 'package:impal_smart_todolist/presentation/features/team/pop_up_create_meeting.dart';
+import 'package:impal_smart_todolist/presentation/features/team/pop_up_create_team.dart';
+import 'package:impal_smart_todolist/presentation/features/team/pop_up_join_team.dart';
 import 'package:impal_smart_todolist/presentation/features/team/widgets/team_header.dart';
 import 'package:impal_smart_todolist/presentation/features/team/widgets/team_schedule_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -788,6 +795,24 @@ void main() {
     expect(find.text('New Task'), findsOneWidget);
     expect(find.text('New Schedule'), findsOneWidget);
 
+    // Speed Dial pills use Tag chip color styling (tinted fill + tag border)
+    final taskPillDeco = tester
+        .widget<Container>(
+          find.descendant(of: fanTaskBtn, matching: find.byType(Container)).first,
+        )
+        .decoration! as BoxDecoration;
+    final schedPillDeco = tester
+        .widget<Container>(
+          find
+              .descendant(of: fanSchedBtn, matching: find.byType(Container))
+              .first,
+        )
+        .decoration! as BoxDecoration;
+    expect(taskPillDeco.borderRadius, equals(BorderRadius.circular(999)));
+    expect(taskPillDeco.border!.top.color, equals(const Color(0xFFFA6144)));
+    expect(schedPillDeco.borderRadius, equals(BorderRadius.circular(999)));
+    expect(schedPillDeco.border!.top.color, equals(const Color(0xFF778BEB)));
+
     final plusRect =
         tester.getRect(find.byKey(const ValueKey('impal_nav_add_button')));
     final fanTaskRect = tester.getRect(fanTaskBtn);
@@ -940,5 +965,195 @@ void main() {
         tester.getRect(find.byKey(const ValueKey('impal_nav_floating_button')));
     final aiSlotRect = tester.getRect(aiCircle);
     expect((thumbRect.center.dx - aiSlotRect.center.dx).abs(), lessThan(2.0));
+  });
+
+  testWidgets(
+      'Team List Speed Dial opens Create Team & Join Team vertically above + and launches PopUpCreateTeam & PopUpJoinTeam',
+      (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // 1. Tap Team Speed Dial -> Create Team -> PopUpCreateTeam
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(390, 844)),
+        child: MaterialApp(
+          key: ValueKey('app_team_dial_create'),
+          home: HomePage(userName: 'Jarvis', initialTab: 2),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // In-page Join Team & + Create Team buttons are removed (moved into navbar Speed Dial)
+    expect(find.byKey(const ValueKey('team_list_join_team_button')), findsNothing);
+    expect(find.byKey(const ValueKey('team_list_create_team_button')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
+    await tester.pumpAndSettle();
+
+    final createBtn = find.byKey(const ValueKey('fab_fan_create_team_btn'));
+    final joinBtn = find.byKey(const ValueKey('fab_fan_join_team_btn'));
+    expect(createBtn, findsOneWidget);
+    expect(joinBtn, findsOneWidget);
+
+    final createPillDeco = tester
+        .widget<Container>(
+          find.descendant(of: createBtn, matching: find.byType(Container)).first,
+        )
+        .decoration! as BoxDecoration;
+    final joinPillDeco = tester
+        .widget<Container>(
+          find.descendant(of: joinBtn, matching: find.byType(Container)).first,
+        )
+        .decoration! as BoxDecoration;
+    expect(createPillDeco.borderRadius, equals(BorderRadius.circular(999)));
+    expect(createPillDeco.border!.top.color, equals(const Color(0xFFFA6144)));
+    expect(joinPillDeco.borderRadius, equals(BorderRadius.circular(999)));
+    expect(joinPillDeco.border!.top.color, equals(const Color(0xFF63CDDA)));
+
+    final plusRect =
+        tester.getRect(find.byKey(const ValueKey('impal_nav_add_button')));
+    final createRect = tester.getRect(createBtn);
+    final joinRect = tester.getRect(joinBtn);
+    expect((createRect.right - plusRect.right).abs(), lessThan(8.0));
+    expect((joinRect.right - plusRect.right).abs(), lessThan(8.0));
+    expect(createRect.bottom, lessThan(plusRect.top));
+    expect(joinRect.bottom, lessThan(createRect.top));
+
+    await tester.tap(createBtn);
+    await tester.pumpAndSettle();
+    expect(find.byType(PopUpCreateTeam), findsOneWidget);
+
+    // 2. Tap Team Speed Dial -> Join Team -> PopUpJoinTeam
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(520, 844)),
+        child: MaterialApp(
+          key: ValueKey('app_team_dial_join'),
+          home: HomePage(userName: 'Jarvis', initialTab: 2),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('fab_fan_join_team_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byType(PopUpJoinTeam), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'CreateTaskPage opened from navbar reports backend failure cleanly instead of faking RAM-only save',
+      (tester) async {
+    final repo = TaskRepository();
+    repo.clear();
+    addTearDown(repo.clear);
+
+    tester.view.physicalSize = const Size(520, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(520, 844)),
+        child: MaterialApp(
+          home: HomePage(userName: 'Jarvis', initialTab: 1),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTaskPage), findsOneWidget);
+
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Persistent Backend Task',
+    );
+    final submitBtn = find.text('Create Task').last;
+    await tester.ensureVisible(submitBtn);
+    await tester.tap(submitBtn);
+    await tester.pumpAndSettle();
+
+    // Without auth token/backend, CreateTaskPage stays open with warning rather than
+    // adding a volatile RAM task that disappears after refresh.
+    expect(find.byType(CreateTaskPage), findsOneWidget);
+    expect(find.text('Failed to Save Task'), findsOneWidget);
+    expect(repo.tasks, isEmpty);
+  });
+
+  testWidgets(
+      'Mobile DashboardTeamPage removes inline Create Task & Create Meeting buttons and routes navbar Speed Dial to CreateTaskTeamPage & PopUpCreateMeeting',
+      (tester) async {
+    TeamRepository().reset();
+    tester.view.physicalSize = const Size(540, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    // 1. Embedded inside HomePage: select IMPAL Team -> DashboardTeamPage
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(540, 844)),
+        child: MaterialApp(
+          key: ValueKey('app_team_dash_embedded'),
+          home: HomePage(userName: 'Jarvis', initialTab: 2),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('IMPAL Team').first);
+    await tester.pumpAndSettle();
+    expect(find.byType(DashboardTeamPage), findsOneWidget);
+
+    expect(find.byKey(const ValueKey('dashboard_create_task_button')), findsNothing);
+    expect(find.byKey(const ValueKey('dashboard_create_meeting_button')), findsNothing);
+    expect(find.text('+ Create Task'), findsNothing);
+    expect(find.text('+ Create Meeting'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
+    await tester.pumpAndSettle();
+
+    final teamTaskBtn = find.byKey(const ValueKey('fab_fan_team_add_task_btn'));
+    final teamMeetBtn =
+        find.byKey(const ValueKey('fab_fan_team_create_meeting_btn'));
+    expect(teamTaskBtn, findsOneWidget);
+    expect(teamMeetBtn, findsOneWidget);
+
+    await tester.tap(teamMeetBtn);
+    await tester.pumpAndSettle();
+    expect(find.byType(PopUpCreateMeeting), findsOneWidget);
+
+    // 2. Standalone DashboardTeamPage: Speed Dial Create Task -> CreateTaskTeamPage
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(size: Size(540, 844)),
+        child: MaterialApp(
+          key: ValueKey('app_team_dash_standalone'),
+          home: DashboardTeamPage(
+            userName: 'Jarvis',
+            teamName: 'IMPAL Team',
+            teamCode: '7X29',
+            isStandalone: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('dashboard_create_task_button')), findsNothing);
+    expect(find.byKey(const ValueKey('dashboard_create_meeting_button')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('fab_fan_team_add_task_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CreateTaskTeamPage), findsOneWidget);
   });
 }

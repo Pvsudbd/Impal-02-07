@@ -75,10 +75,13 @@ class DashboardTeamPage extends StatefulWidget {
   });
 
   @override
-  State<DashboardTeamPage> createState() => _DashboardTeamPageState();
+  State<DashboardTeamPage> createState() => DashboardTeamPageState();
 }
 
-class _DashboardTeamPageState extends State<DashboardTeamPage> {
+class DashboardTeamPageState extends State<DashboardTeamPage> {
+  Future<void> openCreateTask() => _openCreateTaskPage();
+
+  Future<void> openCreateMeeting() => _openCreateMeeting();
   final int _currentTab = 2; // Team tab active by default
   final TeamTaskRepository _teamTaskRepository = TeamTaskRepository();
   final ScrollController _scrollController = ScrollController();
@@ -545,6 +548,8 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
             currentTab: _currentTab,
             userName: widget.userName,
             onTabSelected: _onTabSelected,
+            onTeamDashboardAddTaskTap: _openCreateTaskPage,
+            onTeamDashboardCreateMeetingTap: _openCreateMeeting,
           ),
         ),
       ],
@@ -1174,46 +1179,16 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            const Expanded(
-              child: Text(
-                'Team Task',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontFamily: 'Inter',
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.04,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            GestureDetector(
-              key: const ValueKey('dashboard_create_task_button'),
-              onTap: _openCreateTaskPage,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFA6144),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Text(
-                  '+ Create Task',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 9.5,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-          ],
+        const Text(
+          'Team Task',
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.04,
+          ),
         ),
         const SizedBox(height: 10),
         Row(

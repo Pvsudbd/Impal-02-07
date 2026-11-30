@@ -8,7 +8,8 @@ import '../features/schedule/schedule_form_page.dart';
 import '../features/smart_system/models/smart_priority_repository.dart';
 import '../features/smart_system/widgets/course_rubric_modals.dart';
 import '../features/task/create_task.dart';
-import '../features/team/pop_up_create_meeting.dart';
+import '../features/team/pop_up_create_team.dart';
+import '../features/team/pop_up_join_team.dart';
 
 /// Floating Capsule Dock (rounded all corners, 5 icon-only items including
 /// AI Smart Priority) paired with a standalone orange `+` action circle.
@@ -19,7 +20,10 @@ import '../features/team/pop_up_create_meeting.dart';
 ///   `Cubic(0.34, 1.4, 0.64, 1.0)` `popOvershoot` + `45°` `+` to `✕` spin) presenting
 ///   `New Schedule` and `New Task` stacked vertically above `+`.
 /// - Task (`1`): Direct push to [CreateTaskPage].
-/// - Team (`2`): Quick Create sheet (`New Task`, `New Schedule`, `New Team Meeting`).
+/// - Team (`2`): Vertical **Speed Dial** menu presenting `Join Team` and
+///   `Create Team` on Team List, or `Create Meeting` and `Create Task` when
+///   inside Team Dashboard (`onTeamDashboardAddTaskTap` &
+///   `onTeamDashboardCreateMeetingTap` provided).
 /// - Schedule (`3`): Direct push to [ScheduleFormPage].
 /// - AI Smart Priority (`4`): Direct modal [CourseEditorDialog].
 class ImpalBottomNavBar extends StatefulWidget {
@@ -27,6 +31,8 @@ class ImpalBottomNavBar extends StatefulWidget {
   final ValueChanged<int> onTabSelected;
   final VoidCallback? onSmartPriorityTap;
   final VoidCallback? onAddTap;
+  final VoidCallback? onTeamDashboardAddTaskTap;
+  final VoidCallback? onTeamDashboardCreateMeetingTap;
   final String userName;
   final Color barColor;
   final Color pocketColor;
@@ -37,6 +43,8 @@ class ImpalBottomNavBar extends StatefulWidget {
     required this.onTabSelected,
     this.onSmartPriorityTap,
     this.onAddTap,
+    this.onTeamDashboardAddTaskTap,
+    this.onTeamDashboardCreateMeetingTap,
     this.userName = 'Jarvis',
     this.barColor = AppColors.bgCard,
     this.pocketColor = AppColors.bgPrimary,
@@ -134,10 +142,18 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
     }
   }
 
+  bool get _isTeamDashboardSpeedDial =>
+      widget.onTeamDashboardAddTaskTap != null &&
+      widget.onTeamDashboardCreateMeetingTap != null;
+
   @override
   void didUpdateWidget(covariant ImpalBottomNavBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.currentTab != widget.currentTab && _isFanOpen) {
+    final oldWasTeamDashboard = oldWidget.onTeamDashboardAddTaskTap != null &&
+        oldWidget.onTeamDashboardCreateMeetingTap != null;
+    if ((oldWidget.currentTab != widget.currentTab ||
+            oldWasTeamDashboard != _isTeamDashboardSpeedDial) &&
+        _isFanOpen) {
       _closeFan(immediate: true);
     }
   }
@@ -216,6 +232,12 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
         return _isFanOpen ? 'Close Actions' : 'New Task or Schedule';
       case 1:
         return 'Add Task';
+      case 2:
+        return _isFanOpen
+            ? 'Close Actions'
+            : (_isTeamDashboardSpeedDial
+                ? 'Create Task or Meeting'
+                : 'Create or Join Team');
       case 3:
         return 'Add Schedule';
       case 4:
@@ -232,6 +254,7 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
     }
     switch (safeTab) {
       case 0:
+      case 2:
         _toggleHomeFan();
         return;
       case 1:
@@ -251,8 +274,6 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
       case 4:
         CourseEditorDialog.show(context);
         return;
-      default:
-        _showQuickCreateSheet(context);
     }
   }
 
@@ -274,96 +295,31 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
     );
   }
 
-  void _showQuickCreateSheet(BuildContext rootContext) {
-    showModalBottomSheet<void>(
-      context: rootContext,
-      backgroundColor: AppColors.bgPrimary,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (sheetCtx) {
-        return SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: AppColors.borderSubtle,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Quick Create',
-                  style: TextStyle(
-                    color: AppColors.textWhite,
-                    fontSize: rootContext.rFont(17, min: 15, max: 19),
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                _QuickCreateTile(
-                  tileKey: const ValueKey('quick_create_task_tile'),
-                  icon: Icons.add_task_rounded,
-                  accentColor: AppColors.primary,
-                  title: 'New Task',
-                  subtitle: 'Create a college or personal deadline',
-                  onTap: () {
-                    Navigator.pop(sheetCtx);
-                    Navigator.of(rootContext).push(
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            CreateTaskPage(userInitials: _userInitials),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-                _QuickCreateTile(
-                  tileKey: const ValueKey('quick_create_schedule_tile'),
-                  icon: Icons.event_available_rounded,
-                  accentColor: const Color(0xFF5B93FF),
-                  title: 'New Schedule',
-                  subtitle: 'Add class, meeting, or reminder slot',
-                  onTap: () {
-                    Navigator.pop(sheetCtx);
-                    Navigator.of(rootContext).push(
-                      MaterialPageRoute(
-                        builder: (_) => const ScheduleFormPage(),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-                _QuickCreateTile(
-                  tileKey: const ValueKey('quick_create_meeting_tile'),
-                  icon: Icons.groups_rounded,
-                  accentColor: const Color(0xFF10B981),
-                  title: 'New Team Meeting',
-                  subtitle: 'Schedule collaboration session with team',
-                  onTap: () {
-                    Navigator.pop(sheetCtx);
-                    PopUpCreateMeeting.show(rootContext);
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+  void _openCreateTeamFromFan() {
+    _closeFan(immediate: true);
+    PopUpCreateTeam.showAndCreate(context);
   }
 
-  Widget _buildFabFanOverlay(BuildContext context, double buttonSize) {
+  void _openJoinTeamFromFan() {
+    _closeFan(immediate: true);
+    PopUpJoinTeam.showAndJoin(context);
+  }
+
+  void _openTeamAddTaskFromFan() {
+    _closeFan(immediate: true);
+    widget.onTeamDashboardAddTaskTap?.call();
+  }
+
+  void _openTeamCreateMeetingFromFan() {
+    _closeFan(immediate: true);
+    widget.onTeamDashboardCreateMeetingTap?.call();
+  }
+
+  Widget _buildFabFanOverlay(
+    BuildContext context,
+    double buttonSize,
+    int safeTab,
+  ) {
     final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     const double overlayWidth = 230.0;
     const double itemSize = 46.0;
@@ -372,25 +328,65 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
     final double overlayHeight =
         buttonSize + firstGapAboveTrigger + (itemSize * 2) + itemGap + 24.0;
     final double rightMargin = (buttonSize - itemSize) / 2.0;
+    final double firstBottom = buttonSize + firstGapAboveTrigger;
+    final double secondBottom = firstBottom + itemSize + itemGap;
 
-    final speedDialActions = [
-      (
-        key: const ValueKey('fab_fan_add_task_btn'),
-        label: 'New Task',
-        icon: Icons.add_task_rounded,
-        color: AppColors.primary,
-        targetBottom: buttonSize + firstGapAboveTrigger,
-        onTap: _openCreateTaskFromFan,
-      ),
-      (
-        key: const ValueKey('fab_fan_add_schedule_btn'),
-        label: 'New Schedule',
-        icon: Icons.event_available_rounded,
-        color: const Color(0xFF5B93FF),
-        targetBottom: buttonSize + firstGapAboveTrigger + itemSize + itemGap,
-        onTap: _openCreateScheduleFromFan,
-      ),
-    ];
+    final speedDialActions = safeTab == 2
+        ? (_isTeamDashboardSpeedDial
+            ? [
+                (
+                  key: const ValueKey('fab_fan_team_add_task_btn'),
+                  label: 'Create Task',
+                  icon: Icons.add_task_rounded,
+                  color: const Color(0xFFFA6144),
+                  targetBottom: firstBottom,
+                  onTap: _openTeamAddTaskFromFan,
+                ),
+                (
+                  key: const ValueKey('fab_fan_team_create_meeting_btn'),
+                  label: 'Create Meeting',
+                  icon: Icons.event_available_rounded,
+                  color: const Color(0xFF63CDDA),
+                  targetBottom: secondBottom,
+                  onTap: _openTeamCreateMeetingFromFan,
+                ),
+              ]
+            : [
+                (
+                  key: const ValueKey('fab_fan_create_team_btn'),
+                  label: 'Create Team',
+                  icon: Icons.group_add_rounded,
+                  color: const Color(0xFFFA6144),
+                  targetBottom: firstBottom,
+                  onTap: _openCreateTeamFromFan,
+                ),
+                (
+                  key: const ValueKey('fab_fan_join_team_btn'),
+                  label: 'Join Team',
+                  icon: Icons.login_rounded,
+                  color: const Color(0xFF63CDDA),
+                  targetBottom: secondBottom,
+                  onTap: _openJoinTeamFromFan,
+                ),
+              ])
+        : [
+            (
+              key: const ValueKey('fab_fan_add_task_btn'),
+              label: 'New Task',
+              icon: Icons.add_task_rounded,
+              color: const Color(0xFFFA6144),
+              targetBottom: firstBottom,
+              onTap: _openCreateTaskFromFan,
+            ),
+            (
+              key: const ValueKey('fab_fan_add_schedule_btn'),
+              label: 'New Schedule',
+              icon: Icons.event_available_rounded,
+              color: const Color(0xFF778BEB),
+              targetBottom: secondBottom,
+              onTap: _openCreateScheduleFromFan,
+            ),
+          ];
 
     return Stack(
       children: [
@@ -443,6 +439,10 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
                               _isFanOpen && progress > 0.05;
                           final double animatedBottom =
                               action.targetBottom - (1.0 - popT) * 20.0;
+                          final Color tagFill = Color.alphaBlend(
+                            action.color.withValues(alpha: 0.24),
+                            AppColors.bgCard,
+                          );
 
                           return Positioned(
                             right: rightMargin,
@@ -465,34 +465,48 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
                                         children: [
                                           Container(
                                             padding: const EdgeInsets.symmetric(
-                                              horizontal: 11,
-                                              vertical: 6,
+                                              horizontal: 12,
+                                              vertical: 6.5,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: AppColors.bgCard,
+                                              color: tagFill,
                                               borderRadius:
-                                                  BorderRadius.circular(10),
+                                                  BorderRadius.circular(999),
                                               border: Border.all(
-                                                color: AppColors.borderSubtle,
-                                                width: 0.9,
+                                                color: action.color,
+                                                width: 1.3,
                                               ),
                                               boxShadow: [
                                                 BoxShadow(
                                                   color: Colors.black
-                                                      .withValues(alpha: 0.35),
+                                                      .withValues(alpha: 0.30),
                                                   blurRadius: 10,
                                                   offset: const Offset(0, 3),
                                                 ),
                                               ],
                                             ),
-                                            child: Text(
-                                              action.label,
-                                              style: const TextStyle(
-                                                color: AppColors.textWhite,
-                                                fontSize: 12,
-                                                fontFamily: 'Inter',
-                                                fontWeight: FontWeight.w600,
-                                              ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Container(
+                                                  width: 7,
+                                                  height: 7,
+                                                  decoration: BoxDecoration(
+                                                    color: action.color,
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  action.label,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 12,
+                                                    fontFamily: 'Inter',
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                           ),
                                           const SizedBox(width: 10),
@@ -501,12 +515,16 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
                                             height: itemSize,
                                             decoration: BoxDecoration(
                                               shape: BoxShape.circle,
-                                              color: action.color,
+                                              color: tagFill,
+                                              border: Border.all(
+                                                color: action.color,
+                                                width: 1.4,
+                                              ),
                                               boxShadow: [
                                                 BoxShadow(
                                                   color: action.color
                                                       .withValues(
-                                                    alpha: 0.42 * progress,
+                                                    alpha: 0.22 * progress,
                                                   ),
                                                   blurRadius: 12,
                                                   offset: const Offset(0, 4),
@@ -517,7 +535,7 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
                                             child: Icon(
                                               action.icon,
                                               color: Colors.white,
-                                              size: 21,
+                                              size: 20,
                                             ),
                                           ),
                                         ],
@@ -582,7 +600,7 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
             OverlayPortal(
               controller: _fanOverlayController,
               overlayChildBuilder: (overlayCtx) =>
-                  _buildFabFanOverlay(overlayCtx, dockHeight),
+                  _buildFabFanOverlay(overlayCtx, dockHeight, safeTab),
               child: CompositedTransformTarget(
                 link: _plusButtonLink,
                 child: _PlusActionCircleButton(
@@ -899,89 +917,6 @@ class _PlusActionCircleButton extends StatelessWidget {
                 size: 26,
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _QuickCreateTile extends StatelessWidget {
-  final Key tileKey;
-  final IconData icon;
-  final Color accentColor;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const _QuickCreateTile({
-    required this.tileKey,
-    required this.icon,
-    required this.accentColor,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.bgCard,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        key: tileKey,
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.borderSubtle, width: 0.8),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                alignment: Alignment.center,
-                child: Icon(icon, color: accentColor, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 11.5,
-                        fontFamily: 'Inter',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.arrow_forward_ios_rounded,
-                color: AppColors.textMuted,
-                size: 14,
-              ),
-            ],
           ),
         ),
       ),

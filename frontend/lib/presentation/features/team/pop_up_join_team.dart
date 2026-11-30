@@ -38,6 +38,48 @@ class PopUpJoinTeam extends StatefulWidget {
     );
   }
 
+  /// Opens [PopUpJoinTeam], submits to [TeamRepository.joinTeamApi],
+  /// and displays the matching feedback banner.
+  static Future<bool> showAndJoin(BuildContext context) async {
+    final code = await show(context);
+    if (!context.mounted || code == null || code.trim().isEmpty) {
+      return false;
+    }
+
+    final trimmedCode = code.trim().toUpperCase();
+    final res = await TeamRepository().joinTeamApi(trimmedCode);
+    if (!context.mounted) return false;
+
+    if (res['status'] == 'success') {
+      await TeamRepository().fetchTeamsFromApi();
+      if (!context.mounted) return false;
+      final teamName = res['data']?['group_name']?.toString();
+      PopUpPemberitahuan.teamJoined(
+        context,
+        teamName: teamName,
+        inviteCode: trimmedCode,
+      );
+      return true;
+    }
+
+    final errorMsg = res['message']?.toString() ?? 'Failed to join team.';
+    if (errorMsg.toLowerCase().contains('already a member') ||
+        errorMsg.toLowerCase().contains('already join')) {
+      PopUpPemberitahuan.teamWarning(
+        context,
+        title: 'Already Joined',
+        message: 'You have already joined this team.',
+      );
+    } else {
+      PopUpPemberitahuan.teamWarning(
+        context,
+        title: 'Join Team Failed',
+        message: errorMsg,
+      );
+    }
+    return false;
+  }
+
   @override
   State<PopUpJoinTeam> createState() => _PopUpJoinTeamState();
 }

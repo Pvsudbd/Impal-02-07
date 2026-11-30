@@ -20,7 +20,7 @@ class ScheduleRepository {
   Future<String?> _getToken() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      return prefs.getString('auth_token');
+      return prefs.getString('auth_token') ?? prefs.getString('jwt_token');
     } catch (_) {
       return null;
     }

@@ -13,8 +13,6 @@ import 'dashboard_team_page.dart';
 import 'models/team_model.dart';
 import 'models/team_repository.dart';
 import 'pop_up_create_meeting.dart';
-import 'pop_up_create_team.dart';
-import 'pop_up_join_team.dart';
 import 'widgets/team_card.dart';
 import 'widgets/team_header.dart';
 import 'widgets/team_schedule_section.dart';
@@ -256,73 +254,6 @@ class _TeamListContentViewState extends State<TeamListContentView> {
 
   List<TeamModel> get _teams => TeamRepository().teams;
 
-  void _showJoinTeamDialog() async {
-    final code = await PopUpJoinTeam.show(context);
-    if (!mounted || code == null || code.trim().isEmpty) return;
-
-    final trimmedCode = code.trim().toUpperCase();
-    final res = await TeamRepository().joinTeamApi(trimmedCode);
-
-    if (!mounted) return;
-
-    if (res['status'] == 'success') {
-      await TeamRepository().fetchTeamsFromApi();
-      if (!mounted) return;
-      setState(() {});
-      final teamName = res['data']?['group_name']?.toString();
-      PopUpPemberitahuan.teamJoined(
-        context,
-        teamName: teamName,
-        inviteCode: trimmedCode,
-      );
-    } else {
-      final errorMsg = res['message']?.toString() ?? 'Failed to join team.';
-      if (errorMsg.toLowerCase().contains('already a member') ||
-          errorMsg.toLowerCase().contains('already join')) {
-        PopUpPemberitahuan.teamWarning(
-          context,
-          title: 'Already Joined',
-          message: 'You have already joined this team.',
-        );
-      } else {
-        PopUpPemberitahuan.teamWarning(
-          context,
-          title: 'Join Team Failed',
-          message: errorMsg,
-        );
-      }
-    }
-  }
-
-  void _showCreateTeamDialog() async {
-    final result = await PopUpCreateTeam.show(context);
-    if (!mounted || result == null || result.name.trim().isEmpty) return;
-
-    final res = await TeamRepository().createTeamApi(
-      name: result.name,
-      description: result.description,
-      inviteCode: result.inviteCode,
-    );
-
-    if (!mounted) return;
-
-    if (res['status'] == 'success') {
-      setState(() {});
-      PopUpPemberitahuan.teamCreated(
-        context,
-        teamName: result.name,
-        inviteCode: res['data']?['invite_code']?.toString() ?? result.inviteCode,
-      );
-    } else {
-      final errorMsg = res['message']?.toString() ?? 'Failed to create team.';
-      PopUpPemberitahuan.teamWarning(
-        context,
-        title: 'Create Team Failed',
-        message: errorMsg,
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return CustomScrollView(
@@ -360,83 +291,15 @@ class _TeamListContentViewState extends State<TeamListContentView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            const Text(
-              'Team',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
-              ),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Join Team Button
-                InkWell(
-                  key: const ValueKey('team_list_join_team_button'),
-                  onTap: _showJoinTeamDialog,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF323846),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.login_rounded,
-                          color: Color(0xFF8E95A5),
-                          size: 13,
-                        ),
-                        SizedBox(width: 4),
-                        Text(
-                          'Join Team',
-                          style: TextStyle(
-                            color: Color(0xFF8E95A5),
-                            fontSize: 10,
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-
-                // Create Team Button
-                InkWell(
-                  key: const ValueKey('team_list_create_team_button'),
-                  onTap: _showCreateTeamDialog,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFA6144),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      '+ Create Team',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
+        const Text(
+          'Team',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.2,
+          ),
         ),
         const SizedBox(height: 10),
 

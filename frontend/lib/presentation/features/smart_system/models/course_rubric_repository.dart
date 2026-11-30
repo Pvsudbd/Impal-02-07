@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../core/network/api_client.dart';
 import 'course_rubric_model.dart';
 
 /// Operation status returned by [CourseRubricRepository] mutations.
@@ -144,8 +145,86 @@ class CourseRubricRepository extends ChangeNotifier {
 
   List<CourseRubricModel> get courses => List.unmodifiable(_courses);
 
+  Future<String?> _getToken() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static ({String code, String name}) _splitCourseLabel(String raw) {
+    final trimmed = raw.trim();
+    final idx = trimmed.indexOf(' - ');
+    if (idx > 0 && idx + 3 < trimmed.length) {
+      final maybeCode = trimmed.substring(0, idx).trim();
+      final maybeName = trimmed.substring(idx + 3).trim();
+      if (maybeCode.length <= 20 && maybeName.isNotEmpty) {
+        return (code: maybeCode.toUpperCase(), name: maybeName);
+      }
+    }
+    return (code: '', name: trimmed);
+  }
+
+  /// Syncs custom/catalog courses from backend (`GET /api/courses`) while
+  /// preserving locally configured grading rubric components.
+  Future<void> fetchCoursesFromApi() async {
+    final token = await _getToken();
+    if (token == null || token.isEmpty) return;
+
+    try {
+      final res = await ApiClient.get('/api/courses?scope=mine', token: token);
+      if (res['status'] == 'success' && res['data'] is List) {
+        final rawList = res['data'] as List<dynamic>;
+        var changed = false;
+        final updated = List<CourseRubricModel>.from(_courses);
+
+        for (final item in rawList) {
+          if (item is! Map<String, dynamic>) continue;
+          final id = item['idCourse']?.toString() ?? '';
+          final rawName = item['courseName']?.toString() ?? '';
+          final credits = (item['credits'] as num?)?.toInt() ?? 3;
+          if (id.isEmpty || rawName.trim().isEmpty) continue;
+
+          final split = _splitCourseLabel(rawName);
+          final alreadyIndex = updated.indexWhere(
+            (c) =>
+                c.id == id ||
+                c.displayLabel.toLowerCase() == rawName.trim().toLowerCase() ||
+                c.courseName.toLowerCase() == split.name.toLowerCase(),
+          );
+          if (alreadyIndex == -1) {
+            updated.insert(
+              0,
+              CourseRubricModel(
+                id: id,
+                courseCode: split.code,
+                courseName: split.name,
+                credits: credits.clamp(1, 8),
+                components: CourseRubricModel.defaultPresetComponents(id),
+              ),
+            );
+            changed = true;
+          }
+        }
+
+        if (changed) {
+          _courses = updated;
+          notifyListeners();
+          await _persist();
+        }
+      }
+    } catch (e) {
+      debugPrint('[COURSE_REPO] fetchCoursesFromApi error: $e');
+    }
+  }
+
   Future<void> init() async {
-    if (_initialized) return;
+    if (_initialized) {
+      await fetchCoursesFromApi();
+      return;
+    }
     _initialized = true;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -157,6 +236,7 @@ class CourseRubricRepository extends ChangeNotifier {
                 CourseRubricModel.fromMap(item as Map<String, dynamic>))
             .toList();
         notifyListeners();
+        await fetchCoursesFromApi();
         return;
       }
     } catch (_) {
@@ -165,6 +245,7 @@ class CourseRubricRepository extends ChangeNotifier {
     _courses = List<CourseRubricModel>.from(_defaultCourses);
     await _persist();
     notifyListeners();
+    await fetchCoursesFromApi();
   }
 
   /// Resets courses to defaults (handy for deterministic unit/widget tests).
@@ -264,7 +345,41 @@ class CourseRubricRepository extends ChangeNotifier {
     if (trimmedName.isEmpty) {
       return const RubricMutationResult.error('Course name is required.');
     }
-    final id = 'course_${DateTime.now().microsecondsSinceEpoch}';
+    final normalizedCode = courseCode.trim().toUpperCase();
+    final safeCredits = credits.clamp(1, 8);
+    var id = 'course_${DateTime.now().microsecondsSinceEpoch}';
+
+    final token = await _getToken();
+    if (token != null && token.isNotEmpty) {
+      final apiCourseName = normalizedCode.isNotEmpty
+          ? '$normalizedCode - $trimmedName'
+          : trimmedName;
+      try {
+        final res = await ApiClient.post(
+          '/api/courses',
+          {
+            'courseName': apiCourseName,
+            'credits': safeCredits,
+          },
+          token: token,
+        );
+        if (res['status'] != 'success' || res['data'] is! Map) {
+          return RubricMutationResult.error(
+            res['message']?.toString() ?? 'Failed to save course to server.',
+          );
+        }
+        final serverId = res['data']['idCourse']?.toString() ?? '';
+        if (serverId.isNotEmpty) {
+          id = serverId;
+        }
+      } catch (e) {
+        debugPrint('[COURSE_REPO] addCourse error: $e');
+        return const RubricMutationResult.error(
+          'Could not connect to server to save course.',
+        );
+      }
+    }
+
     final components = applyStandardPreset
         ? CourseRubricModel.defaultPresetComponents(id)
         : const <RubricComponentModel>[];
@@ -272,9 +387,9 @@ class CourseRubricRepository extends ChangeNotifier {
     _courses = [
       CourseRubricModel(
         id: id,
-        courseCode: courseCode.trim().toUpperCase(),
+        courseCode: normalizedCode,
         courseName: trimmedName,
-        credits: credits.clamp(1, 8),
+        credits: safeCredits,
         components: components,
       ),
       ..._courses,
@@ -298,11 +413,43 @@ class CourseRubricRepository extends ChangeNotifier {
     if (index == -1) {
       return const RubricMutationResult.error('Course not found.');
     }
+    final normalizedCode = courseCode.trim().toUpperCase();
+    final safeCredits = credits.clamp(1, 8);
+
+    final token = await _getToken();
+    if (token != null &&
+        token.isNotEmpty &&
+        !courseId.startsWith('course_')) {
+      final apiCourseName = normalizedCode.isNotEmpty
+          ? '$normalizedCode - $trimmedName'
+          : trimmedName;
+      try {
+        final res = await ApiClient.put(
+          '/api/courses/$courseId',
+          {
+            'courseName': apiCourseName,
+            'credits': safeCredits,
+          },
+          token: token,
+        );
+        if (res['status'] != 'success') {
+          return RubricMutationResult.error(
+            res['message']?.toString() ?? 'Failed to update course on server.',
+          );
+        }
+      } catch (e) {
+        debugPrint('[COURSE_REPO] updateCourse error: $e');
+        return const RubricMutationResult.error(
+          'Could not connect to server to update course.',
+        );
+      }
+    }
+
     final updated = List<CourseRubricModel>.from(_courses);
     updated[index] = updated[index].copyWith(
-      courseCode: courseCode.trim().toUpperCase(),
+      courseCode: normalizedCode,
       courseName: trimmedName,
-      credits: credits.clamp(1, 8),
+      credits: safeCredits,
     );
     _courses = updated;
     notifyListeners();
@@ -311,6 +458,21 @@ class CourseRubricRepository extends ChangeNotifier {
   }
 
   Future<void> deleteCourse(String courseId) async {
+    final token = await _getToken();
+    if (token != null &&
+        token.isNotEmpty &&
+        !courseId.startsWith('course_')) {
+      try {
+        final res = await ApiClient.delete('/api/courses/$courseId', token: token);
+        if (res['status'] != 'success') {
+          debugPrint('[COURSE_REPO] deleteCourse rejected: ${res['message']}');
+          return;
+        }
+      } catch (e) {
+        debugPrint('[COURSE_REPO] deleteCourse error: $e');
+        return;
+      }
+    }
     _courses = _courses.where((c) => c.id != courseId).toList();
     notifyListeners();
     await _persist();

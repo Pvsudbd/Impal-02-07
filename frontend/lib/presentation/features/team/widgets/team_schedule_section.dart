@@ -9,6 +9,7 @@ import '../../schedule/models/schedule_repository.dart';
 /// Reusable team schedule section for both Team List and Team Dashboard.
 class TeamScheduleSection extends StatelessWidget {
   final bool isDashboard;
+  final bool showDashboardCreateButton;
   final String? teamName;
   final String? teamCode;
   final List<ScheduleModel>? meetings;
@@ -20,6 +21,7 @@ class TeamScheduleSection extends StatelessWidget {
   const TeamScheduleSection({
     super.key,
     this.isDashboard = false,
+    this.showDashboardCreateButton = false,
     this.teamName,
     this.teamCode,
     this.meetings,
@@ -223,19 +225,21 @@ class TeamScheduleSection extends StatelessWidget {
                               fontWeight: FontWeight.w500,
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          GestureDetector(
-                            onTap: onAddScheduleTap ?? onActionTap,
-                            child: const Text(
-                              '+ Add Team Schedule',
-                              style: TextStyle(
-                                color: AppColors.primaryLight,
-                                fontSize: 12.5,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w600,
+                          if (!isDashboard || showDashboardCreateButton) ...[
+                            const SizedBox(height: 8),
+                            GestureDetector(
+                              onTap: onAddScheduleTap ?? onActionTap,
+                              child: const Text(
+                                '+ Add Team Schedule',
+                                style: TextStyle(
+                                  color: AppColors.primaryLight,
+                                  fontSize: 12.5,
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     );
@@ -268,27 +272,30 @@ class TeamScheduleSection extends StatelessWidget {
                 ImpalSectionHeader(
                   title: "Team's Schedule",
                   trailing: isDashboard
-                      ? GestureDetector(
-                          key: const ValueKey('dashboard_create_meeting_button'),
-                          onTap: onActionTap,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Text(
-                              '+ Create Meeting',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 9.5,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w700,
+                      ? (showDashboardCreateButton
+                          ? GestureDetector(
+                              key: const ValueKey(
+                                  'dashboard_create_meeting_button'),
+                              onTap: onActionTap,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Text(
+                                  '+ Create Meeting',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9.5,
+                                    fontFamily: 'Inter',
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                        )
+                            )
+                          : null)
                       : GestureDetector(
                           key: const ValueKey('team_schedule_see_all'),
                           behavior: HitTestBehavior.opaque,

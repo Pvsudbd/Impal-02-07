@@ -7,6 +7,7 @@ import '../../../core/utils/responsive_context.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../smart_system/models/course_rubric_repository.dart';
+import 'models/team_repository.dart';
 
 /// Aliases for backwards compatibility with Figma export & routes
 typedef FormCreateTeam = PopUpCreateTeam;
@@ -68,6 +69,39 @@ class PopUpCreateTeam extends StatefulWidget {
         buttonLabel: buttonLabel,
       ),
     );
+  }
+
+  /// Opens [PopUpCreateTeam], submits to [TeamRepository.createTeamApi],
+  /// and displays the matching feedback banner.
+  static Future<bool> showAndCreate(BuildContext context) async {
+    final result = await show(context);
+    if (!context.mounted || result == null || result.name.trim().isEmpty) {
+      return false;
+    }
+
+    final res = await TeamRepository().createTeamApi(
+      name: result.name,
+      description: result.description,
+      inviteCode: result.inviteCode,
+    );
+    if (!context.mounted) return false;
+
+    if (res['status'] == 'success') {
+      PopUpPemberitahuan.teamCreated(
+        context,
+        teamName: result.name,
+        inviteCode: res['data']?['invite_code']?.toString() ?? result.inviteCode,
+      );
+      return true;
+    }
+
+    final errorMsg = res['message']?.toString() ?? 'Failed to create team.';
+    PopUpPemberitahuan.teamWarning(
+      context,
+      title: 'Create Team Failed',
+      message: errorMsg,
+    );
+    return false;
   }
 
   @override

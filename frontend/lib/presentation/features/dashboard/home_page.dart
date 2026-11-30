@@ -73,6 +73,8 @@ class _HomePageState extends State<HomePage> {
   late int _currentTab;
   String _selectedCategory = 'All';
   TeamModel? _selectedTeam;
+  final GlobalKey<DashboardTeamPageState> _teamDashboardKey =
+      GlobalKey<DashboardTeamPageState>();
   String _selectedTeamCode = '7X29';
   bool _isSidebarCollapsed = false;
   bool _isDesktopAddTaskPanelOpen = false;
@@ -431,7 +433,7 @@ class _HomePageState extends State<HomePage> {
                   : (mobileTabIndex == 2
                       ? (_selectedTeam != null
                           ? DashboardTeamPage(
-                              key: ValueKey('team_dashboard_${_selectedTeam!.id}'),
+                              key: _teamDashboardKey,
                               userName: widget.userName,
                               teamName: _selectedTeam!.name,
                               teamId: _selectedTeam!.id,
@@ -467,6 +469,14 @@ class _HomePageState extends State<HomePage> {
             userName: widget.userName,
             onTabSelected: _onTabSelected,
             onSmartPriorityTap: () => _onTabSelected(5),
+            onTeamDashboardAddTaskTap:
+                (mobileTabIndex == 2 && _selectedTeam != null)
+                    ? () => _teamDashboardKey.currentState?.openCreateTask()
+                    : null,
+            onTeamDashboardCreateMeetingTap:
+                (mobileTabIndex == 2 && _selectedTeam != null)
+                    ? () => _teamDashboardKey.currentState?.openCreateMeeting()
+                    : null,
           ),
         ),
       ],

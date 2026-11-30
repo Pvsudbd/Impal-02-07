@@ -281,11 +281,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           tags: mergedTags,
         );
 
-        try {
-          await TaskRepository().updateTaskApi(updated);
-        } catch (_) {
-          TaskRepository().updateTask(updated);
-        }
+        await TaskRepository().updateTaskApi(updated);
         widget.onTaskUpdated?.call(updated);
         if (mounted) {
           PopUpPemberitahuan.taskUpdated(context, taskName: title);
@@ -327,13 +323,8 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           centroidScale: 'scale(0-100)',
         );
 
-        TaskItemModel finalTask = newTask;
-        try {
-          final created = await TaskRepository().createTaskApi(newTask);
-          if (created != null) finalTask = created;
-        } catch (_) {
-          TaskRepository().addTask(newTask);
-        }
+        final created = await TaskRepository().createTaskApi(newTask);
+        final finalTask = created ?? newTask;
         widget.onTaskCreated?.call(finalTask);
         if (mounted) {
           PopUpPemberitahuan.taskCreated(context, taskName: title);
