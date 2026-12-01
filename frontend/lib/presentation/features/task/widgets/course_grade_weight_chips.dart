@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_dropdown_field.dart';
 import '../../smart_system/models/course_rubric_model.dart';
 import '../models/task_item_model.dart';
 
@@ -127,12 +128,66 @@ class CourseGradeWeightChips extends StatelessWidget {
               ? CrossFadeState.showFirst
               : CrossFadeState.showSecond,
           firstChild: isCollegeTask && onComponentSelected != null
-              ? RubricAssessmentSelector(
-                  components: rubricComponents,
-                  selectedComponentId: selectedComponentId,
-                  customWeightPercent: customWeightPercent,
-                  onComponentSelected: onComponentSelected!,
-                  onCustomWeightChanged: onCustomWeightChanged,
+              ? Padding(
+                  padding: EdgeInsets.only(top: context.rSpacing(8)),
+                  child: SizedBox(
+                    height: 48,
+                    child: rubricComponents.isEmpty
+                        ? Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                            ),
+                            alignment: Alignment.centerLeft,
+                            decoration: BoxDecoration(
+                              color: AppColors.bgCard,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppColors.borderSubtle,
+                                width: 1,
+                              ),
+                            ),
+                            child: Text(
+                              'No rubric components for this course yet.',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: context.rFont(12.5, min: 11.5, max: 14),
+                                fontFamily: 'Inter',
+                              ),
+                            ),
+                          )
+                        : ImpalDropdownField<String>(
+                          key: const ValueKey('task_grade_weight_rubric'),
+                          value: rubricComponents
+                                  .any((c) => c.id == selectedComponentId)
+                              ? selectedComponentId
+                              : rubricComponents.first.id,
+                          hintText: 'Select assessment component',
+                          items: rubricComponents
+                              .map(
+                                (comp) => DropdownMenuItem<String>(
+                                  value: comp.id,
+                                  child: Text(
+                                    '${comp.name} (${comp.weightPercent}%)',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) {
+                            if (val == null) return;
+                            final matched = rubricComponents
+                                .where((c) => c.id == val)
+                                .firstOrNull;
+                            if (matched != null) {
+                              onComponentSelected!(matched);
+                            }
+                          },
+                        ),
+                  ),
                 )
               : const SizedBox.shrink(),
           secondChild: Padding(
@@ -183,7 +238,7 @@ class CourseGradeWeightChips extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeInOut,
-        height: 42,
+        height: 48,
         decoration: BoxDecoration(
           color: isSelected
               ? AppColors.primary.withValues(alpha: 0.2)

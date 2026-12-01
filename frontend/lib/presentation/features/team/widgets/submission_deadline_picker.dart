@@ -68,13 +68,12 @@ class SubmissionDeadlinePicker extends StatelessWidget {
           'Submission Deadline',
           style: TextStyle(
             color: AppColors.textWhite,
-            fontSize: context.rFont(14.5, min: 13, max: 17),
+            fontSize: context.rFont(13, min: 11, max: 15),
             fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        SizedBox(height: context.rSpacing(3)),
+        SizedBox(height: context.rSpacing(6)),
         Row(
           children: [
             // Date Picker Tile (full half-width, slim 38dp box)

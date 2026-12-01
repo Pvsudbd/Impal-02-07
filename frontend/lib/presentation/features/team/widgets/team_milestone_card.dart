@@ -69,7 +69,7 @@ class TeamMilestoneCard extends StatelessWidget {
                   : isAllDone
                       ? const Color(0xFF10B981).withValues(alpha: 0.5)
                       : const Color(0xFF3B4150),
-              width: isSelected ? 1.5 : 0.8,
+              width: 1.5,
             ),
             boxShadow: const [
               BoxShadow(

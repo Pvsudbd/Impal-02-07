@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/impal_dropdown_field.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../smart_system/models/course_rubric_repository.dart';
 import 'models/team_repository.dart';
@@ -517,34 +518,11 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
       children: [
         _buildFieldLabel(context, 'Course Grading Rubric (Optional)'),
         const SizedBox(height: 6),
-        DropdownButtonFormField<String?>(
+        ImpalDropdownField<String?>(
           key: const ValueKey('create_team_rubric_course_dropdown'),
-          initialValue: _selectedCourseId,
-          isExpanded: true,
-          dropdownColor: AppColors.bgCard,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: context.rFont(13, min: 11.5, max: 14),
-            fontFamily: 'Inter',
-          ),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: AppColors.bgPrimary,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: AppColors.borderSubtle),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-            ),
-          ),
-          hint: const Text(
-            'Select Course (None)',
-            style: TextStyle(color: AppColors.textSubtle),
-          ),
+          value: _selectedCourseId,
+          headerColor: AppColors.bgPrimary,
+          hintText: 'Select Course (None)',
           items: [
             const DropdownMenuItem<String?>(
               value: null,
@@ -555,6 +533,7 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
                 value: c.id,
                 child: Text(
                   c.displayLabel,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -572,36 +551,20 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
         ),
         if (selectedCourse != null && selectedCourse.components.isNotEmpty) ...[
           const SizedBox(height: 8),
-          DropdownButtonFormField<String?>(
-            key: ValueKey('create_team_rubric_comp_${selectedCourse.id}'),
-            initialValue: _selectedComponentId,
-            isExpanded: true,
-            dropdownColor: AppColors.bgCard,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: context.rFont(13, min: 11.5, max: 14),
-              fontFamily: 'Inter',
-            ),
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: AppColors.bgPrimary,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: AppColors.borderSubtle),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide:
-                    const BorderSide(color: AppColors.primary, width: 1.5),
-              ),
-            ),
+          ImpalDropdownField<String?>(
+            key: const ValueKey('create_team_rubric_comp_dropdown'),
+            value: _selectedComponentId,
+            headerColor: AppColors.bgPrimary,
+            hintText: 'Select assessment component',
             items: selectedCourse.components
                 .map(
                   (comp) => DropdownMenuItem<String?>(
                     value: comp.id,
-                    child: Text('${comp.name} (${comp.weightPercent}%)'),
+                    child: Text(
+                      '${comp.name} (${comp.weightPercent}%)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 )
                 .toList(),

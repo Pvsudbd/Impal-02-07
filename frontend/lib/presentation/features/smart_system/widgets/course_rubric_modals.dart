@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../common_widgets/impal_dropdown_field.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../team/models/team_repository.dart';
 import '../models/course_rubric_model.dart';
@@ -1469,7 +1470,7 @@ class TeamRubricLinkSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const _FieldLabel(label: 'Course Grading Weight (Team Synced)'),
+            const _FieldLabel(label: 'Task Grade Weight'),
             const SizedBox(height: 6),
             Container(
               padding: EdgeInsets.symmetric(
@@ -1507,23 +1508,18 @@ class TeamRubricLinkSection extends StatelessWidget {
             ),
             if (components.isNotEmpty) ...[
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                key: ValueKey('team_task_rubric_override_$activeId'),
-                initialValue:
-                    components.any((c) => c.id == activeId) ? activeId : null,
-                isExpanded: true,
-                dropdownColor: AppColors.bgCard,
-                style: _inputTextStyle(context),
-                decoration: _inputDecoration(
-                  context,
-                  hint: 'Select rubric component',
-                ),
+              ImpalDropdownField<String>(
+                key: const ValueKey('team_task_rubric_override'),
+                value: components.any((c) => c.id == activeId) ? activeId : null,
+                hintText: 'Select rubric component',
                 items: components
                     .map(
                       (c) => DropdownMenuItem<String>(
                         value: c.id,
                         child: Text(
                           '${c.name} (${c.weightPercent}%)${c.id == linked.component.id ? " • Team Default" : ""}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     )

@@ -9,6 +9,10 @@ import 'package:impal_smart_todolist/presentation/features/task/widgets/desktop/
 import 'package:impal_smart_todolist/presentation/features/task/widgets/task_expandable_card.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   final sampleTask = TaskItemModel(
     id: 'test_task_1',
     title: 'Tugas Besar Kecerdasan AI',
@@ -296,9 +300,10 @@ void main() {
         find.byType(TextFormField).first,
         'Pick Only Course Task',
       );
-      await tester.tap(
-        find.byKey(const ValueKey('task_course_chip_course_ai')),
-      );
+      final aiCourseChip = find.byKey(const ValueKey('task_course_chip_course_ai'));
+      await tester.ensureVisible(aiCourseChip);
+      await tester.pumpAndSettle();
+      await tester.tap(aiCourseChip);
       await tester.pumpAndSettle();
 
       final submitFinder = find.byKey(const ValueKey('submit_task_button'));

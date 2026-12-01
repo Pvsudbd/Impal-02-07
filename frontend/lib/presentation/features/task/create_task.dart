@@ -817,29 +817,6 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Container(
-          width: context.rIcon(42),
-          height: context.rIcon(42),
-          decoration: BoxDecoration(
-            color: AppColors.bgCard,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: AppColors.borderSubtle,
-              width: 1,
-            ),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            widget.userInitials,
-            style: TextStyle(
-              color: AppColors.textMuted,
-              fontSize: context.rFont(14, min: 12, max: 16),
-              fontFamily: 'Inter',
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
       ],
     );
   }
