@@ -9,6 +9,7 @@ import 'package:impal_smart_todolist/presentation/features/team/team_list_page.d
 import 'package:impal_smart_todolist/presentation/features/schedule/schedule_form_page.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_time_picker_dialog.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_date_picker_dialog.dart';
+import 'package:impal_smart_todolist/presentation/common_widgets/impal_liquid_toggle.dart';
 import 'package:impal_smart_todolist/presentation/features/team/pop_up_create_team.dart';
 import 'package:impal_smart_todolist/presentation/features/team/pop_up_join_team.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_bottom_nav_bar.dart';
@@ -778,13 +779,13 @@ void main() {
 
     // 3. Toggle Repeat Weekly OFF:
     // Date field remains visible
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(ImpalLiquidToggle));
     await tester.pumpAndSettle();
     expect(find.text('Date'), findsOneWidget);
 
     // 4. Toggle Repeat Weekly back ON:
     // Date field remains visible
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(ImpalLiquidToggle));
     await tester.pumpAndSettle();
     expect(find.text('Date'), findsOneWidget);
 
@@ -830,7 +831,7 @@ void main() {
     expect(find.text('Date'), findsOneWidget);
 
     // Toggle repeat weekly to false: Date remains visible
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(ImpalLiquidToggle));
     await tester.pumpAndSettle();
     expect(find.text('Date'), findsOneWidget);
 

@@ -62,8 +62,8 @@ Berlaku untuk seluruh halaman dan modal formulir (`Create`, `Edit`, `Auth`, `Set
    - **Mode Edit (`Delete` di Kiri `Submit` & Lebih Kecil):** Saat form berada di mode Edit, tombol **Delete** (`OutlinedButton` kompak berwarna `AppColors.primary`) **wajib diletakkan di sebelah kiri tombol Submit (`Save Changes`)** dalam satu `Row` dengan lebar lebih kecil (konten kompak + `SizedBox(width: 10..12)` + `Expanded` tombol Submit). Dilarang menaruh tombol Delete di dalam area scroll di bawah Submit.
 6. **Header Ikut Ter-Scroll (*Scrollable Header*):**
    - Pada form layar penuh (`Scaffold`), header form (tombol back `38×38dp` & judul halaman) **wajib diletakkan di dalam area scroll** (`SingleChildScrollView` / `SliverList`) sehingga ikut naik saat pengguna scroll ke bawah (seperti `CreateTaskPage` dan `CreateTaskTeamPage`). Dilarang memakai `AppBar` statis pada form.
-7. **Warna Toggle (`Switch`) Saat OFF:**
-   - Seluruh `Switch` pada form wajib menyetel `inactiveThumbColor: Colors.white70`, `inactiveTrackColor: Color(0xFF434A59)`, serta `trackOutlineColor` mengikuti warna slate/transparan agar konsisten dengan tema gelap IMPAL.
+7. **Liquid Toggle (`ImpalLiquidToggle`):**
+   - Seluruh toggle on/off pada form dan pengaturan wajib menggunakan [`ImpalLiquidToggle`](../../frontend/lib/presentation/common_widgets/impal_liquid_toggle.dart) (adaptasi `LiquidToggle` dari `flutter_motion_studio`: durasi `240ms`, `Curves.easeInOutCubic`, *volume-preserving droplet stretch & squash*, track dark-slate `#252932` → `#323846` + border `#434A59` saat OFF, adaptif `activeColor` saat ON, serta patuh *reduced motion*). Dilarang memakai `Switch` Material bawaan.
 
 ---
 
@@ -86,3 +86,4 @@ Berlaku untuk seluruh halaman dan modal formulir (`Create`, `Edit`, `Auth`, `Set
 - **Dilarang** meletakkan `Description`, `Notes`, atau `Objective / Notes` di tengah form; field tersebut wajib selalu berada di posisi paling bawah.
 - **Dilarang** menggunakan `hintText` berawalan `"e.g."` atau kalimat tanpa `"..."` pada input teks.
 - **Dilarang** membuat form yang hanya mengubah state UI lokal tanpa memanggil API Backend Dart Frog dan menyimpan ke PostgreSQL.
+- **Dilarang** memakai `Switch` Material bawaan pada form/pengaturan; wajib memakai [`ImpalLiquidToggle`](../../frontend/lib/presentation/common_widgets/impal_liquid_toggle.dart).

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../common_widgets/impal_date_picker_dialog.dart';
+import '../../common_widgets/impal_liquid_toggle.dart';
 import '../../common_widgets/impal_time_picker_dialog.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../schedule/models/schedule_model.dart';
@@ -710,23 +711,11 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                             ),
                           ],
                         ),
-                        Transform.scale(
-                          scale: 0.82,
-                          child: Switch(
-                            key: const ValueKey('create_meeting_repeat_weekly_switch'),
-                            value: _repeatWeekly,
-                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            activeThumbColor: AppColors.primary,
-                            activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
-                            inactiveThumbColor: Colors.white70,
-                            inactiveTrackColor: const Color(0xFF434A59),
-                            trackOutlineColor: WidgetStateProperty.resolveWith(
-                              (states) => states.contains(WidgetState.selected)
-                                  ? Colors.transparent
-                                  : const Color(0xFF434A59),
-                            ),
-                            onChanged: (val) => setState(() => _repeatWeekly = val),
-                          ),
+                        ImpalLiquidToggle(
+                          key: const ValueKey('create_meeting_repeat_weekly_switch'),
+                          value: _repeatWeekly,
+                          activeColor: AppColors.primary,
+                          onChanged: (val) => setState(() => _repeatWeekly = val),
                         ),
                       ],
                     ),

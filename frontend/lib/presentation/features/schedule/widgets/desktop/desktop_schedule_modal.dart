@@ -5,6 +5,7 @@ import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
 import '../../../../common_widgets/form_additional_details_section.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
+import '../../../../common_widgets/impal_liquid_toggle.dart';
 import '../../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../models/schedule_model.dart';
@@ -1086,23 +1087,11 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
               ),
             ),
           ),
-          Transform.scale(
-            scale: 0.85,
-            child: Switch(
-              key: const ValueKey('desktop_schedule_repeat_switch'),
-              value: _repeatWeekly,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
-              activeThumbColor: AppColors.primary,
-              inactiveThumbColor: Colors.white70,
-              inactiveTrackColor: const Color(0xFF434A59),
-              trackOutlineColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.selected)
-                    ? Colors.transparent
-                    : const Color(0xFF434A59),
-              ),
-              onChanged: (val) => setState(() => _repeatWeekly = val),
-            ),
+          ImpalLiquidToggle(
+            key: const ValueKey('desktop_schedule_repeat_switch'),
+            value: _repeatWeekly,
+            activeColor: AppColors.primary,
+            onChanged: (val) => setState(() => _repeatWeekly = val),
           ),
         ],
       ),

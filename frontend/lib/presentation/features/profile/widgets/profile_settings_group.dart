@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_liquid_toggle.dart';
 import '../models/user_profile_model.dart';
 import 'daily_briefing_settings_modal.dart';
 import 'deadline_alert_settings_modal.dart';
@@ -282,12 +283,9 @@ class ProfileSettingsGroup extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               // Switch
-              Switch(
+              ImpalLiquidToggle(
                 value: isEnabled,
-                activeThumbColor: Colors.white,
-                activeTrackColor: const Color(0xFF10B981),
-                inactiveThumbColor: Colors.white70,
-                inactiveTrackColor: const Color(0xFF434A59),
+                activeColor: const Color(0xFF10B981),
                 onChanged: onToggle,
               ),
               const SizedBox(width: 4),
@@ -381,12 +379,9 @@ class ProfileSettingsGroup extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               // Switch
-              Switch(
+              ImpalLiquidToggle(
                 value: isEnabled,
-                activeThumbColor: Colors.white,
-                activeTrackColor: const Color(0xFF10B981),
-                inactiveThumbColor: Colors.white70,
-                inactiveTrackColor: const Color(0xFF434A59),
+                activeColor: const Color(0xFF10B981),
                 onChanged: onToggle,
               ),
               const SizedBox(width: 4),

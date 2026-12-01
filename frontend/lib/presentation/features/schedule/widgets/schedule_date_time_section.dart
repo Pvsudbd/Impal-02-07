@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../common_widgets/impal_liquid_toggle.dart';
 
 /// Date picker, time range duration picker, and repeat weekly switch row for schedule forms.
 class ScheduleDateTimeSection extends StatelessWidget {
@@ -194,23 +195,13 @@ class ScheduleDateTimeSection extends StatelessWidget {
                   ),
                 ],
               ),
-              Transform.scale(
-                scale: 0.82,
-                child: Switch(
-                  key: isMeeting ? const ValueKey('create_meeting_repeat_weekly_switch') : null,
-                  value: repeatWeekly,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  activeThumbColor: AppColors.primary,
-                  activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
-                  inactiveThumbColor: Colors.white70,
-                  inactiveTrackColor: const Color(0xFF434A59),
-                  trackOutlineColor: WidgetStateProperty.resolveWith(
-                    (states) => states.contains(WidgetState.selected)
-                        ? Colors.transparent
-                        : const Color(0xFF434A59),
-                  ),
-                  onChanged: onToggleRepeat,
-                ),
+              ImpalLiquidToggle(
+                key: isMeeting
+                    ? const ValueKey('create_meeting_repeat_weekly_switch')
+                    : null,
+                value: repeatWeekly,
+                activeColor: AppColors.primary,
+                onChanged: onToggleRepeat,
               ),
             ],
           ),

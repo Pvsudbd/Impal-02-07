@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_liquid_toggle.dart';
 import '../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../models/user_profile_model.dart';
@@ -304,12 +305,9 @@ class _DailyBriefingSettingsModalState
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Switch(
+                        ImpalLiquidToggle(
                           value: _enabled,
-                          activeThumbColor: Colors.white,
-                          activeTrackColor: const Color(0xFF10B981),
-                          inactiveThumbColor: Colors.white70,
-                          inactiveTrackColor: const Color(0xFF434A59),
+                          activeColor: const Color(0xFF10B981),
                           onChanged: (val) => setState(() => _enabled = val),
                         ),
                       ],
@@ -748,12 +746,9 @@ class _DailyBriefingSettingsModalState
               ),
               const SizedBox(width: 8),
               // Checkmark / Switch Indicator
-              Switch(
+              ImpalLiquidToggle(
                 value: isSelected && _enabled,
-                activeThumbColor: Colors.white,
-                activeTrackColor: topicColor,
-                inactiveThumbColor: Colors.white70,
-                inactiveTrackColor: const Color(0xFF434A59),
+                activeColor: topicColor,
                 onChanged: _enabled ? (_) => _toggleTopic(topic) : null,
               ),
             ],

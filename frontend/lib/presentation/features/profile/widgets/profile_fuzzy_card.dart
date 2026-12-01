@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_liquid_toggle.dart';
 
 /// Card showing Intelligent System status:
 /// 1. AI Fuzzy Mamdani Min-Max (Centroid Defuzzification) [Active badge]
@@ -215,13 +216,10 @@ class ProfileFuzzyCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Switch(
+                    ImpalLiquidToggle(
                       value: isScoreExplainabilityActive,
+                      activeColor: const Color(0xFF10B981),
                       onChanged: onToggleScoreExplainability,
-                      activeTrackColor: const Color(0xFF10B981),
-                      activeThumbColor: Colors.white,
-                      inactiveTrackColor: const Color(0xFF333846),
-                      inactiveThumbColor: const Color(0xFF94A3B8),
                     ),
                   ],
                 ),
