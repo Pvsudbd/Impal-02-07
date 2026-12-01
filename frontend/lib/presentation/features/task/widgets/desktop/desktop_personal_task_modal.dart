@@ -1196,7 +1196,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         _buildTextField(
           fieldKey: const ValueKey('desktop_task_notes_input'),
           controller: _notesController,
-          hintText: 'Add assignment details or links here...',
+          hintText: 'Add assignment details or links...',
           maxLines: 3,
           maxLength: 500,
         ),

@@ -788,21 +788,15 @@ void main() {
 
         expect(find.text('Create Meeting'), findsWidgets);
         expect(find.text('Meeting Details'), findsNothing);
-        expect(find.text('Meeting Name'), findsOneWidget);
+        expect(find.text('Meeting Title'), findsOneWidget);
         expect(find.text('Team Meeting'), findsNothing);
-        expect(find.text('Location'), findsOneWidget);
-        expect(find.text('Date & Time'), findsOneWidget);
-        expect(find.text('Start Time'), findsOneWidget);
-        expect(find.text('End Time (Estimated)'), findsOneWidget);
+        expect(find.text('Location / Room'), findsOneWidget);
+        expect(find.text('Date'), findsOneWidget);
+        expect(find.text('Time Duration'), findsOneWidget);
         expect(find.text('Repeat Weekly'), findsOneWidget);
         expect(find.text('Meeting Link / URL (Optional)'), findsOneWidget);
-        expect(find.text('Description (Optional)'), findsOneWidget);
-        final desktopDescFieldTop = tester
-            .getTopLeft(find.byKey(const ValueKey('create_meeting_desc_input')))
-            .dy;
-        final desktopDescIconTop =
-            tester.getTopLeft(find.byIcon(Icons.notes_rounded)).dy;
-        expect((desktopDescIconTop - desktopDescFieldTop).abs(), lessThan(18));
+        expect(find.text('Notes (Optional)'), findsOneWidget);
+        expect(find.byIcon(Icons.notes_rounded), findsNothing);
         expect(find.text('Alert On'), findsOneWidget);
         expect(find.text('Cancel'), findsNothing);
 
@@ -828,14 +822,9 @@ void main() {
           find.byKey(const ValueKey('dashboard_create_meeting_button')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Meeting Name'), findsOneWidget);
+        expect(find.text('Meeting Title'), findsOneWidget);
         expect(find.text('Team Meeting'), findsNothing);
-        final mobileDescFieldTop = tester
-            .getTopLeft(find.byKey(const ValueKey('create_meeting_desc_input')))
-            .dy;
-        final mobileDescIconTop =
-            tester.getTopLeft(find.byIcon(Icons.notes_rounded)).dy;
-        expect((mobileDescIconTop - mobileDescFieldTop).abs(), lessThan(18));
+        expect(find.byIcon(Icons.notes_rounded), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

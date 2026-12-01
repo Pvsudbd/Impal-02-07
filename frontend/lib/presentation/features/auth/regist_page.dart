@@ -245,8 +245,7 @@ class _RegisterState extends State<Register> {
           AuthTextField(
             label: 'Full Name',
             controller: _nameCtrl,
-            hintText: 'Enter your full name',
-            prefixIcon: Icons.person_outline_rounded,
+            hintText: 'Enter full name...',
             textInputAction: TextInputAction.next,
             errorText: _nameError,
             onTap: TopToast.dismiss,
@@ -256,8 +255,7 @@ class _RegisterState extends State<Register> {
           AuthTextField(
             label: 'Email',
             controller: _emailCtrl,
-            hintText: 'Enter your email address',
-            prefixIcon: Icons.mail_outline_rounded,
+            hintText: 'Enter email address...',
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
             errorText: _emailError,
@@ -268,8 +266,7 @@ class _RegisterState extends State<Register> {
           AuthTextField(
             label: 'Password',
             controller: _pwdCtrl,
-            hintText: 'Enter new password',
-            prefixIcon: Icons.lock_outline_rounded,
+            hintText: 'Enter new password...',
             isPassword: true,
             textInputAction: TextInputAction.next,
             errorText: _pwdError,
@@ -331,8 +328,7 @@ class _RegisterState extends State<Register> {
           const SizedBox(height: 8),
           AuthTextField(
             controller: _confirmCtrl,
-            hintText: 'Confirm your password',
-            prefixIcon: Icons.lock_outline_rounded,
+            hintText: 'Confirm password...',
             isPassword: true,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _handleRegister(),

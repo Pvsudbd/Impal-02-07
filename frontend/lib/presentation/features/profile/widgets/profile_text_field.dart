@@ -7,7 +7,7 @@ import '../../../../core/utils/responsive_context.dart';
 class ProfileTextField extends StatelessWidget {
   final String label;
   final TextEditingController controller;
-  final IconData leadingIcon;
+  final IconData? leadingIcon;
   final TextInputType keyboardType;
   final int maxLines;
   final Widget? trailing;
@@ -23,7 +23,7 @@ class ProfileTextField extends StatelessWidget {
     super.key,
     required this.label,
     required this.controller,
-    required this.leadingIcon,
+    this.leadingIcon,
     this.keyboardType = TextInputType.text,
     this.maxLines = 1,
     this.trailing,
@@ -78,15 +78,17 @@ class ProfileTextField extends StatelessWidget {
                 ? CrossAxisAlignment.start
                 : CrossAxisAlignment.center,
             children: [
-              Padding(
-                padding: EdgeInsets.only(top: maxLines > 1 ? 4 : 0),
-                child: Icon(
-                  leadingIcon,
-                  size: 18,
-                  color: hasError ? AppColors.primary : const Color(0xFF8E95A5),
+              if (leadingIcon != null) ...[
+                Padding(
+                  padding: EdgeInsets.only(top: maxLines > 1 ? 4 : 0),
+                  child: Icon(
+                    leadingIcon,
+                    size: 18,
+                    color: hasError ? AppColors.primary : const Color(0xFF8E95A5),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: TextField(
                   controller: controller,

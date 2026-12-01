@@ -242,8 +242,7 @@ class _DesktopEditProfileModalState extends State<DesktopEditProfileModal> {
                             label: 'FULL NAME',
                             fieldKey: const Key('desktop_edit_fullname_field'),
                             controller: _fullNameController,
-                            leadingIcon: Icons.person_outline_rounded,
-                            hint: 'Yoga Perkasa Didik',
+                            hint: 'Enter full name...',
                             maxLength: 100,
                           ),
                           SizedBox(height: context.rSpacing(14)),
@@ -252,9 +251,8 @@ class _DesktopEditProfileModalState extends State<DesktopEditProfileModal> {
                             label: 'EMAIL',
                             fieldKey: const Key('desktop_edit_email_field'),
                             controller: _emailController,
-                            leadingIcon: Icons.mail_outline_rounded,
                             keyboardType: TextInputType.emailAddress,
-                            hint: 'yogaperkasa@student.telkomuniversity.ac.id',
+                            hint: 'Enter email address...',
                             maxLength: 120,
                             trailing: _buildVerifiedPill(context),
                           ),
@@ -264,9 +262,8 @@ class _DesktopEditProfileModalState extends State<DesktopEditProfileModal> {
                             label: 'WHATSAPP / MOBILE NUMBER',
                             fieldKey: const Key('desktop_edit_phone_field'),
                             controller: _phoneController,
-                            leadingIcon: Icons.phone_outlined,
                             keyboardType: TextInputType.phone,
-                            hint: '+62 812-3456-7890',
+                            hint: 'Enter phone number...',
                             maxLength: 20,
                             inputFormatters: [
                               FilteringTextInputFormatter.allow(
@@ -281,11 +278,9 @@ class _DesktopEditProfileModalState extends State<DesktopEditProfileModal> {
                             label: 'STATUS / BIO',
                             fieldKey: const Key('desktop_edit_bio_field'),
                             controller: _bioController,
-                            leadingIcon: Icons.edit_note_rounded,
                             maxLines: 3,
                             maxLength: 200,
-                            hint:
-                                'Informatics Engineering student focused on Flutter & AI systems.',
+                            hint: 'Add bio or status...',
                           ),
                           if (_validationError != null) ...[
                             SizedBox(height: context.rSpacing(10)),
@@ -601,7 +596,6 @@ class _DesktopEditProfileModalState extends State<DesktopEditProfileModal> {
     required String label,
     required Key fieldKey,
     required TextEditingController controller,
-    required IconData leadingIcon,
     required String hint,
     int maxLines = 1,
     int? maxLength,
@@ -660,13 +654,6 @@ class _DesktopEditProfileModalState extends State<DesktopEditProfileModal> {
                 ),
                 filled: true,
                 fillColor: AppColors.bgCard,
-                prefixIcon: isMultiline
-                    ? null
-                    : Icon(
-                        leadingIcon,
-                        size: 18,
-                        color: const Color(0xFF8E95A5),
-                      ),
                 suffixIcon: trailing != null
                     ? Padding(
                         padding: const EdgeInsets.only(right: 12),
@@ -677,9 +664,8 @@ class _DesktopEditProfileModalState extends State<DesktopEditProfileModal> {
                         ),
                       )
                     : null,
-                contentPadding: isMultiline
-                    ? const EdgeInsets.fromLTRB(44, 14, 14, 14)
-                    : const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
                   borderSide: const BorderSide(color: AppColors.borderSubtle),
@@ -699,18 +685,6 @@ class _DesktopEditProfileModalState extends State<DesktopEditProfileModal> {
                 ),
               ),
             ),
-            if (isMultiline)
-              Positioned(
-                top: 15,
-                left: 14,
-                child: IgnorePointer(
-                  child: Icon(
-                    leadingIcon,
-                    size: 18,
-                    color: const Color(0xFF8E95A5),
-                  ),
-                ),
-              ),
           ],
         ),
       ],

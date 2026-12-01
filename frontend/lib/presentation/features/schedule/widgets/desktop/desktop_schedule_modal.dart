@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/form_additional_details_section.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
 import '../../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
@@ -75,6 +76,7 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   late bool _repeatWeekly;
   late bool _isAlertEnabled;
   bool _isSubmitting = false;
+  bool _showAdditionalDetails = false;
 
   @override
   void initState() {
@@ -122,6 +124,8 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
       _isAlertEnabled = true;
       _isTeamMeeting = false;
     }
+    _showAdditionalDetails = _meetingUrlController.text.trim().isNotEmpty ||
+        _notesController.text.trim().isNotEmpty;
   }
 
   TimeOfDay _parseTime(String str, TimeOfDay fallback) {
@@ -456,15 +460,10 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
                               controller: _titleController,
                               maxLength: 80,
                               hint: isLecture
-                                  ? 'e.g. SSIF-04-REG • Software Testing & Implementation'
+                                  ? 'Enter course name...'
                                   : (isMeeting
-                                      ? 'e.g. Weekly Standup IMPAL Team'
-                                      : 'e.g. IMPAL Team 7 Sync'),
-                              prefixIcon: isLecture
-                                  ? Icons.school_outlined
-                                  : (isMeeting
-                                      ? Icons.groups_outlined
-                                      : Icons.event_note_rounded),
+                                      ? 'Enter meeting title...'
+                                      : 'Enter schedule title...'),
                               validator: (val) {
                                 if (val == null || val.trim().isEmpty) {
                                   if (isLecture) return 'Please enter course name';
@@ -500,12 +499,7 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
                               ),
                               controller: _locationController,
                               maxLength: 80,
-                              hint: isLecture
-                                  ? 'e.g. KTT B-106 • SSIF-04-REG-GAB02'
-                                  : (isMeeting
-                                      ? 'e.g. Ruang Rapat / Google Meet / Zoom'
-                                      : 'Location'),
-                              prefixIcon: Icons.location_on_rounded,
+                              hint: 'Enter location or room...',
                             ),
                             const SizedBox(height: 14),
                             _buildDateSection(context),
@@ -518,30 +512,57 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
                             const SizedBox(height: 14),
                             _buildRepeatToggleCard(context),
                             const SizedBox(height: 14),
-                            _buildFieldLabel(
-                                context, 'Meeting Link / URL (Optional)'),
-                            const SizedBox(height: 8),
-                            _buildTextField(
-                              key: const ValueKey('schedule_meeting_url_input'),
-                              controller: _meetingUrlController,
-                              maxLength: 250,
-                              hint: 'https://meet.google.com/... or Zoom link',
-                              prefixIcon: Icons.videocam_outlined,
-                            ),
-                            const SizedBox(height: 14),
-                            _buildFieldLabel(context, 'Notes (Optional)'),
-                            const SizedBox(height: 8),
-                            _buildTextField(
-                              key: ValueKey(
-                                isMeeting
-                                    ? 'create_meeting_desc_input'
-                                    : 'desktop_schedule_notes_input',
+                            FormAdditionalDetailsSection(
+                              toggleKey: const ValueKey(
+                                  'desktop_schedule_additional_details_toggle'),
+                              isExpanded: _showAdditionalDetails,
+                              onToggle: () => setState(() =>
+                                  _showAdditionalDetails =
+                                      !_showAdditionalDetails),
+                              summaryParts: [
+                                if (_meetingUrlController.text
+                                    .trim()
+                                    .isNotEmpty)
+                                  'Meeting Link',
+                                if (_notesController.text.trim().isNotEmpty)
+                                  'Notes',
+                              ],
+                              titleFontSize:
+                                  context.rFont(13, min: 11.5, max: 14.5),
+                              subtitleFontSize:
+                                  context.rFont(11, min: 10, max: 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox(height: 12),
+                                  _buildFieldLabel(
+                                      context, 'Meeting Link / URL (Optional)'),
+                                  const SizedBox(height: 8),
+                                  _buildTextField(
+                                    key: const ValueKey(
+                                        'schedule_meeting_url_input'),
+                                    controller: _meetingUrlController,
+                                    maxLength: 250,
+                                    hint: 'Enter meeting link...',
+                                  ),
+                                  const SizedBox(height: 14),
+                                  _buildFieldLabel(
+                                      context, 'Notes (Optional)'),
+                                  const SizedBox(height: 8),
+                                  _buildTextField(
+                                    key: ValueKey(
+                                      isMeeting
+                                          ? 'create_meeting_desc_input'
+                                          : 'desktop_schedule_notes_input',
+                                    ),
+                                    controller: _notesController,
+                                    maxLength: 500,
+                                    hint: 'Add notes or reminders...',
+                                    maxLines: 3,
+                                  ),
+                                ],
                               ),
-                              controller: _notesController,
-                              maxLength: 500,
-                              hint:
-                                  'Add reminders, assignment info, or topics...',
-                              maxLines: 3,
                             ),
                             if (!widget.embeddedPanel) ...[
                               const SizedBox(height: 20),

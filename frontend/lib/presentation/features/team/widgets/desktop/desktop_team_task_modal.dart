@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/form_additional_details_section.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
 import '../../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../profile/models/user_profile_model.dart';
@@ -95,6 +96,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
   String? _selectedMilestoneId;
   RubricComponentModel? _overrideRubricComponent;
   List<String> _selectedTagLabels = [];
+  bool _showAdditionalDetails = false;
   bool _isSubmitting = false;
 
   bool get _isEditing => widget.existingTask != null;
@@ -183,6 +185,9 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
           _availableMembers.isNotEmpty ? [_availableMembers.first] : [];
       _selectedMilestoneId = null;
     }
+    _showAdditionalDetails = _descriptionController.text.trim().isNotEmpty ||
+        _selectedMilestoneId != null ||
+        _selectedTagLabels.isNotEmpty;
   }
 
   @override
@@ -464,19 +469,8 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
                   _buildTextField(
                     key: const ValueKey('desktop_team_task_name_input'),
                     controller: _taskNameController,
-                    hint: 'e.g. Design System Implementation',
+                    hint: 'Enter task title...',
                     maxLength: 80,
-                  ),
-                  const SizedBox(height: 14),
-                  _buildFieldLabel(context, 'Description'),
-                  const SizedBox(height: 8),
-                  _buildTextField(
-                    key: const ValueKey('desktop_team_task_desc_input'),
-                    controller: _descriptionController,
-                    hint: 'Write a description here',
-                    maxLength: 500,
-                    minLines: 3,
-                    maxLines: 4,
                   ),
                   const SizedBox(height: 14),
                   _buildDeadlineSection(context),
@@ -493,15 +487,50 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  _buildFieldLabel(context, 'Milestone (Optional)'),
-                  const SizedBox(height: 8),
-                  _buildMilestoneDropdown(context),
-                  const SizedBox(height: 14),
-                  TaskTagSelectorSection(
-                    selectedTags: _selectedTagLabels,
-                    darkSurface: !widget.embeddedPanel,
-                    onTagsChanged: (next) =>
-                        setState(() => _selectedTagLabels = next),
+                  FormAdditionalDetailsSection(
+                    toggleKey: const ValueKey(
+                        'desktop_team_task_additional_details_toggle'),
+                    isExpanded: _showAdditionalDetails,
+                    onToggle: () => setState(
+                      () => _showAdditionalDetails = !_showAdditionalDetails,
+                    ),
+                    summaryParts: [
+                      if (_selectedMilestoneId != null) 'Milestone',
+                      if (_selectedTagLabels.isNotEmpty)
+                        '${_selectedTagLabels.length} tag${_selectedTagLabels.length > 1 ? 's' : ''}',
+                      if (_descriptionController.text.trim().isNotEmpty)
+                        'Description',
+                    ],
+                    titleFontSize: context.rFont(13, min: 11.5, max: 14.5),
+                    subtitleFontSize: context.rFont(11, min: 10, max: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 12),
+                        _buildFieldLabel(context, 'Milestone (Optional)'),
+                        const SizedBox(height: 8),
+                        _buildMilestoneDropdown(context),
+                        const SizedBox(height: 14),
+                        TaskTagSelectorSection(
+                          selectedTags: _selectedTagLabels,
+                          darkSurface: !widget.embeddedPanel,
+                          onTagsChanged: (next) =>
+                              setState(() => _selectedTagLabels = next),
+                        ),
+                        const SizedBox(height: 14),
+                        _buildFieldLabel(context, 'Description'),
+                        const SizedBox(height: 8),
+                        _buildTextField(
+                          key: const ValueKey('desktop_team_task_desc_input'),
+                          controller: _descriptionController,
+                          hint: 'Add assignment details or links...',
+                          maxLength: 500,
+                          minLines: 3,
+                          maxLines: 4,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

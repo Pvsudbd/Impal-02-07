@@ -147,6 +147,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   late TimeOfDay _endTime;
   late bool _repeatWeekly;
   late bool _isAlertEnabled;
+  bool _showAdditionalDetails = false;
 
   bool get isEdit => widget.existingSchedule != null;
 
@@ -201,6 +202,8 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
       _isTeamMeeting = widget.teamName != null && widget.teamName!.isNotEmpty;
       _teamController = TextEditingController(text: widget.teamName ?? '');
     }
+    _showAdditionalDetails = _meetingUrlController.text.trim().isNotEmpty ||
+        _descController.text.trim().isNotEmpty;
   }
 
   static TimeOfDay _parseTimeOfDay(String str) {
@@ -496,7 +499,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
 
                   // 1. Meeting Title
                   const Text(
-                    'Meeting Name',
+                    'Meeting Title',
                     style: TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 13,
@@ -507,8 +510,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                   _buildTextField(
                     key: const ValueKey('create_meeting_name_input'),
                     controller: _nameController,
-                    hint: 'e.g. Weekly Standup Kelompok IMPAL',
-                    prefixIcon: Icons.groups_rounded,
+                    hint: 'Enter meeting title...',
                   ),
 
                   // 2. Team Meeting Checkbox & Autocomplete (hidden from Dashboard Team)
@@ -529,9 +531,9 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
 
                   const SizedBox(height: 16),
 
-                  // 3. Location
+                  // 3. Location / Room
                   const Text(
-                    'Location',
+                    'Location / Room',
                     style: TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 13,
@@ -542,14 +544,13 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                   _buildTextField(
                     key: const ValueKey('create_meeting_location_input'),
                     controller: _locationController,
-                    hint: 'e.g. Ruang Rapat / Google Meet / Discord',
-                    prefixIcon: Icons.location_on_rounded,
+                    hint: 'Enter location or room...',
                   ),
                   const SizedBox(height: 16),
 
-                  // 4. Date & Time Section Header
+                  // 4. Date
                   const Text(
-                    'Date & Time',
+                    'Date',
                     style: TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 13,
@@ -582,6 +583,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                                   color: Colors.white,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,
+                                  fontFeatures: [FontFeature.tabularFigures()],
                                 ),
                               ),
                             ],
@@ -593,98 +595,88 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Start Time & End Time
+                  // 5. Time Duration
+                  const Text(
+                    'Time Duration',
+                    style: TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Start Time',
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 12,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            InkWell(
-                              key: const ValueKey('create_meeting_time_picker_button'),
-                              onTap: _pickStartTime,
+                        child: InkWell(
+                          key: const ValueKey('create_meeting_time_picker_button'),
+                          onTap: _pickStartTime,
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            height: 48,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              color: AppColors.bgCard,
                               borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                height: 48,
-                                padding: const EdgeInsets.symmetric(horizontal: 14),
-                                decoration: BoxDecoration(
-                                  color: AppColors.bgCard,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: AppColors.borderSubtle),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.access_time_rounded, color: AppColors.textMuted, size: 18),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        _formatTime(_startTime),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(color: Colors.white, fontSize: 14),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              border: Border.all(color: AppColors.borderSubtle),
                             ),
-                          ],
+                            child: Row(
+                              children: [
+                                const Icon(Icons.access_time_rounded, color: AppColors.textMuted, size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _formatTime(_startTime),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                      fontFeatures: [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Text('-', style: TextStyle(color: AppColors.textMuted, fontSize: 18)),
+                      ),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'End Time (Estimated)',
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 12,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            InkWell(
-                              key: const ValueKey('create_meeting_end_time_picker_button'),
-                              onTap: _pickEndTime,
+                        child: InkWell(
+                          key: const ValueKey('create_meeting_end_time_picker_button'),
+                          onTap: _pickEndTime,
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            height: 48,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              color: AppColors.bgCard,
                               borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                height: 48,
-                                padding: const EdgeInsets.symmetric(horizontal: 14),
-                                decoration: BoxDecoration(
-                                  color: AppColors.bgCard,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: AppColors.borderSubtle),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.timer_outlined, color: AppColors.textMuted, size: 18),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        _formatTime(_endTime),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(color: Colors.white, fontSize: 14),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              border: Border.all(color: AppColors.borderSubtle),
                             ),
-                          ],
+                            child: Row(
+                              children: [
+                                const Icon(Icons.access_time_rounded, color: AppColors.textMuted, size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _formatTime(_endTime),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                      fontFeatures: [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -737,40 +729,59 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                   ],
                   const SizedBox(height: 16),
 
-                  // Meeting URL (Optional)
-                  const Text(
-                    'Meeting Link / URL (Optional)',
-                    style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _buildTextField(
-                    key: const ValueKey('create_meeting_url_input'),
-                    controller: _meetingUrlController,
-                    hint: 'https://meet.google.com/... or Zoom link',
-                    prefixIcon: Icons.videocam_outlined,
-                  ),
-                  const SizedBox(height: 16),
+                  // Collapsible Additional Details (Meeting Link / URL & Notes)
+                  _buildAdditionalDetailsToggle(context),
+                  AnimatedCrossFade(
+                    duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    crossFadeState: _showAdditionalDetails
+                        ? CrossFadeState.showFirst
+                        : CrossFadeState.showSecond,
+                    firstChild: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 12),
+                        // Meeting URL (Optional)
+                        const Text(
+                          'Meeting Link / URL (Optional)',
+                          style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildTextField(
+                          key: const ValueKey('create_meeting_url_input'),
+                          controller: _meetingUrlController,
+                          hint: 'Enter meeting link...',
+                        ),
+                        const SizedBox(height: 16),
 
-                  // 6. Description (Optional)
-                  const Text(
-                    'Description (Optional)',
-                    style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                        // 6. Notes (Optional)
+                        const Text(
+                          'Notes (Optional)',
+                          style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildTextField(
+                          key: const ValueKey('create_meeting_desc_input'),
+                          controller: _descController,
+                          hint: 'Add notes or reminders...',
+                          maxLines: 3,
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  _buildTextField(
-                    key: const ValueKey('create_meeting_desc_input'),
-                    controller: _descController,
-                    hint: 'Write meeting agenda, topics, or notes here...',
-                    maxLines: 3,
-                    prefixIcon: Icons.notes_rounded,
+                    secondChild: const SizedBox(
+                      width: double.infinity,
+                      height: 0,
+                    ),
                   ),
                   const SizedBox(height: 24),
 
@@ -808,6 +819,92 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                   const SizedBox(height: 24),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAdditionalDetailsToggle(BuildContext context) {
+    final disableMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final hasUrl = _meetingUrlController.text.trim().isNotEmpty;
+    final hasNotes = _descController.text.trim().isNotEmpty;
+    final summaryParts = <String>[
+      if (hasUrl) 'Meeting Link',
+      if (hasNotes) 'Notes',
+    ];
+    final subtitle =
+        summaryParts.isEmpty ? 'Optional' : summaryParts.join(' • ');
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('create_meeting_additional_details_toggle'),
+        onTap: () =>
+            setState(() => _showAdditionalDetails = !_showAdditionalDetails),
+        borderRadius: BorderRadius.circular(10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.tune_rounded,
+                  size: 16,
+                  color: _showAdditionalDetails || summaryParts.isNotEmpty
+                      ? AppColors.primaryAccent
+                      : AppColors.textMuted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Text(
+                        'Additional Details',
+                        style: TextStyle(
+                          color: AppColors.textWhite,
+                          fontSize: 13,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: summaryParts.isNotEmpty
+                                ? AppColors.primaryAccent
+                                : AppColors.textMuted,
+                            fontSize: 11,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AnimatedRotation(
+                  turns: _showAdditionalDetails ? 0.5 : 0.0,
+                  duration: disableMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: _showAdditionalDetails
+                        ? AppColors.primaryAccent
+                        : AppColors.textMuted,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/form_additional_details_section.dart';
 import '../../common_widgets/impal_dropdown_field.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../smart_system/models/course_rubric_repository.dart';
@@ -116,6 +117,7 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
   String? _selectedCourseId;
   String? _selectedComponentId;
   bool _isCopied = false;
+  bool _showAdditionalDetails = false;
   Timer? _copyTimer;
 
   @override
@@ -125,6 +127,7 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
     _nameController = TextEditingController(text: widget.initialName);
     _descController = TextEditingController(text: widget.initialDescription);
     _inviteCode = widget.initialCode ?? _generateRandomCode();
+    _showAdditionalDetails = _descController.text.trim().isNotEmpty;
   }
 
   @override
@@ -238,24 +241,45 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
                   const SizedBox(height: 6),
                   _buildTextField(
                     controller: _nameController,
-                    hint: 'Enter team name',
+                    hint: 'Enter team name...',
                     maxLength: 50,
-                  ),
-                  SizedBox(height: sectionGap),
-                  _buildFieldLabel(context, 'Description (Optional)'),
-                  const SizedBox(height: 6),
-                  _buildTextField(
-                    controller: _descController,
-                    hint: 'Write a description here',
-                    maxLength: 250,
-                    maxLines: 3,
                   ),
                   SizedBox(height: sectionGap),
                   _buildInviteCodeHeader(context),
                   const SizedBox(height: 6),
                   _buildInviteCodeBox(context),
                   SizedBox(height: sectionGap),
-                  _buildRubricLinkSection(context),
+                  FormAdditionalDetailsSection(
+                    toggleKey:
+                        const ValueKey('create_team_additional_details_toggle'),
+                    isExpanded: _showAdditionalDetails,
+                    onToggle: () => setState(
+                      () => _showAdditionalDetails = !_showAdditionalDetails,
+                    ),
+                    summaryParts: [
+                      if (_descController.text.trim().isNotEmpty) 'Description',
+                      if (_selectedCourseId != null) 'Rubric',
+                    ],
+                    titleFontSize: context.rFont(13, min: 11.5, max: 14.5),
+                    subtitleFontSize: context.rFont(11, min: 10, max: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 10),
+                        _buildFieldLabel(context, 'Description (Optional)'),
+                        const SizedBox(height: 6),
+                        _buildTextField(
+                          controller: _descController,
+                          hint: 'Add team description...',
+                          maxLength: 250,
+                          maxLines: 3,
+                        ),
+                        SizedBox(height: sectionGap),
+                        _buildRubricLinkSection(context),
+                      ],
+                    ),
+                  ),
                   SizedBox(height: isMobile ? 18 : 22),
                   SizedBox(
                     width: double.infinity,

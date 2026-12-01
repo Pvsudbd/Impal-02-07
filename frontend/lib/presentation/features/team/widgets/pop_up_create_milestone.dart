@@ -298,8 +298,8 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Title
-                          _buildFieldLabel('Title'),
+                          // Milestone Title
+                          _buildFieldLabel('Milestone Title'),
                           const SizedBox(height: 6),
                           TextFormField(
                             controller: _titleController,
@@ -493,14 +493,20 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
                             _buildTasksFoldDropdown(allTasks),
                           SizedBox(height: sectionGap),
 
-                          // Description (Optional) at the bottom of the form
+                          // Description (Optional) at the bottom of the form (single optional field)
                           _buildFieldLabel('Objective / Notes (Optional)'),
                           const SizedBox(height: 6),
                           TextFormField(
                             controller: _descController,
                             maxLines: 2,
-                            style: const TextStyle(color: Colors.white, fontSize: 13, fontFamily: 'Inter'),
-                            decoration: _inputDecoration('Add notes or key objectives for this milestone...'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontFamily: 'Inter',
+                            ),
+                            decoration: _inputDecoration(
+                              'Add notes or key objectives for this milestone...',
+                            ),
                           ),
                         ],
                       ),

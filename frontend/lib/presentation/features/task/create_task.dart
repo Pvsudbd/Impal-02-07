@@ -652,7 +652,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                         const SizedBox(height: 6),
                         _buildTextField(
                           controller: _notesController,
-                          hintText: 'Add assignment details or links here...',
+                          hintText: 'Add assignment details or links...',
                           minLines: 2,
                           maxLines: 4,
                           maxLength: 500,

@@ -436,7 +436,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
               ProfileTextField(
                 label: 'FULL NAME',
                 controller: _fullNameController,
-                leadingIcon: Icons.person_outline_rounded,
                 textInputAction: TextInputAction.next,
                 errorText: _nameError,
                 onChanged: (val) {
@@ -451,7 +450,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
               ProfileTextField(
                 label: 'EMAIL',
                 controller: _emailController,
-                leadingIcon: Icons.mail_outline_rounded,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
                 errorText: _emailError,
@@ -501,7 +499,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
               ProfileTextField(
                 label: 'WHATSAPP / MOBILE NUMBER',
                 controller: _phoneController,
-                leadingIcon: Icons.phone_outlined,
                 keyboardType: TextInputType.phone,
                 textInputAction: TextInputAction.next,
                 inputFormatters: [
@@ -520,7 +517,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
               ProfileTextField(
                 label: 'STATUS / BIO',
                 controller: _bioController,
-                leadingIcon: Icons.edit_note_rounded,
                 maxLines: 3,
                 errorText: _bioError,
                 onChanged: (val) {

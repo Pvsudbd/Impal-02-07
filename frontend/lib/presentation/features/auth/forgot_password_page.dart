@@ -243,8 +243,7 @@ class _ForgotPasswordState extends State<ForgotPassword> {
               key: const ValueKey('email_form'),
               label: isDesktop ? 'Email' : 'Email or Student ID',
               controller: _emailController,
-              hintText: 'Enter registered email or Student ID',
-              prefixIcon: Icons.mail_outline_rounded,
+              hintText: 'Enter registered email or Student ID...',
               keyboardType: TextInputType.emailAddress,
               errorText: _emailError,
               onTap: TopToast.dismiss,
@@ -513,7 +512,7 @@ class _ForgotPasswordState extends State<ForgotPassword> {
                     cursorColor: const Color(0xFFFA6144),
                     decoration: const InputDecoration(
                       border: InputBorder.none,
-                      hintText: '812-3456-7890',
+                      hintText: 'Enter phone number...',
                       hintStyle: TextStyle(color: Color(0xFF6B7280), fontSize: 13.5, fontFamily: 'Inter'),
                       isDense: true,
                     ),

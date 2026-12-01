@@ -253,8 +253,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
           // New Password Field
           AuthTextField(
             label: 'New Password',
-            hintText: 'Enter your new password',
-            prefixIcon: Icons.lock_outline_rounded,
+            hintText: 'Enter new password...',
             controller: _newPasswordController,
             isPassword: true,
             errorText: _newPasswordError,
@@ -324,8 +323,7 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
 
           // Confirm New Password Field
           AuthTextField(
-            hintText: 'Re-enter your new password',
-            prefixIcon: Icons.lock_outline_rounded,
+            hintText: 'Re-enter new password...',
             controller: _confirmPasswordController,
             isPassword: true,
             errorText: _confirmPasswordError,

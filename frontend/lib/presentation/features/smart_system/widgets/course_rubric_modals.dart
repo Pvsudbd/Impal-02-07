@@ -151,7 +151,7 @@ class _CourseEditorDialogState extends State<CourseEditorDialog> {
             style: _inputTextStyle(context),
             decoration: _inputDecoration(
               context,
-              hint: 'e.g. SSIF-04-REG or IMPAL',
+              hint: 'Enter course code...',
             ),
           ),
           SizedBox(height: context.rSpacing(14)),
@@ -169,7 +169,7 @@ class _CourseEditorDialogState extends State<CourseEditorDialog> {
             },
             decoration: _inputDecoration(
               context,
-              hint: 'e.g. Software Testing & Implementation',
+              hint: 'Enter course name...',
             ),
           ),
           SizedBox(height: context.rSpacing(14)),
@@ -602,7 +602,7 @@ class _RubricComponentEditorDialogState
                       },
                       decoration: _inputDecoration(
                         context,
-                        hint: 'e.g. Midterm (UTS), Quiz, Team Project',
+                        hint: 'Enter component name...',
                       ),
                     ),
                     SizedBox(height: context.rSpacing(8)),
@@ -660,7 +660,7 @@ class _RubricComponentEditorDialogState
                       },
                       decoration: _inputDecoration(
                         context,
-                        hint: 'Enter percentage (1 - $_maxAllowedWeight)',
+                        hint: 'Enter percentage (1 - $_maxAllowedWeight)...',
                         suffixText: '%',
                       ),
                     ),
@@ -716,15 +716,10 @@ class _RubricComponentEditorDialogState
                       SizedBox(height: context.rSpacing(14)),
                       const _FieldLabel(label: 'Assign to Team (Optional)'),
                       SizedBox(height: context.rSpacing(6)),
-                      DropdownButtonFormField<String?>(
-                        initialValue: _selectedTeamId,
-                        isExpanded: true,
-                        dropdownColor: AppColors.bgCard,
-                        style: _inputTextStyle(context),
-                        decoration: _inputDecoration(
-                          context,
-                          hint: 'Coursework Category (No Team)',
-                        ),
+                      ImpalDropdownField<String?>(
+                        key: const ValueKey('rubric_component_team_dropdown'),
+                        value: _selectedTeamId,
+                        hintText: 'Coursework Category (No Team)',
                         items: [
                           const DropdownMenuItem<String?>(
                             value: null,
@@ -1027,16 +1022,10 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
                     SizedBox(height: context.rSpacing(14)),
                     const _FieldLabel(label: 'Course'),
                     SizedBox(height: context.rSpacing(6)),
-                    DropdownButtonFormField<String?>(
+                    ImpalDropdownField<String?>(
                       key: const ValueKey('sync_team_course_dropdown'),
-                      initialValue: _selectedCourseId,
-                      isExpanded: true,
-                      dropdownColor: AppColors.bgCard,
-                      style: _inputTextStyle(context),
-                      decoration: _inputDecoration(
-                        context,
-                        hint: 'Select Course',
-                      ),
+                      value: _selectedCourseId,
+                      hintText: 'Select Course',
                       items: [
                         const DropdownMenuItem<String?>(
                           value: null,
@@ -1072,16 +1061,10 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
                       SizedBox(height: context.rSpacing(14)),
                       const _FieldLabel(label: 'Assessment Component'),
                       SizedBox(height: context.rSpacing(6)),
-                      DropdownButtonFormField<String?>(
+                      ImpalDropdownField<String?>(
                         key: const ValueKey('sync_team_component_dropdown'),
-                        initialValue: _selectedComponentId,
-                        isExpanded: true,
-                        dropdownColor: AppColors.bgCard,
-                        style: _inputTextStyle(context),
-                        decoration: _inputDecoration(
-                          context,
-                          hint: 'Select Rubric Component',
-                        ),
+                        value: _selectedComponentId,
+                        hintText: 'Select Rubric Component',
                         items: selectedCourse.components
                             .map(
                               (comp) => DropdownMenuItem<String?>(
@@ -1164,16 +1147,10 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
                     SizedBox(height: context.rSpacing(14)),
                     const _FieldLabel(label: 'Target Team'),
                     SizedBox(height: context.rSpacing(6)),
-                    DropdownButtonFormField<String?>(
+                    ImpalDropdownField<String?>(
                       key: const ValueKey('assign_component_team_dropdown'),
-                      initialValue: _selectedTeamId,
-                      isExpanded: true,
-                      dropdownColor: AppColors.bgCard,
-                      style: _inputTextStyle(context),
-                      decoration: _inputDecoration(
-                        context,
-                        hint: 'Select Team',
-                      ),
+                      value: _selectedTeamId,
+                      hintText: 'Select Team',
                       items: [
                         const DropdownMenuItem<String?>(
                           value: null,

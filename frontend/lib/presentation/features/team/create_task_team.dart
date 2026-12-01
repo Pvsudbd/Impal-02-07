@@ -529,7 +529,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
                         _buildInputField(
                           context,
                           controller: _descriptionController,
-                          hintText: 'Add assignment details or links here...',
+                          hintText: 'Add assignment details or links...',
                           minLines: 2,
                           maxLines: 4,
                         ),
