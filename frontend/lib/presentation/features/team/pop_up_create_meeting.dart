@@ -418,58 +418,63 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.bgPrimary,
-      appBar: AppBar(
-        backgroundColor: AppColors.bgPrimary,
-        elevation: 0,
-        leading: Center(
-          child: Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: const Color(0xFF323846),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFF3B4150), width: 1.0),
-            ),
-            child: IconButton(
-              key: const ValueKey('close_create_meeting_button'),
-              padding: EdgeInsets.zero,
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 16),
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-          ),
-        ),
-        title: Text(
-          isEdit ? 'Edit Meeting' : 'Create Meeting',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          if (isEdit) ...[
-            IconButton(
-              key: const ValueKey('delete_meeting_button'),
-              icon: const Icon(Icons.delete_outline_rounded, color: AppColors.primary),
-              tooltip: 'Delete Meeting',
-              onPressed: _handleDelete,
-            ),
-            const SizedBox(width: 8),
-          ],
-        ],
-      ),
       body: SafeArea(
+        top: true,
+        bottom: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 500),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
               physics: const BouncingScrollPhysics(),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Scrollable Top Header (Back Button + Centered Title)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF323846),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: const Color(0xFF3B4150),
+                            width: 1.0,
+                          ),
+                        ),
+                        child: IconButton(
+                          key: const ValueKey('close_create_meeting_button'),
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(
+                            Icons.arrow_back_ios_new_rounded,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          isEdit ? 'Edit Meeting' : 'Create Meeting',
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 38),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
                   // Header Row with Title & Alert Bell Toggle Button
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -713,6 +718,13 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             activeThumbColor: AppColors.primary,
                             activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
+                            inactiveThumbColor: Colors.white70,
+                            inactiveTrackColor: const Color(0xFF434A59),
+                            trackOutlineColor: WidgetStateProperty.resolveWith(
+                              (states) => states.contains(WidgetState.selected)
+                                  ? Colors.transparent
+                                  : const Color(0xFF434A59),
+                            ),
                             onChanged: (val) => setState(() => _repeatWeekly = val),
                           ),
                         ),

@@ -60,6 +60,10 @@ Berlaku untuk seluruh halaman dan modal formulir (`Create`, `Edit`, `Auth`, `Set
 5. **Tombol Submit & Delete Sticky di Bawah (*Sticky Footer Actions*):**
    - Seluruh form (kecuali form Auth: Login, Register, Forgot Password, Reset Password) **wajib menempatkan tombol Submit & Delete secara sticky di bagian bawah** (`Scaffold.bottomNavigationBar` untuk halaman penuh atau di luar `Flexible`/`Expanded(SingleChildScrollView)` untuk modal/dialog), sehingga tidak ikut ter-scroll.
    - **Mode Edit (`Delete` di Kiri `Submit` & Lebih Kecil):** Saat form berada di mode Edit, tombol **Delete** (`OutlinedButton` kompak berwarna `AppColors.primary`) **wajib diletakkan di sebelah kiri tombol Submit (`Save Changes`)** dalam satu `Row` dengan lebar lebih kecil (konten kompak + `SizedBox(width: 10..12)` + `Expanded` tombol Submit). Dilarang menaruh tombol Delete di dalam area scroll di bawah Submit.
+6. **Header Ikut Ter-Scroll (*Scrollable Header*):**
+   - Pada form layar penuh (`Scaffold`), header form (tombol back `38×38dp` & judul halaman) **wajib diletakkan di dalam area scroll** (`SingleChildScrollView` / `SliverList`) sehingga ikut naik saat pengguna scroll ke bawah (seperti `CreateTaskPage` dan `CreateTaskTeamPage`). Dilarang memakai `AppBar` statis pada form.
+7. **Warna Toggle (`Switch`) Saat OFF:**
+   - Seluruh `Switch` pada form wajib menyetel `inactiveThumbColor: Colors.white70`, `inactiveTrackColor: Color(0xFF434A59)`, serta `trackOutlineColor` mengikuti warna slate/transparan agar konsisten dengan tema gelap IMPAL.
 
 ---
 

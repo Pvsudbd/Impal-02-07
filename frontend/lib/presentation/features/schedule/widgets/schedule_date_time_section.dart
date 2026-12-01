@@ -202,6 +202,13 @@ class ScheduleDateTimeSection extends StatelessWidget {
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   activeThumbColor: AppColors.primary,
                   activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
+                  inactiveThumbColor: Colors.white70,
+                  inactiveTrackColor: const Color(0xFF434A59),
+                  trackOutlineColor: WidgetStateProperty.resolveWith(
+                    (states) => states.contains(WidgetState.selected)
+                        ? Colors.transparent
+                        : const Color(0xFF434A59),
+                  ),
                   onChanged: onToggleRepeat,
                 ),
               ),

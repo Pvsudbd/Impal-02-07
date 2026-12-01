@@ -1094,6 +1094,13 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
               activeThumbColor: AppColors.primary,
+              inactiveThumbColor: Colors.white70,
+              inactiveTrackColor: const Color(0xFF434A59),
+              trackOutlineColor: WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.selected)
+                    ? Colors.transparent
+                    : const Color(0xFF434A59),
+              ),
               onChanged: (val) => setState(() => _repeatWeekly = val),
             ),
           ),
