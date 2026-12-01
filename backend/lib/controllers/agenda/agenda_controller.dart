@@ -141,6 +141,8 @@ class AgendaController {
           .trim();
       final room =
           (decoded['room'] ?? decoded['location'] ?? 'Classroom').toString().trim();
+      final meetingUrl =
+          (decoded['meetingUrl'] ?? decoded['meeting_url'])?.toString().trim();
 
       final hasCourseRef = (idCourse != null && idCourse.isNotEmpty) ||
           (courseName != null && courseName.isNotEmpty);
@@ -162,11 +164,14 @@ class AgendaController {
         );
       }
 
-      if (title.length > 150 || room.length > 50) {
+      if (title.length > 150 ||
+          room.length > 50 ||
+          (meetingUrl != null && meetingUrl.length > 255)) {
         return Response.badRequest(
           body: jsonEncode({
             'status': 'error',
-            'message': 'Panjang title maksimal 150 dan room maksimal 50 karakter.',
+            'message':
+                'Panjang title maksimal 150, room maksimal 50, dan meetingUrl maksimal 255 karakter.',
           }),
           headers: _jsonHeaders,
         );
@@ -206,6 +211,7 @@ class AgendaController {
         courseName: courseName,
         day: day,
         room: room,
+        meetingUrl: meetingUrl,
       );
 
       final created = await CourseSchedule.findById(idAgenda, idUser);
@@ -305,13 +311,19 @@ class AgendaController {
           (decoded['courseName'] ?? decoded['course'])?.toString().trim();
       final day = decoded['day']?.toString().trim();
       final room = (decoded['room'] ?? decoded['location'])?.toString().trim();
+      final hasMeetingUrlKey = decoded.containsKey('meetingUrl') ||
+          decoded.containsKey('meeting_url');
+      final meetingUrl =
+          (decoded['meetingUrl'] ?? decoded['meeting_url'])?.toString().trim();
 
       if ((title != null && title.length > 150) ||
-          (room != null && room.length > 50)) {
+          (room != null && room.length > 50) ||
+          (meetingUrl != null && meetingUrl.length > 255)) {
         return Response.badRequest(
           body: jsonEncode({
             'status': 'error',
-            'message': 'Panjang title maksimal 150 dan room maksimal 50 karakter.',
+            'message':
+                'Panjang title maksimal 150, room maksimal 50, dan meetingUrl maksimal 255 karakter.',
           }),
           headers: _jsonHeaders,
         );
@@ -367,6 +379,9 @@ class AgendaController {
         courseName: courseName,
         day: day,
         room: room,
+        meetingUrl: meetingUrl,
+        clearMeetingUrl:
+            hasMeetingUrlKey && (meetingUrl == null || meetingUrl.isEmpty),
       );
 
       final updated = await CourseSchedule.findById(idAgenda, idUser);
@@ -549,8 +564,9 @@ class AgendaController {
           (category.isEmpty || category == 'Personal')) {
         category = 'External';
       }
-      final location =
-          (decoded['location'] ?? decoded['meetingUrl'] ?? '').toString().trim();
+      final location = (decoded['location'] ?? '').toString().trim();
+      final meetingUrl =
+          (decoded['meetingUrl'] ?? decoded['meeting_url'])?.toString().trim();
       final notes = decoded['notes']?.toString();
 
       if (title == null || title.isEmpty || rawStart == null || rawEnd == null) {
@@ -565,12 +581,13 @@ class AgendaController {
 
       if (title.length > 150 ||
           location.length > 100 ||
-          category.length > 50) {
+          category.length > 50 ||
+          (meetingUrl != null && meetingUrl.length > 255)) {
         return Response.badRequest(
           body: jsonEncode({
             'status': 'error',
             'message':
-                'Panjang title maksimal 150, location maksimal 100, dan category maksimal 50 karakter.',
+                'Panjang title maksimal 150, location maksimal 100, category maksimal 50, dan meetingUrl maksimal 255 karakter.',
           }),
           headers: _jsonHeaders,
         );
@@ -619,6 +636,7 @@ class AgendaController {
         date: date,
         category: category.isEmpty ? 'Personal' : category,
         location: location,
+        meetingUrl: meetingUrl,
         notes: notes,
       );
 
@@ -700,19 +718,22 @@ class AgendaController {
       final date = decoded['date']?.toString().split('T')[0];
       final category = decoded['category']?.toString().trim();
       final location =
-          (decoded['location'] ?? decoded['room'] ?? decoded['meetingUrl'])
-              ?.toString()
-              .trim();
+          (decoded['location'] ?? decoded['room'])?.toString().trim();
+      final hasMeetingUrlKey = decoded.containsKey('meetingUrl') ||
+          decoded.containsKey('meeting_url');
+      final meetingUrl =
+          (decoded['meetingUrl'] ?? decoded['meeting_url'])?.toString().trim();
       final notes = decoded['notes']?.toString();
 
       if ((title != null && title.length > 150) ||
           (location != null && location.length > 100) ||
-          (category != null && category.length > 50)) {
+          (category != null && category.length > 50) ||
+          (meetingUrl != null && meetingUrl.length > 255)) {
         return Response.badRequest(
           body: jsonEncode({
             'status': 'error',
             'message':
-                'Panjang title maksimal 150, location maksimal 100, dan category maksimal 50 karakter.',
+                'Panjang title maksimal 150, location maksimal 100, category maksimal 50, dan meetingUrl maksimal 255 karakter.',
           }),
           headers: _jsonHeaders,
         );
@@ -777,6 +798,9 @@ class AgendaController {
         date: date,
         category: category,
         location: location,
+        meetingUrl: meetingUrl,
+        clearMeetingUrl:
+            hasMeetingUrlKey && (meetingUrl == null || meetingUrl.isEmpty),
         notes: notes,
       );
 

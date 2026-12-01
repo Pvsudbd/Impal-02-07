@@ -16,7 +16,7 @@ class TeamScheduleSection extends StatelessWidget {
   final VoidCallback onActionTap;
   final VoidCallback? onAddScheduleTap;
   final void Function(ScheduleModel) onEditSchedule;
-  final void Function(ScheduleModel) onDeleteSchedule;
+  final void Function(ScheduleModel)? onDeleteSchedule;
   final double horizontalPadding;
   final Widget? dashboardTrailing;
 
@@ -30,7 +30,7 @@ class TeamScheduleSection extends StatelessWidget {
     required this.onActionTap,
     this.onAddScheduleTap,
     required this.onEditSchedule,
-    required this.onDeleteSchedule,
+    this.onDeleteSchedule,
     this.horizontalPadding = 0.0,
     this.dashboardTrailing,
   });
@@ -213,8 +213,10 @@ class TeamScheduleSection extends StatelessWidget {
                         ScheduleRepository.defaultTeamSchedule),
                     onEdit: () => onEditSchedule(
                         ScheduleRepository.defaultTeamSchedule),
-                    onDelete: () => onDeleteSchedule(
-                        ScheduleRepository.defaultTeamSchedule),
+                    onDelete: onDeleteSchedule != null
+                        ? () => onDeleteSchedule!(
+                            ScheduleRepository.defaultTeamSchedule)
+                        : null,
                   ),
                 )
               : Padding(
@@ -272,7 +274,9 @@ class TeamScheduleSection extends StatelessWidget {
                   width: contentWidth,
                   customTimeText: _formatScheduleTime(teamSchedules.first),
                   onEdit: () => onEditSchedule(teamSchedules.first),
-                  onDelete: () => onDeleteSchedule(teamSchedules.first),
+                  onDelete: onDeleteSchedule != null
+                      ? () => onDeleteSchedule!(teamSchedules.first)
+                      : null,
                 ),
               );
             } else {

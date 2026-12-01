@@ -225,10 +225,13 @@ class TeamTaskRepository with ChangeNotifier {
           final timeEnd =
               '${endDt.hour.toString().padLeft(2, '0')}:${endDt.minute.toString().padLeft(2, '0')}';
 
-          final isVirtual = loc.startsWith('http') ||
-              loc.toLowerCase().contains('discord') ||
-              loc.toLowerCase().contains('meet') ||
-              loc.toLowerCase().contains('zoom');
+          final rawMeetingUrl =
+              (row['meetingUrl'] ?? row['meeting_url'] ?? '').toString().trim();
+          final isUrlLocation = loc.toLowerCase().startsWith('http://') ||
+              loc.toLowerCase().startsWith('https://');
+          final resolvedMeetingUrl = rawMeetingUrl.isNotEmpty
+              ? rawMeetingUrl
+              : (isUrlLocation ? loc : null);
 
           fetched.add(
             ScheduleModel(
@@ -237,7 +240,7 @@ class TeamTaskRepository with ChangeNotifier {
               type: 'Meeting',
               teamName: resolvedTeam,
               location: loc,
-              meetingUrl: isVirtual ? loc : null,
+              meetingUrl: resolvedMeetingUrl,
               notes: desc,
               date: parsedDate,
               timeStart: timeStart,
@@ -297,6 +300,8 @@ class TeamTaskRepository with ChangeNotifier {
               (meeting.location?.trim().isNotEmpty == true
                   ? meeting.location!.trim()
                   : 'Online / Google Meet'),
+          'meeting_url': meeting.meetingUrl ?? '',
+          'meetingUrl': meeting.meetingUrl ?? '',
         };
         await ApiClient.post(
           '/api/groups/$encodedCode/meetings',
@@ -340,6 +345,8 @@ class TeamTaskRepository with ChangeNotifier {
               (meeting.location?.trim().isNotEmpty == true
                   ? meeting.location!.trim()
                   : 'Online / Google Meet'),
+          'meeting_url': meeting.meetingUrl ?? '',
+          'meetingUrl': meeting.meetingUrl ?? '',
         };
         await ApiClient.put(
           '/api/groups/$encodedCode/meetings/${Uri.encodeComponent(meeting.id)}',

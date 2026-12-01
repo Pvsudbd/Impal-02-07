@@ -6,7 +6,6 @@ import '../../../../../core/utils/responsive_context.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../../schedule/models/schedule_model.dart';
 import '../../../schedule/models/schedule_repository.dart';
-import '../../../schedule/pop_up_konfirmasi_delete.dart';
 import '../../models/desktop_team_directory_models.dart';
 import '../../models/team_model.dart';
 import '../../models/team_task_model.dart';
@@ -167,22 +166,6 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
     );
   }
 
-  Future<void> _handleDeleteMeeting(ScheduleModel meeting) async {
-    final confirmed = await PopUpKonfirmasiDelete.show(
-      context,
-      title: 'Delete Meeting?',
-      message:
-          'Are you sure you want to delete "${meeting.title}"? This action cannot be undone.',
-    );
-    if (confirmed == true && mounted) {
-      if (meeting.teamName != null && meeting.teamName!.isNotEmpty) {
-        _teamTaskRepo.deleteMeeting(meeting.teamName!, meeting.id);
-      }
-      _scheduleRepo.deleteSchedule(meeting.id);
-      PopUpPemberitahuan.meetingDeleted(context);
-    }
-  }
-
   Future<void> _handleJoinMeeting(ScheduleModel? meeting) async {
     final urlText = meeting?.meetingUrl?.trim() ?? '';
     if (urlText.isEmpty) {
@@ -252,7 +235,6 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
       onSeeAllTap: widget.onOpenScheduleTap,
       onJoinMeetingTap: (meeting) => _handleJoinMeeting(meeting),
       onEditMeetingTap: _handleEditMeeting,
-      onDeleteMeetingTap: _handleDeleteMeeting,
       onToggleAlertTap: _toggleMeetingAlert,
     );
   }

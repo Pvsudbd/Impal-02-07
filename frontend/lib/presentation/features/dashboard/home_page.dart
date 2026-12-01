@@ -17,7 +17,6 @@ import '../profile/widgets/desktop/desktop_profile_modals.dart';
 import '../profile/widgets/desktop/desktop_profile_settings_view.dart';
 import '../schedule/models/schedule_model.dart';
 import '../schedule/models/schedule_repository.dart';
-import '../schedule/pop_up_konfirmasi_delete.dart';
 import '../schedule/schedule_form_page.dart';
 import '../schedule/schedule_page.dart';
 import '../schedule/widgets/desktop/desktop_schedule_matrix_view.dart';
@@ -268,47 +267,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _deleteSchedule(ScheduleModel item) async {
-    final isMeeting = item.type.trim().toLowerCase() == 'meeting';
-    final confirmed = await PopUpKonfirmasiDelete.show(
-      context,
-      title: isMeeting ? 'Delete Meeting?' : 'Delete Schedule?',
-      message: isMeeting
-          ? 'Are you sure you want to delete this meeting? This action cannot be undone.'
-          : 'Are you sure you want to delete this schedule? This action cannot be undone.',
-    );
-    if (confirmed == true) {
-      await ScheduleRepository().deleteSchedule(item.id);
-      if (mounted) {
-        if (isMeeting) {
-          PopUpPemberitahuan.meetingDeleted(context);
-        } else {
-          PopUpPemberitahuan.scheduleDeleted(context);
-        }
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 4),
-            backgroundColor: const Color(0xFF323846),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            content: Text(
-              isMeeting ? 'Meeting deleted' : 'Schedule deleted',
-              style: const TextStyle(color: Colors.white, fontFamily: 'Inter'),
-            ),
-            action: SnackBarAction(
-              label: 'UNDO',
-              textColor: const Color(0xFFFF7D65),
-              onPressed: () {
-                ScheduleRepository().addSchedule(item);
-              },
-            ),
-          ),
-        );
-      }
-    }
-  }
-
   Future<void> _openEditTask(TaskItem item) async {
     if (item.isTeamTask) {
       final team = TeamRepository().teams.firstWhere(
@@ -420,7 +378,6 @@ class _HomePageState extends State<HomePage> {
           fallbackSchedules: _schedules,
           onSeeAll: () => _onTabSelected(3),
           onEditSchedule: _openEditSchedule,
-          onDeleteSchedule: _deleteSchedule,
           onToggleAlert: _toggleScheduleAlert,
         ),
         ongoingSection: _buildOngoingTaskSection(),
@@ -1462,7 +1419,6 @@ class _HomePageState extends State<HomePage> {
       personalTaskCount: personalCount,
       onScheduleSeeAllTap: () => _onTabSelected(3),
       onEditSchedule: _openEditSchedule,
-      onDeleteSchedule: _deleteSchedule,
       onToggleScheduleAlert: _toggleScheduleAlert,
       onSmartPriorityTap: () => _onTabSelected(5),
     );

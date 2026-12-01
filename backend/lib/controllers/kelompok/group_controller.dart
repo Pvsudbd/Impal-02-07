@@ -805,6 +805,10 @@ class GroupController {
       final description = body['description']?.toString();
       final startTime = body['start_time']?.toString() ?? DateTime.now().toIso8601String();
       final platformLocation = (body['platform_location'] ?? body['location'])?.toString().trim() ?? 'Google Meet';
+      final rawMeetingUrl = (body['meeting_url'] ?? body['meetingUrl'])?.toString().trim();
+      final meetingUrl = (rawMeetingUrl == null || rawMeetingUrl.isEmpty)
+          ? null
+          : (rawMeetingUrl.length > 255 ? rawMeetingUrl.substring(0, 255) : rawMeetingUrl);
 
       if (title == null || title.isEmpty) {
         return Response(400,
@@ -827,7 +831,8 @@ class GroupController {
               meeting_title = @title,
               description = @description,
               start_time = @startTime::timestamp,
-              platform_location = @location
+              platform_location = @location,
+              meeting_url = @meetingUrl
           WHERE id_meeting::text = @idMeeting
         ''', {
           'idMeeting': idMeeting,
@@ -836,11 +841,12 @@ class GroupController {
           'description': description,
           'startTime': startTime,
           'location': platformLocation,
+          'meetingUrl': meetingUrl,
         });
       } else {
         await Database.query('''
-          INSERT INTO meeting_schedule (id_meeting, id_group, meeting_title, description, start_time, platform_location, created_at)
-          VALUES (@idMeeting, @idGroup, @title, @description, @startTime::timestamp, @location, CURRENT_TIMESTAMP)
+          INSERT INTO meeting_schedule (id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, created_at)
+          VALUES (@idMeeting, @idGroup, @title, @description, @startTime::timestamp, @location, @meetingUrl, CURRENT_TIMESTAMP)
         ''', {
           'idMeeting': idMeeting,
           'idGroup': realIdGroup,
@@ -848,6 +854,7 @@ class GroupController {
           'description': description,
           'startTime': startTime,
           'location': platformLocation,
+          'meetingUrl': meetingUrl,
         });
       }
 
@@ -862,6 +869,8 @@ class GroupController {
             'description': description,
             'start_time': startTime,
             'platform_location': platformLocation,
+            'meeting_url': meetingUrl,
+            'meetingUrl': meetingUrl,
           },
         }),
         headers: {'Content-Type': 'application/json'},
@@ -908,6 +917,15 @@ class GroupController {
       if (platformLocation != null && platformLocation.isNotEmpty) {
         updates.add('platform_location = @loc');
         params['loc'] = platformLocation;
+      }
+      if (body.containsKey('meeting_url') || body.containsKey('meetingUrl')) {
+        final rawUrl = (body['meeting_url'] ?? body['meetingUrl'])?.toString().trim();
+        if (rawUrl == null || rawUrl.isEmpty) {
+          updates.add('meeting_url = NULL');
+        } else {
+          updates.add('meeting_url = @meetingUrl');
+          params['meetingUrl'] = rawUrl.length > 255 ? rawUrl.substring(0, 255) : rawUrl;
+        }
       }
 
       if (updates.isNotEmpty) {

@@ -1849,7 +1849,9 @@ void main() {
     expect(find.text('Room 302'), findsOneWidget);
     expect(find.text('$startH:00 - $endH:00 WIB'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.edit_outlined));
+    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+
+    await tester.tap(find.byType(ImpalScheduleCard));
     await tester.pumpAndSettle();
     expect(editCalled, isTrue);
 

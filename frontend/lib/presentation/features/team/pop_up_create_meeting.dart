@@ -320,9 +320,18 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                 : null);
 
     final scheduleDate = _selectedDate;
-    final meetingUrlVal = _meetingUrlController.text.trim().isNotEmpty
-        ? _meetingUrlController.text.trim()
-        : null;
+    final rawMeetingUrl = _meetingUrlController.text.trim();
+    if (!ScheduleModel.isValidMeetingUrl(rawMeetingUrl)) {
+      setState(() => _showAdditionalDetails = true);
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Invalid Meeting Link',
+        message:
+            'Please enter a valid meeting link starting with http:// or https://, or leave it empty.',
+      );
+      return;
+    }
+    final meetingUrlVal = ScheduleModel.normalizeMeetingUrl(rawMeetingUrl);
 
     final conflicts = _currentConflicts;
     if (conflicts.isNotEmpty) {
@@ -339,6 +348,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
         type: 'Meeting',
         location: location,
         meetingUrl: meetingUrlVal,
+        clearMeetingUrl: meetingUrlVal == null,
         notes: _descController.text.trim(),
         date: scheduleDate,
         timeStart: _formatTime(_startTime).replaceAll(' WIB', ''),

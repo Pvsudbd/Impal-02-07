@@ -24,6 +24,7 @@
 - `agenda_type`: `character varying(8)` (nullable=YES)
 - `created_at`: `timestamp without time zone` (nullable=YES)
 - `updated_at`: `timestamp without time zone` (nullable=YES)
+- `meeting_url`: `character varying(255)` (nullable=YES)
 
 ### 2. `course`
 - `course_name`: `character varying(100)` (nullable=NO)
@@ -103,6 +104,7 @@
 - `start_time`: `timestamp without time zone` (nullable=NO)
 - `platform_location`: `character varying(100)` (nullable=YES)
 - `created_at`: `timestamp without time zone` (nullable=YES)
+- `meeting_url`: `character varying(255)` (nullable=YES)
 
 ### 10. `notification`
 - `id_notification`: `character varying(36)` (nullable=YES)

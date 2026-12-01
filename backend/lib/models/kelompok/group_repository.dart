@@ -1211,7 +1211,7 @@ class GroupRepository {
 
     final res = await Database.query(
       '''
-      SELECT id_meeting, id_group, meeting_title, description, start_time, platform_location, created_at
+      SELECT id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, created_at
       FROM meeting_schedule
       WHERE id_group = :idGroup
       ORDER BY start_time ASC
@@ -1228,6 +1228,8 @@ class GroupRepository {
         'description': row['description']?.toString() ?? '',
         'startTime': _parseIso(row['start_time']),
         'platformLocation': row['platform_location']?.toString() ?? '',
+        'meetingUrl': row['meeting_url']?.toString(),
+        'meeting_url': row['meeting_url']?.toString(),
         'createdAt': _parseIso(row['created_at']),
       };
     }).toList();
@@ -1240,17 +1242,24 @@ class GroupRepository {
     String description = '',
     required DateTime startTime,
     required String platformLocation,
+    String? meetingUrl,
   }) async {
     await _requireMembership(idGroup, idUser);
     final idMeeting = _uuid.v4();
+    final rawMeetingUrl = (meetingUrl ?? '').trim();
+    final safeMeetingUrl = rawMeetingUrl.isEmpty
+        ? null
+        : (rawMeetingUrl.length > 255
+            ? rawMeetingUrl.substring(0, 255)
+            : rawMeetingUrl);
 
     await Database.query(
       '''
       INSERT INTO meeting_schedule (
-        id_meeting, id_group, meeting_title, description, start_time, platform_location, created_at
+        id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, created_at
       )
       VALUES (
-        :idMeeting, :idGroup, :meetingTitle, :description, :startTime::timestamp, :platformLocation, NOW()
+        :idMeeting, :idGroup, :meetingTitle, :description, :startTime::timestamp, :platformLocation, :meetingUrl, NOW()
       )
       ''',
       {
@@ -1260,6 +1269,7 @@ class GroupRepository {
         'description': description.trim(),
         'startTime': startTime.toIso8601String(),
         'platformLocation': platformLocation.trim(),
+        'meetingUrl': safeMeetingUrl,
       },
     );
 
@@ -1275,6 +1285,8 @@ class GroupRepository {
     String? description,
     DateTime? startTime,
     String? platformLocation,
+    String? meetingUrl,
+    bool clearMeetingUrl = false,
   }) async {
     await _requireMembership(idGroup, idUser);
 
@@ -1307,6 +1319,18 @@ class GroupRepository {
     if (platformLocation != null) {
       updates.add('platform_location = :platformLocation');
       params['platformLocation'] = platformLocation.trim();
+    }
+    if (clearMeetingUrl) {
+      updates.add('meeting_url = NULL');
+    } else if (meetingUrl != null) {
+      final trimmedUrl = meetingUrl.trim();
+      if (trimmedUrl.isEmpty) {
+        updates.add('meeting_url = NULL');
+      } else {
+        updates.add('meeting_url = :meetingUrl');
+        params['meetingUrl'] =
+            trimmedUrl.length > 255 ? trimmedUrl.substring(0, 255) : trimmedUrl;
+      }
     }
 
     if (updates.isNotEmpty) {

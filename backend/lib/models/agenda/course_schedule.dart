@@ -16,6 +16,7 @@ class CourseSchedule extends Agenda {
     required super.endTime,
     required super.agendaType,
     super.location = '',
+    super.meetingUrl,
     required this.idCourse,
     required this.courseName,
     required this.day,
@@ -66,6 +67,7 @@ class CourseSchedule extends Agenda {
       day: row['day']?.toString() ?? '',
       room: row['room']?.toString() ?? '',
       location: row['room']?.toString() ?? '',
+      meetingUrl: row['meeting_url']?.toString(),
     );
   }
 
@@ -91,6 +93,8 @@ class CourseSchedule extends Agenda {
       'day': day,
       'room': room,
       'location': room,
+      'meetingUrl': meetingUrl,
+      'meeting_url': meetingUrl,
       'repeat': true,
     };
   }
@@ -135,7 +139,7 @@ class CourseSchedule extends Agenda {
   // Database operations
   static Future<List<CourseSchedule>> findByUser(String idUser) async {
     const sql = '''
-      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type,
+      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,
              cs.id_course, COALESCE(c.course_name, a.title) AS course_name,
              cs.day, cs.room
       FROM agenda a
@@ -164,7 +168,7 @@ class CourseSchedule extends Agenda {
 
   static Future<CourseSchedule?> findById(String idAgenda, String idUser) async {
     const sql = '''
-      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type,
+      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,
              cs.id_course, COALESCE(c.course_name, a.title) AS course_name,
              cs.day, cs.room
       FROM agenda a
@@ -199,7 +203,7 @@ class CourseSchedule extends Agenda {
     };
 
     var sql = '''
-      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type,
+      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,
              cs.id_course, COALESCE(c.course_name, a.title) AS course_name,
              cs.day, cs.room
       FROM agenda a
@@ -233,6 +237,7 @@ class CourseSchedule extends Agenda {
     String? courseName,
     required String day,
     required String room,
+    String? meetingUrl,
   }) async {
     final agendaTitle = title.trim().length > 150
         ? title.trim().substring(0, 150)
@@ -245,6 +250,12 @@ class CourseSchedule extends Agenda {
     final finalRoom = room.trim().length > 50
         ? room.trim().substring(0, 50)
         : room.trim();
+    final rawMeetingUrl = (meetingUrl ?? '').trim();
+    final safeMeetingUrl = rawMeetingUrl.isEmpty
+        ? null
+        : (rawMeetingUrl.length > 255
+            ? rawMeetingUrl.substring(0, 255)
+            : rawMeetingUrl);
 
     await Database.transaction((tx) async {
       final resolvedCourseId = await CourseModel.resolveOrCreateForSchedule(
@@ -256,8 +267,8 @@ class CourseSchedule extends Agenda {
 
       await tx.query(
         '''
-        INSERT INTO agenda (id_agenda, id_user, title, start_time, end_time, agenda_type, created_at, updated_at)
-        VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'COURSE', NOW(), NOW())
+        INSERT INTO agenda (id_agenda, id_user, title, start_time, end_time, agenda_type, meeting_url, created_at, updated_at)
+        VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'COURSE', :meetingUrl, NOW(), NOW())
         ''',
         {
           'idAgenda': idAgenda,
@@ -265,6 +276,7 @@ class CourseSchedule extends Agenda {
           'title': agendaTitle,
           'startTime': startTime,
           'endTime': endTime,
+          'meetingUrl': safeMeetingUrl,
         },
       );
 
@@ -294,6 +306,8 @@ class CourseSchedule extends Agenda {
     String? courseName,
     String? day,
     String? room,
+    String? meetingUrl,
+    bool clearMeetingUrl = false,
   }) async {
     // BOLA / IDOR Protection: verify ownership before update
     final existing = await findById(idAgenda, idUser);
@@ -339,6 +353,19 @@ class CourseSchedule extends Agenda {
       if (endTime != null) {
         agendaUpdates.add('end_time = :endTime::time');
         agendaParams['endTime'] = endTime;
+      }
+      if (clearMeetingUrl) {
+        agendaUpdates.add('meeting_url = NULL');
+      } else if (meetingUrl != null) {
+        final trimmedUrl = meetingUrl.trim();
+        if (trimmedUrl.isEmpty) {
+          agendaUpdates.add('meeting_url = NULL');
+        } else {
+          agendaUpdates.add('meeting_url = :meetingUrl');
+          agendaParams['meetingUrl'] = trimmedUrl.length > 255
+              ? trimmedUrl.substring(0, 255)
+              : trimmedUrl;
+        }
       }
 
       if (agendaUpdates.isNotEmpty) {

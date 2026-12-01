@@ -148,7 +148,8 @@ class ScheduleRepository {
         'category': isCourse ? 'Kuliah' : (isMeeting ? 'Meeting' : 'External'),
         'location': item.location ?? '',
         'notes': item.notes ?? '',
-        if (item.meetingUrl != null && item.meetingUrl!.isNotEmpty) 'meetingUrl': item.meetingUrl,
+        'meetingUrl': item.meetingUrl ?? '',
+        'meeting_url': item.meetingUrl ?? '',
         if (item.teamName != null && item.teamName!.isNotEmpty) 'teamName': item.teamName,
       };
 
@@ -158,6 +159,9 @@ class ScheduleRepository {
           var serverItem = ScheduleModel.fromMap(response['data'] as Map<String, dynamic>);
           if (item.teamName != null && item.teamName!.isNotEmpty) {
             serverItem = serverItem.copyWith(teamName: item.teamName);
+          }
+          if (!serverItem.hasMeetingUrl && item.hasMeetingUrl) {
+            serverItem = serverItem.copyWith(meetingUrl: item.meetingUrl);
           }
           final updatedList = List<ScheduleModel>.from(schedulesNotifier.value);
           final idx = updatedList.indexWhere((s) => s.id == item.id);
@@ -233,7 +237,8 @@ class ScheduleRepository {
         'category': isCourse ? 'Kuliah' : (isMeeting ? 'Meeting' : 'External'),
         'location': item.location ?? '',
         'notes': item.notes ?? '',
-        if (item.meetingUrl != null && item.meetingUrl!.isNotEmpty) 'meetingUrl': item.meetingUrl,
+        'meetingUrl': item.meetingUrl ?? '',
+        'meeting_url': item.meetingUrl ?? '',
         if (item.teamName != null && item.teamName!.isNotEmpty) 'teamName': item.teamName,
       };
 
@@ -243,6 +248,9 @@ class ScheduleRepository {
           var serverItem = ScheduleModel.fromMap(response['data'] as Map<String, dynamic>);
           if (item.teamName != null && item.teamName!.isNotEmpty) {
             serverItem = serverItem.copyWith(teamName: item.teamName);
+          }
+          if (!serverItem.hasMeetingUrl && item.hasMeetingUrl) {
+            serverItem = serverItem.copyWith(meetingUrl: item.meetingUrl);
           }
           final updatedList = List<ScheduleModel>.from(schedulesNotifier.value);
           final idx = updatedList.indexWhere((s) => s.id == item.id);

@@ -288,9 +288,19 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
 
     if (!mounted) return;
 
-    final meetingUrlValue = _meetingUrlController.text.trim().isNotEmpty
-        ? _meetingUrlController.text.trim()
-        : null;
+    final rawMeetingUrl = _meetingUrlController.text.trim();
+    if (!ScheduleModel.isValidMeetingUrl(rawMeetingUrl)) {
+      setState(() => _showAdditionalDetails = true);
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Invalid Meeting Link',
+        message:
+            'Please enter a valid meeting link starting with http:// or https://, or leave it empty.',
+      );
+      return;
+    }
+
+    final meetingUrlValue = ScheduleModel.normalizeMeetingUrl(rawMeetingUrl);
     final notesValue = _notesController.text.trim().isNotEmpty
         ? _notesController.text.trim()
         : null;
@@ -317,6 +327,7 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
         teamName: teamNameValue,
         location: locationValue,
         meetingUrl: meetingUrlValue,
+        clearMeetingUrl: meetingUrlValue == null,
         date: _selectedDate,
         timeStart: _formatTime(_startTime),
         timeEnd: _formatTime(_endTime),

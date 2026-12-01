@@ -5,6 +5,7 @@ abstract class Agenda {
   final DateTime endTime;
   final String location;
   final String agendaType;
+  final String? meetingUrl;
 
   Agenda({
     required this.agendaId,
@@ -13,6 +14,7 @@ abstract class Agenda {
     required this.endTime,
     required this.location,
     required this.agendaType,
+    this.meetingUrl,
   });
 
   int getDurationMinutes() {

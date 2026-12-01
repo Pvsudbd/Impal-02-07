@@ -22,7 +22,7 @@ class DesktopStatsPanel extends StatefulWidget {
   final int personalTaskCount;
   final VoidCallback onScheduleSeeAllTap;
   final ValueChanged<ScheduleModel> onEditSchedule;
-  final ValueChanged<ScheduleModel> onDeleteSchedule;
+  final ValueChanged<ScheduleModel>? onDeleteSchedule;
   final ValueChanged<ScheduleModel> onToggleScheduleAlert;
   final VoidCallback onSmartPriorityTap;
 
@@ -37,7 +37,7 @@ class DesktopStatsPanel extends StatefulWidget {
     required this.personalTaskCount,
     required this.onScheduleSeeAllTap,
     required this.onEditSchedule,
-    required this.onDeleteSchedule,
+    this.onDeleteSchedule,
     required this.onToggleScheduleAlert,
     required this.onSmartPriorityTap,
   });
@@ -378,7 +378,9 @@ class _DesktopStatsPanelState extends State<DesktopStatsPanel> {
               isLast: true,
               onTap: () => widget.onEditSchedule(item),
               onEdit: () => widget.onEditSchedule(item),
-              onDelete: () => widget.onDeleteSchedule(item),
+              onDelete: widget.onDeleteSchedule != null
+                  ? () => widget.onDeleteSchedule!(item)
+                  : null,
               onToggleAlert: () => widget.onToggleScheduleAlert(item),
             ),
           ],

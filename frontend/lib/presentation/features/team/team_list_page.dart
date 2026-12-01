@@ -6,7 +6,6 @@ import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../schedule/models/schedule_model.dart';
 import '../schedule/models/schedule_repository.dart';
-import '../schedule/pop_up_konfirmasi_delete.dart';
 import '../schedule/schedule_page.dart';
 import '../dashboard/home_page.dart';
 import '../task/task_page.dart';
@@ -226,27 +225,6 @@ class _TeamListContentViewState extends State<TeamListContentView> {
     }
   }
 
-  void _deleteSchedule(ScheduleModel item) async {
-    final isMeeting = item.type.toLowerCase() == 'meeting';
-    final confirmed = await PopUpKonfirmasiDelete.show(
-      context,
-      title: isMeeting ? 'Delete Meeting?' : 'Delete Schedule?',
-      message: isMeeting
-          ? 'Are you sure you want to delete this meeting? This action cannot be undone.'
-          : 'Are you sure you want to delete this schedule? This action cannot be undone.',
-    );
-    if (confirmed == true) {
-      await ScheduleRepository().deleteSchedule(item.id);
-      if (mounted) {
-        if (isMeeting) {
-          PopUpPemberitahuan.meetingDeleted(context);
-        } else {
-          PopUpPemberitahuan.scheduleDeleted(context);
-        }
-      }
-    }
-  }
-
   void _openAddTeamSchedule() async {
     final result = await PopUpCreateMeeting.show(context);
     if (result != null && mounted) {
@@ -297,7 +275,6 @@ class _TeamListContentViewState extends State<TeamListContentView> {
                   onActionTap: _openSchedulePage,
                   onAddScheduleTap: _openAddTeamSchedule,
                   onEditSchedule: _openEditSchedule,
-                  onDeleteSchedule: _deleteSchedule,
                 ),
                 const SizedBox(height: 16),
                 Padding(

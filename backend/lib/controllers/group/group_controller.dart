@@ -925,15 +925,19 @@ class GroupController {
                   'Online')
               .toString()
               .trim();
+      final meetingUrl =
+          (body['meetingUrl'] ?? body['meeting_url'])?.toString().trim();
 
       if (title == null || title.isEmpty || startTime == null) {
         return _badRequest(
           'Field wajib diisi: meetingTitle dan startTime (format ISO8601).',
         );
       }
-      if (title.length > 100 || location.length > 100) {
+      if (title.length > 100 ||
+          location.length > 100 ||
+          (meetingUrl != null && meetingUrl.length > 255)) {
         return _badRequest(
-          'Panjang meetingTitle dan platformLocation maksimal 100 karakter.',
+          'Panjang meetingTitle & platformLocation maksimal 100 karakter, dan meetingUrl maksimal 255 karakter.',
         );
       }
 
@@ -944,6 +948,7 @@ class GroupController {
         description: (body['description'] ?? '').toString(),
         startTime: startTime,
         platformLocation: location.isEmpty ? 'Online' : location,
+        meetingUrl: meetingUrl,
       );
 
       return Response(
@@ -1009,6 +1014,17 @@ class GroupController {
         }
       }
 
+      final hasMeetingUrlKey =
+          body.containsKey('meetingUrl') || body.containsKey('meeting_url');
+      String? meetingUrl;
+      if (hasMeetingUrlKey) {
+        meetingUrl =
+            (body['meetingUrl'] ?? body['meeting_url'])?.toString().trim();
+        if (meetingUrl != null && meetingUrl.length > 255) {
+          return _badRequest('Panjang meetingUrl maksimal 255 karakter.');
+        }
+      }
+
       final updated = await GroupRepository.updateMeeting(
         idGroup: idGroup,
         idMeeting: idMeeting,
@@ -1019,6 +1035,9 @@ class GroupController {
             : null,
         startTime: startTime,
         platformLocation: location,
+        meetingUrl: meetingUrl,
+        clearMeetingUrl:
+            hasMeetingUrlKey && (meetingUrl == null || meetingUrl.isEmpty),
       );
 
       return Response.ok(

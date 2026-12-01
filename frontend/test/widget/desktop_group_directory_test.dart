@@ -344,11 +344,11 @@ void main() {
         );
         expect(
           find.byKey(const ValueKey('desktop_team_edit_meeting_btn')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.byKey(const ValueKey('desktop_team_delete_meeting_btn')),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.byKey(const ValueKey('desktop_team_join_discord_btn')),

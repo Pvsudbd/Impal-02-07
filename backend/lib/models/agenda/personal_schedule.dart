@@ -14,6 +14,7 @@ class PersonalSchedule extends Agenda {
     required super.endTime,
     required super.agendaType,
     super.location = '',
+    super.meetingUrl,
     required this.date,
     required this.category,
     this.notes,
@@ -63,6 +64,7 @@ class PersonalSchedule extends Agenda {
       date: parseDate(row['date']),
       category: row['category']?.toString() ?? 'Personal',
       location: row['location']?.toString() ?? '',
+      meetingUrl: row['meeting_url']?.toString(),
       notes: row['notes']?.toString(),
     );
   }
@@ -97,6 +99,8 @@ class PersonalSchedule extends Agenda {
       'date': fmtDate(date),
       'category': category,
       'location': location,
+      'meetingUrl': meetingUrl,
+      'meeting_url': meetingUrl,
       'notes': notes,
       'repeat': false,
     };
@@ -109,7 +113,7 @@ class PersonalSchedule extends Agenda {
   // Database operations
   static Future<List<PersonalSchedule>> findByUser(String idUser) async {
     const sql = '''
-      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type,
+      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,
              ps.date, ps.category, ps.location, ps.notes
       FROM agenda a
       JOIN personal_schedule ps ON a.id_agenda = ps.id_agenda
@@ -130,7 +134,7 @@ class PersonalSchedule extends Agenda {
     String idUser,
   ) async {
     const sql = '''
-      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type,
+      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,
              ps.date, ps.category, ps.location, ps.notes
       FROM agenda a
       JOIN personal_schedule ps ON a.id_agenda = ps.id_agenda
@@ -156,6 +160,7 @@ class PersonalSchedule extends Agenda {
     required String date,
     required String category,
     String? location,
+    String? meetingUrl,
     String? notes,
   }) async {
     final safeTitle = title.trim().length > 150
@@ -168,12 +173,18 @@ class PersonalSchedule extends Agenda {
     final safeLocation = rawLocation.length > 100
         ? rawLocation.substring(0, 100)
         : rawLocation;
+    final rawMeetingUrl = (meetingUrl ?? '').trim();
+    final safeMeetingUrl = rawMeetingUrl.isEmpty
+        ? null
+        : (rawMeetingUrl.length > 255
+            ? rawMeetingUrl.substring(0, 255)
+            : rawMeetingUrl);
 
     await Database.transaction((tx) async {
       await tx.query(
         '''
-        INSERT INTO agenda (id_agenda, id_user, title, start_time, end_time, agenda_type, created_at, updated_at)
-        VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'PERSONAL', NOW(), NOW())
+        INSERT INTO agenda (id_agenda, id_user, title, start_time, end_time, agenda_type, meeting_url, created_at, updated_at)
+        VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'PERSONAL', :meetingUrl, NOW(), NOW())
         ''',
         {
           'idAgenda': idAgenda,
@@ -181,6 +192,7 @@ class PersonalSchedule extends Agenda {
           'title': safeTitle,
           'startTime': startTime,
           'endTime': endTime,
+          'meetingUrl': safeMeetingUrl,
         },
       );
 
@@ -210,6 +222,8 @@ class PersonalSchedule extends Agenda {
     String? date,
     String? category,
     String? location,
+    String? meetingUrl,
+    bool clearMeetingUrl = false,
     String? notes,
   }) async {
     // BOLA / IDOR Protection: verify ownership before update
@@ -246,6 +260,19 @@ class PersonalSchedule extends Agenda {
       if (endTime != null) {
         agendaUpdates.add('end_time = :endTime::time');
         agendaParams['endTime'] = endTime;
+      }
+      if (clearMeetingUrl) {
+        agendaUpdates.add('meeting_url = NULL');
+      } else if (meetingUrl != null) {
+        final trimmedUrl = meetingUrl.trim();
+        if (trimmedUrl.isEmpty) {
+          agendaUpdates.add('meeting_url = NULL');
+        } else {
+          agendaUpdates.add('meeting_url = :meetingUrl');
+          agendaParams['meetingUrl'] = trimmedUrl.length > 255
+              ? trimmedUrl.substring(0, 255)
+              : trimmedUrl;
+        }
       }
 
       if (agendaUpdates.isNotEmpty) {

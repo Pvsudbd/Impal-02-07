@@ -213,30 +213,16 @@ class ImpalScheduleCard extends StatelessWidget {
                               ),
                             ),
 
-                            // Quick Actions if provided (Edit & Delete) and Join Call Pill
-                            if (schedule.hasMeetingUrl || onEdit != null || onDelete != null)
+                            // Quick Actions if provided (Delete) and Join Call Pill
+                            if (schedule.hasMeetingUrl || onDelete != null)
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   if (schedule.hasMeetingUrl) ...[
                                     _buildJoinCallButton(context),
-                                    if (onEdit != null || onDelete != null) const SizedBox(width: 8),
+                                    if (onDelete != null) const SizedBox(width: 8),
                                   ],
-                                  if (onEdit != null)
-                                    InkWell(
-                                      onTap: onEdit,
-                                      borderRadius: BorderRadius.circular(6),
-                                      child: const Padding(
-                                        padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                        child: Icon(
-                                          Icons.edit_outlined,
-                                          color: Color(0xFF8E95A5),
-                                          size: 15,
-                                        ),
-                                      ),
-                                    ),
-                                  if (onDelete != null) ...[
-                                    const SizedBox(width: 4),
+                                  if (onDelete != null)
                                     InkWell(
                                       onTap: onDelete,
                                       borderRadius: BorderRadius.circular(6),
@@ -249,7 +235,6 @@ class ImpalScheduleCard extends StatelessWidget {
                                         ),
                                       ),
                                     ),
-                                  ],
                                 ],
                               ),
                           ],

@@ -13,7 +13,7 @@ class HomeScheduleSection extends StatelessWidget {
   final List<ScheduleItem> fallbackSchedules;
   final VoidCallback onSeeAll;
   final void Function(ScheduleModel) onEditSchedule;
-  final void Function(ScheduleModel) onDeleteSchedule;
+  final void Function(ScheduleModel)? onDeleteSchedule;
   final void Function(ScheduleModel)? onToggleAlert;
   final double horizontalPadding;
 
@@ -22,7 +22,7 @@ class HomeScheduleSection extends StatelessWidget {
     required this.fallbackSchedules,
     required this.onSeeAll,
     required this.onEditSchedule,
-    required this.onDeleteSchedule,
+    this.onDeleteSchedule,
     this.onToggleAlert,
     this.horizontalPadding = 0.0,
   });
@@ -155,9 +155,11 @@ class HomeScheduleSection extends StatelessWidget {
                   isLast: true,
                   enforceStandardHeight: true,
                   width: contentWidth,
-                  onTap: onSeeAll,
+                  onTap: () => onEditSchedule(sortedItems.first),
                   onEdit: () => onEditSchedule(sortedItems.first),
-                  onDelete: () => onDeleteSchedule(sortedItems.first),
+                  onDelete: onDeleteSchedule != null
+                      ? () => onDeleteSchedule!(sortedItems.first)
+                      : null,
                   onToggleAlert: onToggleAlert != null
                       ? () => onToggleAlert!(sortedItems.first)
                       : null,
@@ -171,9 +173,9 @@ class HomeScheduleSection extends StatelessWidget {
                 cardWidth: contentWidth,
                 cardSpacing: isFullBleed ? 8.0 : 12.0,
                 outerHorizontalPadding: horizontalPadding,
-                onCardTap: (s) => onSeeAll(),
+                onCardTap: (s) => onEditSchedule(s),
                 onEdit: (s) => onEditSchedule(s),
-                onDelete: (s) => onDeleteSchedule(s),
+                onDelete: onDeleteSchedule,
                 onToggleAlert: onToggleAlert,
               );
             }
