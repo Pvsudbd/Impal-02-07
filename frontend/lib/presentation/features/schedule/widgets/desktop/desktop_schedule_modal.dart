@@ -564,22 +564,16 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
                                 ],
                               ),
                             ),
-                            if (!widget.embeddedPanel) ...[
-                              const SizedBox(height: 20),
-                              _buildFooterActions(context),
-                            ],
                           ],
                         ),
                       ),
                     ),
                   ),
-        if (widget.embeddedPanel) ...[
-          const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
-            child: _buildFooterActions(context),
-          ),
-        ],
+        const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
+          child: _buildFooterActions(context),
+        ),
       ],
     );
 

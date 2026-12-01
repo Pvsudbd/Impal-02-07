@@ -163,11 +163,7 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
       );
     } else {
       _nameController = TextEditingController(text: widget.initialName);
-      _locationController = TextEditingController(
-        text: widget.initialLocation.isNotEmpty
-            ? widget.initialLocation
-            : 'Online / Google Meet',
-      );
+      _locationController = TextEditingController(text: widget.initialLocation);
       _meetingUrlController = TextEditingController();
       _descController = TextEditingController(text: widget.initialDescription);
       _selectedDate = widget.initialDate ?? DateTime.now();
@@ -542,21 +538,15 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
                     height: 0,
                   ),
                 ),
-                if (!widget.embeddedPanel) ...[
-                  const SizedBox(height: 20),
-                  _buildFooterActions(context),
-                ],
               ],
             ),
           ),
         ),
-        if (widget.embeddedPanel) ...[
-          const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
-            child: _buildFooterActions(context),
-          ),
-        ],
+        const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
+          child: _buildFooterActions(context),
+        ),
       ],
     );
 

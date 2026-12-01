@@ -50,6 +50,16 @@ Berlaku untuk seluruh halaman dan modal formulir (`Create`, `Edit`, `Auth`, `Set
    - Seluruh dropdown wajib menggunakan [`ImpalDropdownField`](../../frontend/lib/presentation/common_widgets/impal_dropdown_field.dart) atau [`AssigneeDropdown`](../../frontend/lib/presentation/features/team/widgets/assignee_dropdown.dart) (`460ms`, `OverlayPortal`, smart auto-flip ke atas, dan **`const ValueKey(...)`** agar tidak berkedip saat memilih item). Dilarang memakai `DropdownButtonFormField` bawaan.
 3. **Keselarasan Jadwal & Pertemuan:**
    - Form `Create Meeting` dan `Create Schedule` wajib memakai penamaan sub-judul yang seragam: `Meeting Title`, `Location / Room`, `Date`, `Time Duration` (`[Start] - [End]` dengan `FontFeature.tabularFigures()`), `Repeat Weekly`, dan `Additional Details` (`Meeting Link / URL (Optional)`, `Notes (Optional)`).
+4. **Urutan Field Baku (*Canonical Form Order*):**
+   - Seluruh form wajib mengikuti urutan logis dari atas ke bawah:
+     1. **Identitas Utama:** Tipe/Kategori (`Schedule Type`, `Task Category`) & Judul/Nama (`Course`, `Task Title`, `Task Name`, `Meeting Title`, `Schedule Title`, `Milestone Title`, `Team Name`, `Full Name`).
+     2. **Konteks Lokasi / Relasi / Kode:** `Location / Room`, `Team Meeting`, `Team Invite Code` (atau `Course` pada Personal Task).
+     3. **Waktu & Pengulangan:** `Date` / `Submission Deadline` / `General Deadline`, `Time Duration`, `Repeat Weekly`.
+     4. **Bobot / Pemilihan Item:** `Task Grade Weight`, `Assign To`, `Select Tasks to Include`.
+     5. **Field Opsional (`Additional Details` jika `>= 2` field):** Field opsional non-deskripsi (`Milestone (Optional)`, `Course Grading Rubric (Optional)`, `Meeting Link / URL (Optional)`, `Tags`) berada di atas, dan **`Description` / `Notes` / `Objective / Notes` / `Status / Bio` WAJIB selalu berada di posisi paling bawah** sebelum tombol aksi.
+5. **Tombol Submit & Delete Sticky di Bawah (*Sticky Footer Actions*):**
+   - Seluruh form (kecuali form Auth: Login, Register, Forgot Password, Reset Password) **wajib menempatkan tombol Submit & Delete secara sticky di bagian bawah** (`Scaffold.bottomNavigationBar` untuk halaman penuh atau di luar `Flexible`/`Expanded(SingleChildScrollView)` untuk modal/dialog), sehingga tidak ikut ter-scroll.
+   - **Mode Edit (`Delete` di Kiri `Submit` & Lebih Kecil):** Saat form berada di mode Edit, tombol **Delete** (`OutlinedButton` kompak berwarna `AppColors.primary`) **wajib diletakkan di sebelah kiri tombol Submit (`Save Changes`)** dalam satu `Row` dengan lebar lebih kecil (konten kompak + `SizedBox(width: 10..12)` + `Expanded` tombol Submit). Dilarang menaruh tombol Delete di dalam area scroll di bawah Submit.
 
 ---
 
@@ -69,5 +79,6 @@ Berlaku untuk seluruh halaman dan modal formulir (`Create`, `Edit`, `Auth`, `Set
 
 - **Dilarang** memakai `ValueKey` yang bergantung pada nilai terpilih (`ValueKey(selectedId)`) pada `ImpalDropdownField` karena memicu remount dan menghilangkan animasi tutup.
 - **Dilarang** menaruh field opsional di luar `Additional Details` apabila form memiliki `2` atau lebih field opsional.
+- **Dilarang** meletakkan `Description`, `Notes`, atau `Objective / Notes` di tengah form; field tersebut wajib selalu berada di posisi paling bawah.
 - **Dilarang** menggunakan `hintText` berawalan `"e.g."` atau kalimat tanpa `"..."` pada input teks.
 - **Dilarang** membuat form yang hanya mengubah state UI lokal tanpa memanggil API Backend Dart Frog dan menyimpan ke PostgreSQL.

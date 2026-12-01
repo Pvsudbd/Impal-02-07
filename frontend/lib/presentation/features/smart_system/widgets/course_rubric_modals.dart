@@ -287,15 +287,6 @@ class _CourseEditorDialogState extends State<CourseEditorDialog> {
               ),
             ),
           ],
-          if (!widget.embeddedPanel) ...[
-            SizedBox(height: context.rSpacing(20)),
-            _PrimarySubmitButton(
-              key: const ValueKey('save_course_btn'),
-              label: _isEditing ? 'Save Changes' : 'Add Course',
-              isLoading: _isSubmitting,
-              onPressed: _submit,
-            ),
-          ],
         ],
       ),
     );
@@ -369,7 +360,21 @@ class _CourseEditorDialogState extends State<CourseEditorDialog> {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: AppColors.borderSubtle, width: 1),
             ),
-            child: SingleChildScrollView(child: formBody),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(child: formBody),
+                ),
+                SizedBox(height: context.rSpacing(16)),
+                _PrimarySubmitButton(
+                  key: const ValueKey('save_course_btn'),
+                  label: _isEditing ? 'Save Changes' : 'Add Course',
+                  isLoading: _isSubmitting,
+                  onPressed: _submit,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -531,13 +536,17 @@ class _RubricComponentEditorDialogState
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: AppColors.borderSubtle, width: 1),
             ),
-            child: SingleChildScrollView(
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
                     _ModalHeader(
                       title: _isEditing
                           ? 'Edit Rubric Component'
@@ -757,22 +766,25 @@ class _RubricComponentEditorDialogState
                         ),
                       ),
                     ],
-                    SizedBox(height: context.rSpacing(20)),
-                    _PrimarySubmitButton(
-                      key: const ValueKey('save_rubric_component_btn'),
-                      label: _isEditing ? 'Save Changes' : 'Add Component',
-                      isLoading: _isSubmitting,
-                      isDisabled: exceedsCap,
-                      onPressed: _submit,
-                    ),
                   ],
                 ),
               ),
             ),
           ),
-        ),
+          SizedBox(height: context.rSpacing(16)),
+          _PrimarySubmitButton(
+            key: const ValueKey('save_rubric_component_btn'),
+            label: _isEditing ? 'Save Changes' : 'Add Component',
+            isLoading: _isSubmitting,
+            isDisabled: exceedsCap,
+            onPressed: _submit,
+          ),
+        ],
       ),
-    );
+    ),
+  ),
+),
+);
   }
 }
 
@@ -978,11 +990,15 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: AppColors.borderSubtle, width: 1),
             ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                   _ModalHeader(
                     title: _isTeamFocused
                         ? 'Sync Team Grading Rubric'
@@ -1168,20 +1184,23 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
                       },
                     ),
                   ],
-                  SizedBox(height: context.rSpacing(20)),
-                  _PrimarySubmitButton(
-                    key: const ValueKey('confirm_assign_rubric_btn'),
-                    label: _isTeamFocused ? 'Sync Grading Rubric' : 'Save Assignment',
-                    isLoading: _isSubmitting,
-                    onPressed: _submit,
-                  ),
                 ],
               ),
             ),
           ),
-        ),
+          SizedBox(height: context.rSpacing(16)),
+          _PrimarySubmitButton(
+            key: const ValueKey('confirm_assign_rubric_btn'),
+            label: _isTeamFocused ? 'Sync Grading Rubric' : 'Save Assignment',
+            isLoading: _isSubmitting,
+            onPressed: _submit,
+          ),
+        ],
       ),
-    );
+    ),
+  ),
+),
+);
   }
 }
 

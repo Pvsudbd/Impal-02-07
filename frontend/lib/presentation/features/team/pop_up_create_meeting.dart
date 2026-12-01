@@ -180,11 +180,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
       );
     } else {
       _nameController = TextEditingController(text: widget.initialName);
-      _locationController = TextEditingController(
-        text: widget.initialLocation.isNotEmpty
-            ? widget.initialLocation
-            : 'Online / Google Meet',
-      );
+      _locationController = TextEditingController(text: widget.initialLocation);
       _meetingUrlController = TextEditingController();
       _descController = TextEditingController(text: widget.initialDescription);
       _selectedDate = widget.initialDate ?? DateTime.now();
@@ -786,37 +782,60 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                   const SizedBox(height: 24),
 
                   // 7. Submit Button
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      key: const ValueKey('create_meeting_submit_button'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                  const SizedBox(height: 16),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+          decoration: const BoxDecoration(
+            color: AppColors.bgPrimary,
+            border: Border(
+              top: BorderSide(color: AppColors.borderSubtle, width: 0.8),
+            ),
+          ),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 500),
+              child: Row(
+                children: [
+                  if (isEdit) ...[
+                    _buildDeleteButton(),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: ElevatedButton(
+                        key: const ValueKey('create_meeting_submit_button'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
-                      ),
-                      onPressed: _handleSave,
-                      child: Text(
-                        isEdit ? 'Save Changes' : 'Create Meeting',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.15,
+                        onPressed: _handleSave,
+                        child: Text(
+                          isEdit ? 'Save Changes' : 'Create Meeting',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.15,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                  if (isEdit) ...[
-                    const SizedBox(height: 12),
-                    _buildDeleteButton(),
-                  ],
-                  const SizedBox(height: 24),
                 ],
               ),
             ),
@@ -995,28 +1014,23 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
 
   Widget _buildDeleteButton() {
     return SizedBox(
-      width: double.infinity,
       height: 48,
-      child: OutlinedButton.icon(
+      child: OutlinedButton(
         onPressed: _handleDelete,
-        icon: const Icon(
-          Icons.delete_outline_rounded,
-          color: Color(0xFFFF5E4D),
-          size: 18,
-        ),
-        label: const Text(
-          'Delete Meeting',
-          style: TextStyle(
-            color: Color(0xFFFF5E4D),
-            fontSize: 14,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-          ),
-        ),
         style: OutlinedButton.styleFrom(
           side: const BorderSide(color: Color(0xFFFF5E4D), width: 1),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        child: const Text(
+          'Delete',
+          style: TextStyle(
+            color: Color(0xFFFF5E4D),
+            fontSize: 13,
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),

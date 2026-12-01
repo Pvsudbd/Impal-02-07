@@ -230,84 +230,96 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
                 ),
               ],
             ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeaderRow(context),
-                  SizedBox(height: sectionGap),
-                  _buildFieldLabel(context, 'Team Name'),
-                  const SizedBox(height: 6),
-                  _buildTextField(
-                    controller: _nameController,
-                    hint: 'Enter team name...',
-                    maxLength: 50,
-                  ),
-                  SizedBox(height: sectionGap),
-                  _buildInviteCodeHeader(context),
-                  const SizedBox(height: 6),
-                  _buildInviteCodeBox(context),
-                  SizedBox(height: sectionGap),
-                  FormAdditionalDetailsSection(
-                    toggleKey:
-                        const ValueKey('create_team_additional_details_toggle'),
-                    isExpanded: _showAdditionalDetails,
-                    onToggle: () => setState(
-                      () => _showAdditionalDetails = !_showAdditionalDetails,
-                    ),
-                    summaryParts: [
-                      if (_descController.text.trim().isNotEmpty) 'Description',
-                      if (_selectedCourseId != null) 'Rubric',
-                    ],
-                    titleFontSize: context.rFont(13, min: 11.5, max: 14.5),
-                    subtitleFontSize: context.rFont(11, min: 10, max: 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(height: 10),
-                        _buildFieldLabel(context, 'Description (Optional)'),
+                        _buildHeaderRow(context),
+                        SizedBox(height: sectionGap),
+                        _buildFieldLabel(context, 'Team Name'),
                         const SizedBox(height: 6),
                         _buildTextField(
-                          controller: _descController,
-                          hint: 'Add team description...',
-                          maxLength: 250,
-                          maxLines: 3,
+                          controller: _nameController,
+                          hint: 'Enter team name...',
+                          maxLength: 50,
                         ),
                         SizedBox(height: sectionGap),
-                        _buildRubricLinkSection(context),
+                        _buildInviteCodeHeader(context),
+                        const SizedBox(height: 6),
+                        _buildInviteCodeBox(context),
+                        SizedBox(height: sectionGap),
+                        FormAdditionalDetailsSection(
+                          toggleKey: const ValueKey(
+                              'create_team_additional_details_toggle'),
+                          isExpanded: _showAdditionalDetails,
+                          onToggle: () => setState(
+                            () => _showAdditionalDetails =
+                                !_showAdditionalDetails,
+                          ),
+                          summaryParts: [
+                            if (_descController.text.trim().isNotEmpty)
+                              'Description',
+                            if (_selectedCourseId != null) 'Rubric',
+                          ],
+                          titleFontSize:
+                              context.rFont(13, min: 11.5, max: 14.5),
+                          subtitleFontSize:
+                              context.rFont(11, min: 10, max: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(height: 10),
+                              _buildRubricLinkSection(context),
+                              SizedBox(height: sectionGap),
+                              _buildFieldLabel(
+                                  context, 'Description (Optional)'),
+                              const SizedBox(height: 6),
+                              _buildTextField(
+                                controller: _descController,
+                                hint: 'Add team description...',
+                                maxLength: 250,
+                                maxLines: 3,
+                              ),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                  SizedBox(height: isMobile ? 18 : 22),
-                  SizedBox(
-                    width: double.infinity,
-                    height: isMobile ? 44 : 46,
-                    child: ElevatedButton(
-                      key: const ValueKey('create_team_submit_button'),
-                      onPressed: _handleCreate,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                ),
+                SizedBox(height: isMobile ? 16 : 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: isMobile ? 44 : 46,
+                  child: ElevatedButton(
+                    key: const ValueKey('create_team_submit_button'),
+                    onPressed: _handleCreate,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
-                        widget.buttonLabel,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: context.rFont(14.5, min: 13.5, max: 15.5),
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
-                        ),
+                    ),
+                    child: Text(
+                      widget.buttonLabel,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: context.rFont(14.5, min: 13.5, max: 15.5),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

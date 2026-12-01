@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/form_additional_details_section.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
 import '../../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
@@ -85,6 +86,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   int? _customWeightPercent;
   List<String> _selectedTagLabels = [];
   final CourseRubricRepository _rubricRepo = CourseRubricRepository();
+  bool _showAdditionalDetails = false;
   bool _isSubmitting = false;
 
   bool get _isEditing => widget.task != null;
@@ -150,6 +152,8 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
       _isAutomaticWeight = true;
       _isAlertEnabled = true;
     }
+    _showAdditionalDetails =
+        _notesController.text.trim().isNotEmpty || _selectedTagLabels.isNotEmpty;
     _titleController.addListener(_onTitleChanged);
   }
 
@@ -486,14 +490,36 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
                   SizedBox(height: context.rSpacing(14)),
                   _buildTaskGradeWeightSection(context, duration),
                   SizedBox(height: context.rSpacing(14)),
-                  TaskTagSelectorSection(
-                    selectedTags: _selectedTagLabels,
-                    darkSurface: !widget.embeddedPanel,
-                    onTagsChanged: (next) =>
-                        setState(() => _selectedTagLabels = next),
+                  FormAdditionalDetailsSection(
+                    toggleKey: const ValueKey(
+                        'desktop_task_additional_details_toggle'),
+                    isExpanded: _showAdditionalDetails,
+                    onToggle: () => setState(
+                      () => _showAdditionalDetails = !_showAdditionalDetails,
+                    ),
+                    summaryParts: [
+                      if (_selectedTagLabels.isNotEmpty)
+                        '${_selectedTagLabels.length} tag${_selectedTagLabels.length > 1 ? 's' : ''}',
+                      if (_notesController.text.trim().isNotEmpty) 'Notes',
+                    ],
+                    titleFontSize: context.rFont(13, min: 11.5, max: 14.5),
+                    subtitleFontSize: context.rFont(11, min: 10, max: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(height: context.rSpacing(12)),
+                        TaskTagSelectorSection(
+                          selectedTags: _selectedTagLabels,
+                          darkSurface: !widget.embeddedPanel,
+                          onTagsChanged: (next) =>
+                              setState(() => _selectedTagLabels = next),
+                        ),
+                        SizedBox(height: context.rSpacing(14)),
+                        _buildNotesField(context),
+                      ],
+                    ),
                   ),
-                  SizedBox(height: context.rSpacing(14)),
-                  _buildNotesField(context),
                 ],
               ),
             ),

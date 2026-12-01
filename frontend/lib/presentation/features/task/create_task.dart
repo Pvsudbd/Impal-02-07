@@ -664,12 +664,6 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                       height: 0,
                     ),
                   ),
-                  if (_isEditing &&
-                      widget.targetTask != null &&
-                      !widget.targetTask!.isTeamTask) ...[
-                    SizedBox(height: context.rSpacing(16)),
-                    _buildDeleteButton(context),
-                  ],
                 ],
               ),
             ),
@@ -685,7 +679,17 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
               context.rSpacing(20),
               context.rSpacing(14),
             ),
-            child: _buildSubmitButton(context),
+            child: Row(
+              children: [
+                if (_isEditing &&
+                    widget.targetTask != null &&
+                    !widget.targetTask!.isTeamTask) ...[
+                  _buildDeleteButton(context),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(child: _buildSubmitButton(context)),
+              ],
+            ),
           ),
         ),
       ),
@@ -1039,9 +1043,8 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
 
   Widget _buildDeleteButton(BuildContext context) {
     return SizedBox(
-      width: double.infinity,
       height: 48,
-      child: OutlinedButton.icon(
+      child: OutlinedButton(
         onPressed: () async {
           final confirmed = await PopUpKonfirmasiDelete.show(
             context,
@@ -1070,24 +1073,20 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
             }
           }
         },
-        icon: const Icon(
-          Icons.delete_outline_rounded,
-          color: Color(0xFFFF5E4D),
-          size: 18,
-        ),
-        label: const Text(
-          'Delete Task',
-          style: TextStyle(
-            color: Color(0xFFFF5E4D),
-            fontSize: 14,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-          ),
-        ),
         style: OutlinedButton.styleFrom(
           side: const BorderSide(color: Color(0xFFFF5E4D), width: 1),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        child: const Text(
+          'Delete',
+          style: TextStyle(
+            color: Color(0xFFFF5E4D),
+            fontSize: 13,
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),
