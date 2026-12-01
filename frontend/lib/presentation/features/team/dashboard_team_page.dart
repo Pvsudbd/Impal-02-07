@@ -481,29 +481,36 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
+          padding: const EdgeInsets.fromLTRB(0, 14, 0, 96),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
-              TeamDashboardHeader(
-                userName: widget.userName,
-                teamName: widget.teamName,
-                teamCode: widget.teamCode,
-                memberColors: _teamMembers.length > 1
-                    ? _teamMembers.map((m) => m.avatarColor).toList()
-                    : (widget.memberColors.length > 1
-                        ? widget.memberColors
-                        : (_teamMembers.isNotEmpty
-                            ? _teamMembers.map((m) => m.avatarColor).toList()
-                            : widget.memberColors)),
-                showBackButton: Navigator.of(context).canPop() || widget.onBack != null,
-                onBack: widget.onBack,
-                onMembersTap: _showTeamMembersModal,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: TeamDashboardHeader(
+                  userName: widget.userName,
+                  teamName: widget.teamName,
+                  teamCode: widget.teamCode,
+                  memberColors: _teamMembers.length > 1
+                      ? _teamMembers.map((m) => m.avatarColor).toList()
+                      : (widget.memberColors.length > 1
+                          ? widget.memberColors
+                          : (_teamMembers.isNotEmpty
+                              ? _teamMembers.map((m) => m.avatarColor).toList()
+                              : widget.memberColors)),
+                  showBackButton: Navigator.of(context).canPop() || widget.onBack != null,
+                  onBack: widget.onBack,
+                  onMembersTap: _showTeamMembersModal,
+                ),
               ),
               const SizedBox(height: 12),
-              _buildMobileTeamRubricSyncBanner(context),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _buildMobileTeamRubricSyncBanner(context),
+              ),
               const SizedBox(height: 16),
               TeamScheduleSection(
                 isDashboard: true,
+                horizontalPadding: 20.0,
                 teamName: widget.teamName,
                 teamCode: _teamLookupKey,
                 meetings: _teamTaskRepository.getMeetings(_teamLookupKey),
@@ -512,19 +519,25 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
                 onDeleteSchedule: _deleteSchedule,
               ),
               const SizedBox(height: 16),
-              TeamMilestonesSection(
-                milestones: _teamTaskRepository.getMilestones(_teamLookupKey),
-                allTasks: _teamTaskRepository.getTasks(_teamLookupKey),
-                selectedMilestoneId: _selectedMilestoneId,
-                onMilestoneSelected: _toggleMilestoneSelection,
-                onAddMilestone: _openCreateMilestone,
-                onEditMilestone: _openEditMilestone,
-                onDeleteMilestone: _deleteMilestone,
-                scrollController: _milestonesScrollController,
-                firstActiveMilestoneKey: _firstActiveMilestoneKey,
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: TeamMilestonesSection(
+                  milestones: _teamTaskRepository.getMilestones(_teamLookupKey),
+                  allTasks: _teamTaskRepository.getTasks(_teamLookupKey),
+                  selectedMilestoneId: _selectedMilestoneId,
+                  onMilestoneSelected: _toggleMilestoneSelection,
+                  onAddMilestone: _openCreateMilestone,
+                  onEditMilestone: _openEditMilestone,
+                  onDeleteMilestone: _deleteMilestone,
+                  scrollController: _milestonesScrollController,
+                  firstActiveMilestoneKey: _firstActiveMilestoneKey,
+                ),
               ),
               const SizedBox(height: 16),
-              _buildTeamTaskSection(),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: _buildTeamTaskSection(),
+              ),
             ]),
           ),
         ),

@@ -618,7 +618,7 @@ void main() {
       );
       final teamHeading = await measureHeading(
         teamTopMock(),
-        "Team's Schedule",
+        "Team's schedule",
         size,
       );
       final scheduleHeading = await measureHeading(

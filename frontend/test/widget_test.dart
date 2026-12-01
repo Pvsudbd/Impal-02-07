@@ -161,7 +161,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text("Team's Schedule"), findsOneWidget);
+    expect(find.text("Team's schedule"), findsOneWidget);
     expect(find.text('MEETING IMPAL'), findsOneWidget);
     expect(find.text('Discord - Group IMPAL'), findsOneWidget);
     expect(find.text('Tomorrow • 19:00 - 20:30 WIB'), findsOneWidget);
@@ -186,7 +186,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.groups_outlined));
     await tester.pumpAndSettle();
 
-    expect(find.text("Team's Schedule"), findsOneWidget);
+    expect(find.text("Team's schedule"), findsOneWidget);
     expect(find.text('Kelompok - IMPAL'), findsOneWidget);
   });
 
@@ -1035,7 +1035,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify dynamic schedule title, location, and time from repository
-    expect(find.text("Team's Schedule"), findsOneWidget);
+    expect(find.text("Team's schedule"), findsOneWidget);
     expect(find.text('SPRINT RETROSPECTIVE IMPAL'), findsOneWidget);
     expect(find.text('Ruang Lab 2 TULT'), findsOneWidget);
     expect(find.text('Today • 14:00 - 16:00 WIB'), findsOneWidget);
@@ -1161,7 +1161,7 @@ void main() {
     expect(find.text('7X29'), findsOneWidget);
 
     // Verifikasi Section Header
-    expect(find.text("Team's Schedule"), findsOneWidget);
+    expect(find.text("Team's schedule"), findsOneWidget);
     expect(find.text('Team Task'), findsOneWidget);
 
     // Verifikasi Default Task
@@ -1261,7 +1261,7 @@ void main() {
 
     // Verifikasi sekarang berada di DashboardTeamPage
     expect(find.byType(DashboardTeamPage), findsOneWidget);
-    expect(find.text("Team's Schedule"), findsOneWidget);
+    expect(find.text("Team's schedule"), findsOneWidget);
     expect(find.text('Team Task'), findsOneWidget);
   });
 
@@ -1343,7 +1343,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text("Team's Schedule"), findsOneWidget);
+    expect(find.text("Team's schedule"), findsOneWidget);
     expect(find.text("+ Create Meeting"), findsOneWidget);
     expect(find.text("Team Task"), findsOneWidget);
 

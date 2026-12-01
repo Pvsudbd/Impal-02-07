@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
+import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../dashboard/home_page.dart';
 import '../dashboard/widgets/home_header.dart';
+import '../task/models/task_repository.dart';
 import 'detail_card_smart_priority.dart';
 import 'models/course_rubric_repository.dart';
 import 'models/smart_priority_model.dart';
@@ -107,111 +109,111 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
       (SmartPriorityLevel.low, 'Low', _repo.getCount(SmartPriorityLevel.low)),
     ];
 
-    final pageBody = Column(
-      children: [
-            // Unified HomeHeader Template (same as Home, Task, Team List & Schedule)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-              child: HomeHeader(
-                userName: widget.userName,
-                subtitle: 'AI Smart Priority',
-                showBackButton: !widget.isEmbedded,
-                onBack: widget.onBack,
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Top Mode Switcher (Priority Ranking | Course Rubrics)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: AppColors.bgCard,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.borderSubtle),
+    final pageBody = ImpalGooDropRefresh(
+      onRefresh: () async {
+        await Future.wait([
+          CourseRubricRepository().fetchCoursesFromApi(),
+          TaskRepository().fetchTasksFromApi(),
+        ]);
+        if (mounted) {
+          setState(() {});
+        }
+      },
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: ClampingScrollPhysics(),
+        ),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                // Unified HomeHeader Template (same as Home, Task, Team List & Schedule)
+                HomeHeader(
+                  userName: widget.userName,
+                  subtitle: 'AI Smart Priority',
+                  showBackButton: !widget.isEmbedded,
+                  onBack: widget.onBack,
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: InkWell(
-                        key: const ValueKey('smart_tab_ranking'),
-                        onTap: () => setState(() => _activeTab = 0),
-                        borderRadius: BorderRadius.circular(9),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          height: 40,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: _activeTab == 0
-                                ? AppColors.primary
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: Text(
-                            'Priority Ranking',
-                            style: TextStyle(
+                const SizedBox(height: 16),
+
+                // Top Mode Switcher (Priority Ranking | Course Rubrics)
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: AppColors.bgCard,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.borderSubtle),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          key: const ValueKey('smart_tab_ranking'),
+                          onTap: () => setState(() => _activeTab = 0),
+                          borderRadius: BorderRadius.circular(9),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
                               color: _activeTab == 0
-                                  ? Colors.white
-                                  : AppColors.textMuted,
-                              fontSize: context.rFont(12.5, min: 11, max: 14),
-                              fontWeight: FontWeight.w700,
+                                  ? AppColors.primary
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Text(
+                              'Priority Ranking',
+                              style: TextStyle(
+                                color: _activeTab == 0
+                                    ? Colors.white
+                                    : AppColors.textMuted,
+                                fontSize: context.rFont(12.5, min: 11, max: 14),
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    Expanded(
-                      child: InkWell(
-                        key: const ValueKey('smart_tab_rubrics'),
-                        onTap: () => setState(() => _activeTab = 1),
-                        borderRadius: BorderRadius.circular(9),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          height: 40,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: _activeTab == 1
-                                ? AppColors.primary
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: Text(
-                            'Course Rubrics',
-                            style: TextStyle(
+                      Expanded(
+                        child: InkWell(
+                          key: const ValueKey('smart_tab_rubrics'),
+                          onTap: () => setState(() => _activeTab = 1),
+                          borderRadius: BorderRadius.circular(9),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
                               color: _activeTab == 1
-                                  ? Colors.white
-                                  : AppColors.textMuted,
-                              fontSize: context.rFont(12.5, min: 11, max: 14),
-                              fontWeight: FontWeight.w700,
+                                  ? AppColors.primary
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Text(
+                              'Course Rubrics',
+                              style: TextStyle(
+                                color: _activeTab == 1
+                                    ? Colors.white
+                                    : AppColors.textMuted,
+                                fontSize: context.rFont(12.5, min: 11, max: 14),
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ),
-            SizedBox(height: context.rSpacing(10)),
+                SizedBox(height: context.rSpacing(10)),
 
-            // Main Scrollable Area
-            Expanded(
-              child: _activeTab == 1
-                  ? ListView(
-                      physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
-                      children: [
-                        const CourseRubricManagerPanel(
-                          showAddCourseButton: false,
-                        ),
-                        SizedBox(height: context.rSpacing(24)),
-                      ],
-                    )
-                  : ListView(
-                      physics: const BouncingScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
-                      children: [
+                if (_activeTab == 1) ...[
+                  const CourseRubricManagerPanel(
+                    showAddCourseButton: false,
+                  ),
+                  SizedBox(height: context.rSpacing(24)),
+                ] else ...[
                   // Engine Status Card (Tap to toggle Active/Inactive)
                   SmartEngineStatusCard(
                     isActive: _repo.isEngineActive,
@@ -308,10 +310,12 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
 
                   SizedBox(height: context.rSpacing(24)),
                 ],
-              ),
+              ]),
             ),
-          ],
-        );
+          ),
+        ],
+      ),
+    );
 
     if (widget.isEmbedded) {
       return pageBody;

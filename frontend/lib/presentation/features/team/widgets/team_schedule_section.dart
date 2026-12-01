@@ -17,6 +17,7 @@ class TeamScheduleSection extends StatelessWidget {
   final VoidCallback? onAddScheduleTap;
   final void Function(ScheduleModel) onEditSchedule;
   final void Function(ScheduleModel) onDeleteSchedule;
+  final double horizontalPadding;
 
   const TeamScheduleSection({
     super.key,
@@ -29,6 +30,7 @@ class TeamScheduleSection extends StatelessWidget {
     this.onAddScheduleTap,
     required this.onEditSchedule,
     required this.onDeleteSchedule,
+    this.horizontalPadding = 0.0,
   });
 
   String _formatScheduleTime(ScheduleModel schedule) {
@@ -190,68 +192,82 @@ class TeamScheduleSection extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableWidth = constraints.maxWidth;
+        final isFullBleed = horizontalPadding > 0.0;
+        final contentWidth =
+            (availableWidth - horizontalPadding * 2).clamp(0.0, double.infinity);
 
         Widget scheduleContent;
         if (teamSchedules.isEmpty) {
           scheduleContent = (isDashboard && isImpalFallback)
-              ? ImpalScheduleCard(
-                      schedule: ScheduleRepository.defaultTeamSchedule,
-                      isHorizontal: false,
-                      isLast: true,
-                      width: availableWidth,
-                      customTimeText: _formatScheduleTime(
-                          ScheduleRepository.defaultTeamSchedule),
-                      onEdit: () => onEditSchedule(
-                          ScheduleRepository.defaultTeamSchedule),
-                      onDelete: () => onDeleteSchedule(
-                          ScheduleRepository.defaultTeamSchedule),
-                    )
-                  : Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 20),
-                      decoration: BoxDecoration(
-                        color: AppColors.bgCard,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        children: [
-                          const Text(
-                            'No team schedules yet',
-                            style: TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 13,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w500,
-                            ),
+              ? Padding(
+                  padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                  child: ImpalScheduleCard(
+                    schedule: ScheduleRepository.defaultTeamSchedule,
+                    isHorizontal: false,
+                    isLast: true,
+                    enforceStandardHeight: true,
+                    width: contentWidth,
+                    customTimeText: _formatScheduleTime(
+                        ScheduleRepository.defaultTeamSchedule),
+                    onEdit: () => onEditSchedule(
+                        ScheduleRepository.defaultTeamSchedule),
+                    onDelete: () => onDeleteSchedule(
+                        ScheduleRepository.defaultTeamSchedule),
+                  ),
+                )
+              : Padding(
+                  padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 20),
+                    decoration: BoxDecoration(
+                      color: AppColors.bgCard,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      children: [
+                        const Text(
+                          'No team schedules yet',
+                          style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 13,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w500,
                           ),
-                          if (!isDashboard || showDashboardCreateButton) ...[
-                            const SizedBox(height: 8),
-                            GestureDetector(
-                              onTap: onAddScheduleTap ?? onActionTap,
-                              child: const Text(
-                                '+ Add Team Schedule',
-                                style: TextStyle(
-                                  color: AppColors.primaryLight,
-                                  fontSize: 12.5,
-                                  fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w600,
-                                ),
+                        ),
+                        if (!isDashboard || showDashboardCreateButton) ...[
+                          const SizedBox(height: 8),
+                          GestureDetector(
+                            onTap: onAddScheduleTap ?? onActionTap,
+                            child: const Text(
+                              '+ Add Team Schedule',
+                              style: TextStyle(
+                                color: AppColors.primaryLight,
+                                fontSize: 12.5,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                          ],
+                          ),
                         ],
-                      ),
-                    );
+                      ],
+                    ),
+                  ),
+                );
             } else if (teamSchedules.length == 1) {
-              scheduleContent = ImpalScheduleCard(
-                schedule: teamSchedules.first,
-                isHorizontal: false,
-                isLast: true,
-                width: availableWidth,
-                customTimeText: _formatScheduleTime(teamSchedules.first),
-                onEdit: () => onEditSchedule(teamSchedules.first),
-                onDelete: () => onDeleteSchedule(teamSchedules.first),
+              scheduleContent = Padding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                child: ImpalScheduleCard(
+                  schedule: teamSchedules.first,
+                  isHorizontal: false,
+                  isLast: true,
+                  enforceStandardHeight: true,
+                  width: contentWidth,
+                  customTimeText: _formatScheduleTime(teamSchedules.first),
+                  onEdit: () => onEditSchedule(teamSchedules.first),
+                  onDelete: () => onDeleteSchedule(teamSchedules.first),
+                ),
               );
             } else {
               scheduleContent = ImpalHorizontalScheduleList(
@@ -259,7 +275,9 @@ class TeamScheduleSection extends StatelessWidget {
                     ? const ValueKey('team_dashboard_schedules_horizontal_scroll')
                     : const ValueKey('team_schedules_horizontal_scroll'),
                 schedules: teamSchedules,
-                cardWidth: availableWidth,
+                cardWidth: contentWidth,
+                cardSpacing: isFullBleed ? 8.0 : 12.0,
+                outerHorizontalPadding: horizontalPadding,
                 customTimeFormatter: _formatScheduleTime,
                 onEdit: onEditSchedule,
                 onDelete: onDeleteSchedule,
@@ -269,8 +287,10 @@ class TeamScheduleSection extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ImpalSectionHeader(
-                  title: "Team's Schedule",
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
+                  child: ImpalSectionHeader(
+                    title: isDashboard ? "Team's Schedule" : "Team's schedule",
                   trailing: isDashboard
                       ? (showDashboardCreateButton
                           ? GestureDetector(
@@ -314,6 +334,7 @@ class TeamScheduleSection extends StatelessWidget {
                             ),
                           ),
                         ),
+                  ),
                 ),
                 SizedBox(height: context.rSpacing(10)),
                 scheduleContent,

@@ -191,6 +191,64 @@ void main() {
       await repository.deleteSchedule('home_snap_1');
       await repository.deleteSchedule('home_snap_2');
     });
+
+    testWidgets(
+        'TeamScheduleSection with horizontalPadding: 20.0 matches HomeScheduleSection card width and spacing',
+        (tester) async {
+      final now = DateTime.now();
+      final m1 = ScheduleModel(
+        id: 'team_home_parity_1',
+        title: 'Sprint Sync',
+        type: 'Meeting',
+        teamName: 'Kelompok Parity',
+        location: 'Room A',
+        date: now,
+        timeStart: '09:00',
+        timeEnd: '10:00',
+      );
+      final m2 = ScheduleModel(
+        id: 'team_home_parity_2',
+        title: 'Design Review',
+        type: 'Meeting',
+        teamName: 'Kelompok Parity',
+        location: 'Room B',
+        date: now,
+        timeStart: '11:00',
+        timeEnd: '12:00',
+      );
+
+      tester.view.physicalSize = const Size(390 * 2.0, 844 * 2.0);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TeamScheduleSection(
+              isDashboard: true,
+              horizontalPadding: 20.0,
+              teamName: 'Kelompok Parity',
+              meetings: [m1, m2],
+              onActionTap: () {},
+              onEditSchedule: (_) {},
+              onDeleteSchedule: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final cards = find.byType(ImpalScheduleCard);
+      expect(cards, findsNWidgets(2));
+
+      // Screen width 390 - 20*2 = 350 content width; spacing = 8.0 (full-bleed Home parity).
+      final firstSize = tester.getSize(cards.first);
+      final lastSize = tester.getSize(cards.last);
+      expect(firstSize.width, equals(350.0 + 8.0));
+      expect(lastSize.width, equals(350.0));
+      expect(firstSize.height, greaterThanOrEqualTo(ImpalScheduleCard.standardHorizontalCardHeight));
+    });
   });
 }
 

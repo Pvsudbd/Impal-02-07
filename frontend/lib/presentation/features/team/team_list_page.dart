@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
+import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../schedule/models/schedule_model.dart';
 import '../schedule/models/schedule_repository.dart';
@@ -12,6 +13,7 @@ import '../task/task_page.dart';
 import 'dashboard_team_page.dart';
 import 'models/team_model.dart';
 import 'models/team_repository.dart';
+import 'models/team_task_repository.dart';
 import 'pop_up_create_meeting.dart';
 import 'widgets/team_card.dart';
 import 'widgets/team_header.dart';
@@ -256,34 +258,57 @@ class _TeamListContentViewState extends State<TeamListContentView> {
 
   @override
   Widget build(BuildContext context) {
-    return CustomScrollView(
-      key: const ValueKey('team_list_scroll_view'),
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
-          sliver: SliverList(
-            delegate: SliverChildListDelegate([
-              TeamHeader(
-                userName: widget.userName,
-                subtitle: 'Team List',
-                showBackButton: widget.showBackButton,
-                onBack: widget.onBack,
-              ),
-              const SizedBox(height: 16),
-              TeamScheduleSection(
-                isDashboard: false,
-                onActionTap: _openSchedulePage,
-                onAddScheduleTap: _openAddTeamSchedule,
-                onEditSchedule: _openEditSchedule,
-                onDeleteSchedule: _deleteSchedule,
-              ),
-              const SizedBox(height: 16),
-              _buildTeamsSection(),
-            ]),
+    return ImpalGooDropRefresh(
+      onRefresh: () async {
+        await Future.wait([
+          TeamRepository().fetchTeamsFromApi().then((_) async {
+            await TeamTaskRepository().syncTeamsTasksIfNeeded(
+              TeamRepository().teams,
+              force: true,
+            );
+          }),
+          ScheduleRepository().fetchSchedulesFromApi(),
+        ]);
+        if (mounted) {
+          setState(() {});
+        }
+      },
+      child: CustomScrollView(
+        key: const ValueKey('team_list_scroll_view'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(0, 14, 0, 96),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: TeamHeader(
+                    userName: widget.userName,
+                    subtitle: 'Team List',
+                    showBackButton: widget.showBackButton,
+                    onBack: widget.onBack,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TeamScheduleSection(
+                  isDashboard: false,
+                  horizontalPadding: 20.0,
+                  onActionTap: _openSchedulePage,
+                  onAddScheduleTap: _openAddTeamSchedule,
+                  onEditSchedule: _openEditSchedule,
+                  onDeleteSchedule: _deleteSchedule,
+                ),
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: _buildTeamsSection(),
+                ),
+              ]),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -298,7 +323,7 @@ class _TeamListContentViewState extends State<TeamListContentView> {
             fontSize: 18,
             fontFamily: 'Inter',
             fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
+            letterSpacing: -0.04,
           ),
         ),
         const SizedBox(height: 10),
@@ -379,7 +404,7 @@ class _TeamListContentViewState extends State<TeamListContentView> {
                 }
               },
             ),
-            if (i < _teams.length - 1) const SizedBox(height: 12),
+            if (i < _teams.length - 1) const SizedBox(height: 10),
           ],
       ],
     );

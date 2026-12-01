@@ -9,6 +9,7 @@ import '../../../core/utils/responsive_context.dart';
 import '../../../core/widgets/desktop_slide_drawer_pane.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
+import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../auth/login_page.dart';
 import '../profile/models/user_profile_model.dart';
@@ -395,18 +396,35 @@ class _HomePageState extends State<HomePage> {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 600;
 
-    final dashboardContent = HomeParallaxScroll(
-      scrollViewKey: const ValueKey('home_dashboard_scroll'),
-      header: HomeHeader(userName: widget.userName),
-      scheduleSection: HomeScheduleSection(
-        horizontalPadding: 20.0,
-        fallbackSchedules: _schedules,
-        onSeeAll: () => _onTabSelected(3),
-        onEditSchedule: _openEditSchedule,
-        onDeleteSchedule: _deleteSchedule,
-        onToggleAlert: _toggleScheduleAlert,
+    final dashboardContent = ImpalGooDropRefresh(
+      onRefresh: () async {
+        await Future.wait([
+          ScheduleRepository().fetchSchedulesFromApi(),
+          TaskRepository().fetchTasksFromApi(),
+          CourseRubricRepository().fetchCoursesFromApi(),
+          TeamRepository()
+              .fetchTeamsFromApi()
+              .then((_) => _syncAssignedTeamTasksFromApi()),
+        ]);
+        if (mounted) {
+          _syncTasksFromRepo();
+          _syncTeamsFromRepo();
+          setState(() {});
+        }
+      },
+      child: HomeParallaxScroll(
+        scrollViewKey: const ValueKey('home_dashboard_scroll'),
+        header: HomeHeader(userName: widget.userName),
+        scheduleSection: HomeScheduleSection(
+          horizontalPadding: 20.0,
+          fallbackSchedules: _schedules,
+          onSeeAll: () => _onTabSelected(3),
+          onEditSchedule: _openEditSchedule,
+          onDeleteSchedule: _deleteSchedule,
+          onToggleAlert: _toggleScheduleAlert,
+        ),
+        ongoingSection: _buildOngoingTaskSection(),
       ),
-      ongoingSection: _buildOngoingTaskSection(),
     );
 
     final mobileTabIndex = _currentTab == 5

@@ -3,11 +3,14 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
+import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/impal_schedule_card.dart';
 import '../../common_widgets/impal_section_header.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../dashboard/home_page.dart';
 import '../profile/models/user_profile_model.dart';
+import '../team/models/team_repository.dart';
+import '../team/models/team_task_repository.dart';
 import 'models/schedule_model.dart';
 import 'models/schedule_repository.dart';
 import 'pop_up_konfirmasi_delete.dart';
@@ -422,10 +425,25 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           });
         }
 
-        return CustomScrollView(
-          controller: _scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
+        return ImpalGooDropRefresh(
+          onRefresh: () async {
+            await Future.wait([
+              ScheduleRepository().fetchSchedulesFromApi(),
+              TeamRepository().fetchTeamsFromApi().then((_) async {
+                await TeamTaskRepository().syncTeamsTasksIfNeeded(
+                  TeamRepository().teams,
+                  force: true,
+                );
+              }),
+            ]);
+            if (mounted) {
+              setState(() {});
+            }
+          },
+          child: CustomScrollView(
+            controller: _scrollController,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
               sliver: SliverList(
@@ -509,6 +527,7 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
               child: KeyboardBottomSpacer(minHeight: context.rSpacing(96)),
             ),
           ],
+        ),
         );
       },
     );

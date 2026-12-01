@@ -4,6 +4,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
+import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../dashboard/home_page.dart';
 import '../dashboard/widgets/home_categories_section.dart';
@@ -370,7 +371,7 @@ class _TaskContentViewState extends State<TaskContentView> {
     final completedTasks = _completedTasks;
     final hasAnyTasks = activeTasks.isNotEmpty || completedTasks.isNotEmpty;
 
-    return RefreshIndicator(
+    return ImpalGooDropRefresh(
       onRefresh: () async {
         await Future.wait([
           _repository.fetchTasksFromApi(),
@@ -381,16 +382,17 @@ class _TaskContentViewState extends State<TaskContentView> {
             );
           }),
         ]);
+        if (mounted) {
+          setState(() {});
+        }
       },
-      color: AppColors.primary,
-      backgroundColor: AppColors.bgCard,
       child: HomeParallaxScroll(
         scrollViewKey: const ValueKey('task_dashboard_scroll'),
         parallaxLayerKey: const ValueKey('task_overview_parallax_layer'),
         foregroundSheetKey: const ValueKey('task_today_foreground_sheet'),
         foregroundPadding: const EdgeInsets.fromLTRB(20, 7.5, 20, 0),
         physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
+          parent: ClampingScrollPhysics(),
         ),
         controller: _scrollController,
         header: HomeHeader(
