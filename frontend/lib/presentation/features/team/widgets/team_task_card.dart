@@ -95,24 +95,25 @@ class _TeamTaskCardState extends State<TeamTaskCard>
   }
 
   Widget _buildAvatarCircle(TeamMemberModel member, {bool hasOverlapBorder = false}) {
+    final isDone = widget.task.isDone;
     return Container(
       width: 26,
       height: 26,
       decoration: BoxDecoration(
-        color: member.avatarColor,
+        color: isDone ? const Color(0xFF363C48) : member.avatarColor,
         shape: BoxShape.circle,
         border: Border.all(
-          color: hasOverlapBorder
-              ? (widget.task.isDone ? const Color(0xFF252932) : AppColors.bgCard)
-              : const Color(0xFF434A59),
+          color: isDone
+              ? const Color(0xFF252932)
+              : (hasOverlapBorder ? AppColors.bgCard : const Color(0xFF434A59)),
           width: hasOverlapBorder ? 2.0 : 1.5,
         ),
       ),
-      child: const Center(
+      child: Center(
         child: Icon(
           Icons.person_rounded,
           size: 16,
-          color: Colors.white,
+          color: isDone ? const Color(0xFF8E95A5) : Colors.white,
         ),
       ),
     );
@@ -127,9 +128,6 @@ class _TeamTaskCardState extends State<TeamTaskCard>
 
     final assignedMembers = _resolveAssignedMembers();
     final isMultiple = assignedMembers.length > 1;
-    final displayName = isMultiple
-        ? assignedMembers.map((m) => m.name.split(' ').first).join(', ')
-        : (assignedMembers.isNotEmpty ? assignedMembers.first.name : task.assignedTo);
 
     switch (task.priority) {
       case TaskPriority.high:
@@ -244,20 +242,61 @@ class _TeamTaskCardState extends State<TeamTaskCard>
               ),
               const SizedBox(height: 8),
 
-              // "Assign to:" label & Deadline/Time
+              // "Assign to:" + Profile avatars on left & Deadline/Time on right
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Text(
-                    'Assign to:',
-                    style: TextStyle(
-                      color: task.isDone ? const Color(0xFF6B7280) : AppColors.textMuted,
-                      fontSize: context.rFont(11, min: 10, max: 12),
-                      fontFamily: 'Inter',
-                      fontWeight: FontWeight.w500,
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'Assign to:',
+                              style: TextStyle(
+                                color: task.isDone ? const Color(0xFF6B7280) : AppColors.textMuted,
+                                fontSize: context.rFont(11, min: 10, max: 12),
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            if (isMultiple)
+                              SizedBox(
+                                height: 24,
+                                width: 24.0 + (assignedMembers.length - 1) * 15.0,
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    for (int i = 0; i < assignedMembers.length; i++)
+                                      Positioned(
+                                        left: i * 15.0,
+                                        child: _buildAvatarCircle(
+                                          assignedMembers[i],
+                                          hasOverlapBorder: true,
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              )
+                            else
+                              _buildAvatarCircle(
+                                assignedMembers.first,
+                                hasOverlapBorder: false,
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
                         width: 15,
@@ -286,69 +325,6 @@ class _TeamTaskCardState extends State<TeamTaskCard>
                         ),
                       ),
                     ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-
-              // Assignee Profile
-              Row(
-                children: [
-                  if (isMultiple)
-                    SizedBox(
-                      height: 26,
-                      width: 26.0 + (assignedMembers.length - 1) * 16.0,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          for (int i = 0; i < assignedMembers.length; i++)
-                            Positioned(
-                              left: i * 16.0,
-                              child: _buildAvatarCircle(
-                                assignedMembers[i],
-                                hasOverlapBorder: true,
-                              ),
-                            ),
-                        ],
-                      ),
-                    )
-                  else
-                    _buildAvatarCircle(
-                      assignedMembers.first,
-                      hasOverlapBorder: false,
-                    ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: task.isDone ? const Color(0xFF7E8696) : const Color(0xFFCBD5E1),
-                        fontSize: context.rFont(12, min: 11, max: 13),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: widget.onEdit ?? widget.onTap,
-                      borderRadius: BorderRadius.circular(6),
-                      child: SizedBox(
-                        width: 28,
-                        height: 28,
-                        child: Center(
-                          child: Icon(
-                            Icons.edit_rounded,
-                            size: 16,
-                            color: task.isDone ? const Color(0xFF6B7280) : AppColors.textMuted,
-                          ),
-                        ),
-                      ),
-                    ),
                   ),
                 ],
               ),
@@ -469,6 +445,35 @@ class _TeamTaskCardState extends State<TeamTaskCard>
                             fontSize: context.rFont(11, min: 10, max: 12.5),
                             fontFamily: 'Inter',
                             fontStyle: FontStyle.italic,
+                          ),
+                        ),
+                      ],
+                      if (widget.onEdit != null || widget.onTap != null) ...[
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: ElevatedButton(
+                            key: ValueKey('team_edit_task_button_${task.id.isNotEmpty ? task.id : task.title}'),
+                            onPressed: widget.onEdit ?? widget.onTap,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            child: Text(
+                              'Edit',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: context.rFont(15, min: 13, max: 17),
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
                       ],

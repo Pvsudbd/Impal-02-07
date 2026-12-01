@@ -316,14 +316,23 @@ class _TeamListContentViewState extends State<TeamListContentView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Team',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.04,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 26),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Team',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppColors.textWhite,
+                fontSize: context.rFont(18, min: 16, max: 20),
+                fontFamily: 'Inter',
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+                height: 1.25,
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 10),

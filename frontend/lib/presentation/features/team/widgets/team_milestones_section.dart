@@ -51,15 +51,24 @@ class TeamMilestonesSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Section Title Header
-        Text(
-          'Milestones',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: context.rFont(18, min: 16, max: 20),
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
+        // Section Title Header (matched with Today Task & Ongoing Task)
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 26),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Milestones',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: AppColors.textWhite,
+                fontSize: context.rFont(18, min: 16, max: 20),
+                fontFamily: 'Inter',
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+                height: 1.25,
+              ),
+            ),
           ),
         ),
         SizedBox(height: context.rSpacing(10)),

@@ -18,6 +18,7 @@ class TeamScheduleSection extends StatelessWidget {
   final void Function(ScheduleModel) onEditSchedule;
   final void Function(ScheduleModel) onDeleteSchedule;
   final double horizontalPadding;
+  final Widget? dashboardTrailing;
 
   const TeamScheduleSection({
     super.key,
@@ -31,6 +32,7 @@ class TeamScheduleSection extends StatelessWidget {
     required this.onEditSchedule,
     required this.onDeleteSchedule,
     this.horizontalPadding = 0.0,
+    this.dashboardTrailing,
   });
 
   String _formatScheduleTime(ScheduleModel schedule) {
@@ -219,13 +221,17 @@ class TeamScheduleSection extends StatelessWidget {
                   padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
                   child: Container(
                     width: double.infinity,
+                    constraints: const BoxConstraints(
+                      minHeight: ImpalScheduleCard.standardHorizontalCardHeight,
+                    ),
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 20),
+                        horizontal: 16, vertical: 16),
                     decoration: BoxDecoration(
                       color: AppColors.bgCard,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const Text(
                           'No team schedules yet',
@@ -290,32 +296,33 @@ class TeamScheduleSection extends StatelessWidget {
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
                   child: ImpalSectionHeader(
-                    title: isDashboard ? "Team's Schedule" : "Team's schedule",
+                    title: "Team's schedule",
                   trailing: isDashboard
-                      ? (showDashboardCreateButton
-                          ? GestureDetector(
-                              key: const ValueKey(
-                                  'dashboard_create_meeting_button'),
-                              onTap: onActionTap,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 10, vertical: 5),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary,
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Text(
-                                  '+ Create Meeting',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9.5,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w700,
+                      ? (dashboardTrailing ??
+                          (showDashboardCreateButton
+                              ? GestureDetector(
+                                  key: const ValueKey(
+                                      'dashboard_create_meeting_button'),
+                                  onTap: onActionTap,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primary,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: const Text(
+                                      '+ Create Meeting',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9.5,
+                                        fontFamily: 'Inter',
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                            )
-                          : null)
+                                )
+                              : null))
                       : GestureDetector(
                           key: const ValueKey('team_schedule_see_all'),
                           behavior: HitTestBehavior.opaque,

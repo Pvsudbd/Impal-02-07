@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_schedule_card.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/models/dashboard_models.dart';
+import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_header.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_schedule_section.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/models/schedule_model.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/models/schedule_repository.dart';
+import 'package:impal_smart_todolist/presentation/features/team/widgets/team_dashboard_header.dart';
 import 'package:impal_smart_todolist/presentation/features/team/widgets/team_schedule_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -248,6 +250,90 @@ void main() {
       expect(firstSize.width, equals(350.0 + 8.0));
       expect(lastSize.width, equals(350.0));
       expect(firstSize.height, greaterThanOrEqualTo(ImpalScheduleCard.standardHorizontalCardHeight));
+    });
+
+    testWidgets(
+        'TeamDashboardHeader height matches HomeHeader and Team\'s schedule aligns with Today\'s schedule',
+        (tester) async {
+      tester.view.physicalSize = const Size(390 * 2.0, 844 * 2.0);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 20),
+                    child: HomeHeader(userName: 'Jarvis'),
+                  ),
+                  const SizedBox(height: 16),
+                  HomeScheduleSection(
+                    fallbackSchedules: const [],
+                    horizontalPadding: 20.0,
+                    onSeeAll: () {},
+                    onEditSchedule: (_) {},
+                    onDeleteSchedule: (_) {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final homeHeaderSize = tester.getSize(find.byType(HomeHeader));
+      final todaySchedRect = tester.getRect(find.text("Today's schedule"));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 20),
+                    child: TeamDashboardHeader(
+                      userName: 'Jarvis',
+                      teamName: 'Proyek IMPAL',
+                      teamCode: '7X29',
+                      memberColors: [
+                        Color(0xFF63CDDA),
+                        Color(0xFFFF7D65),
+                        Color(0xFF10B981),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TeamScheduleSection(
+                    isDashboard: true,
+                    horizontalPadding: 20.0,
+                    teamName: 'Proyek IMPAL',
+                    meetings: const [],
+                    onActionTap: () {},
+                    onEditSchedule: (_) {},
+                    onDeleteSchedule: (_) {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final teamHeaderSize = tester.getSize(find.byType(TeamDashboardHeader));
+      final teamSchedRect = tester.getRect(find.text("Team's schedule"));
+
+      expect((teamHeaderSize.height - homeHeaderSize.height).abs(), lessThanOrEqualTo(0.5));
+      expect((teamSchedRect.top - todaySchedRect.top).abs(), lessThanOrEqualTo(0.5));
+      expect((teamSchedRect.left - todaySchedRect.left).abs(), lessThanOrEqualTo(0.5));
     });
   });
 }

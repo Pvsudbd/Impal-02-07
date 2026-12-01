@@ -673,12 +673,13 @@ class _TaskContentViewState extends State<TaskContentView> {
           key: const ValueKey('task_toolbar_collapsed'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
+          style: TextStyle(
+            color: AppColors.textWhite,
+            fontSize: context.rFont(18, min: 16, max: 20),
             fontFamily: 'Inter',
             fontWeight: FontWeight.w700,
-            letterSpacing: -0.04,
+            letterSpacing: -0.2,
+            height: 1.25,
           ),
         ),
       ),

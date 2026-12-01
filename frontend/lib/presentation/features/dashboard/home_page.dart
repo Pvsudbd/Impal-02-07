@@ -643,14 +643,15 @@ class _HomePageState extends State<HomePage> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            const Text(
+            Text(
               'Ongoing Task',
               style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
+                color: AppColors.textWhite,
+                fontSize: context.rFont(18, min: 16, max: 20),
                 fontFamily: 'Inter',
                 fontWeight: FontWeight.w700,
-                letterSpacing: -0.04,
+                letterSpacing: -0.2,
+                height: 1.25,
               ),
             ),
             InkWell(

@@ -227,28 +227,14 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone> {
                       ),
                       SizedBox(width: context.rSpacing(12)),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              _isEditing ? 'Edit Milestone' : 'Create Milestone',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: context.rFont(17, min: 15, max: 19),
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Group team tasks under an overarching deadline',
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: context.rFont(11.5, min: 10, max: 13),
-                                fontFamily: 'Inter',
-                              ),
-                            ),
-                          ],
+                        child: Text(
+                          _isEditing ? 'Edit Milestone' : 'Create Milestone',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: context.rFont(17, min: 15, max: 19),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                       IconButton(
@@ -355,17 +341,6 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone> {
                               ),
                             ),
                           ],
-                        ),
-                        SizedBox(height: context.rSpacing(16)),
-
-                        // Description (Optional)
-                        _buildFieldLabel('Objective / Notes (Optional)'),
-                        SizedBox(height: context.rSpacing(6)),
-                        TextFormField(
-                          controller: _descController,
-                          maxLines: 2,
-                          style: const TextStyle(color: Colors.white, fontSize: 13, fontFamily: 'Inter'),
-                          decoration: _inputDecoration('Brief summary of requirements for this milestone...'),
                         ),
                         SizedBox(height: context.rSpacing(20)),
 
@@ -537,6 +512,17 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone> {
                               );
                             },
                           ),
+                        SizedBox(height: context.rSpacing(16)),
+
+                        // Description (Optional) at the bottom of the form
+                        _buildFieldLabel('Objective / Notes (Optional)'),
+                        SizedBox(height: context.rSpacing(6)),
+                        TextFormField(
+                          controller: _descController,
+                          maxLines: 2,
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontFamily: 'Inter'),
+                          decoration: _inputDecoration('Brief summary of requirements for this milestone...'),
+                        ),
                       ],
                     ),
                   ),
@@ -544,57 +530,40 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone> {
 
                 const Divider(height: 1, color: Color(0xFF3B4150)),
 
-                // 3. Action Buttons Footer
+                // 3. Action Button Footer
                 Padding(
                   padding: EdgeInsets.symmetric(
                     horizontal: context.rSpacing(20),
                     vertical: context.rSpacing(14),
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF8E95A5),
-                            side: const BorderSide(color: Color(0xFF3B4150)),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600)),
-                        ),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _isSubmitting ? null : _submit,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        flex: 2,
-                        child: ElevatedButton(
-                          onPressed: _isSubmitting ? null : _submit,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          if (_isSubmitting) ...[
+                            const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Text(
+                            _isEditing ? 'Save Changes' : 'Save Milestone',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (_isSubmitting) ...[
-                                const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                ),
-                                const SizedBox(width: 8),
-                              ],
-                              Text(
-                                _isEditing ? 'Save Changes' : 'Save Milestone',
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                              ),
-                            ],
-                          ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ],
