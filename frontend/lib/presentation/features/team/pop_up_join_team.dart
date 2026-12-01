@@ -88,6 +88,12 @@ class _PopUpJoinTeamState extends State<PopUpJoinTeam> {
   late final TextEditingController _codeController;
   final FocusNode _focusNode = FocusNode();
 
+  String _lastLookedUpCode = '';
+  bool _isLookingUp = false;
+  DesktopTeamCardData? _remoteMatchedTeam;
+  bool _remoteAlreadyJoined = false;
+  bool _remoteNotFound = false;
+
   @override
   void initState() {
     super.initState();
@@ -95,17 +101,85 @@ class _PopUpJoinTeamState extends State<PopUpJoinTeam> {
       text: widget.initialCode.trim().toUpperCase(),
     );
     _codeController.addListener(_onCodeChanged);
-    _focusNode.addListener(_onCodeChanged);
+    _focusNode.addListener(_onFocusChanged);
+    if (_codeController.text.trim().length == 4) {
+      _triggerLookup(_codeController.text.trim().toUpperCase());
+    }
+  }
+
+  void _onFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   void _onCodeChanged() {
+    final code = _codeController.text.trim().toUpperCase();
+    if (code.length < 4) {
+      if (_lastLookedUpCode.isNotEmpty ||
+          _isLookingUp ||
+          _remoteMatchedTeam != null ||
+          _remoteAlreadyJoined ||
+          _remoteNotFound) {
+        _lastLookedUpCode = '';
+        _isLookingUp = false;
+        _remoteMatchedTeam = null;
+        _remoteAlreadyJoined = false;
+        _remoteNotFound = false;
+      }
+    } else if (code != _lastLookedUpCode) {
+      _triggerLookup(code);
+    }
     if (mounted) setState(() {});
+  }
+
+  Future<void> _triggerLookup(String code) async {
+    _lastLookedUpCode = code;
+    _isLookingUp = true;
+    _remoteMatchedTeam = null;
+    _remoteAlreadyJoined = false;
+    _remoteNotFound = false;
+
+    final res = await TeamRepository().lookupTeamByCodeApi(code);
+    if (!mounted || _codeController.text.trim().toUpperCase() != code) return;
+
+    setState(() {
+      _isLookingUp = false;
+      if (res == null) return;
+      if (res['found'] == true) {
+        final name = res['group_name']?.toString().trim() ?? 'Study Team';
+        final count = int.tryParse(res['member_count']?.toString() ?? '') ?? 1;
+        _remoteAlreadyJoined = res['already_joined'] == true;
+        _remoteNotFound = false;
+        _remoteMatchedTeam = DesktopTeamCardData(
+          id: res['id_group']?.toString() ?? code,
+          name: name,
+          subtitle: 'Study Group',
+          badgeLabel: 'Study Group',
+          badgeBgColor: const Color(0xFF47373B),
+          badgeTextColor: AppColors.primaryAccent,
+          category: TeamDirectoryCategory.mataKuliah,
+          members: List.generate(
+            count.clamp(1, 20),
+            (_) => TeamMemberAvatar(
+              initials: name.isNotEmpty ? name[0].toUpperCase() : 'T',
+              bgColor: AppColors.primaryAccent,
+            ),
+          ),
+          completedTasks: 0,
+          totalTasks: 0,
+          progressColor: AppColors.primaryAccent,
+          percentTextColor: AppColors.primaryAccent,
+          inviteCode: res['invite_code']?.toString() ?? code,
+        );
+      } else {
+        _remoteNotFound = true;
+      }
+    });
   }
 
   @override
   void dispose() {
     _codeController.removeListener(_onCodeChanged);
-    _focusNode.removeListener(_onCodeChanged);
+    _focusNode.removeListener(_onFocusChanged);
     _codeController.dispose();
     _focusNode.dispose();
     super.dispose();
@@ -184,12 +258,14 @@ class _PopUpJoinTeamState extends State<PopUpJoinTeam> {
     final sectionGap = isMobile ? 16.0 : 22.0;
     final code = _codeController.text.trim().toUpperCase();
     final hasFullCode = code.length == 4;
-    final matchedTeam = _findTeamByCode(code);
-    final isAlreadyJoined = hasFullCode && _isAlreadyJoined(code);
-    final canSubmit = hasFullCode && !isAlreadyJoined;
+    final matchedTeam = _remoteMatchedTeam ?? _findTeamByCode(code);
+    final isAlreadyJoined =
+        hasFullCode && (_remoteAlreadyJoined || _isAlreadyJoined(code));
+    final isNotFound = hasFullCode && _remoteNotFound && matchedTeam == null;
+    final canSubmit = hasFullCode && !isAlreadyJoined && !isNotFound && !_isLookingUp;
     final disableMotion = MediaQuery.disableAnimationsOf(context);
     final animDuration =
-        disableMotion ? Duration.zero : const Duration(milliseconds: 180);
+        disableMotion ? Duration.zero : const Duration(milliseconds: 240);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -226,20 +302,51 @@ class _PopUpJoinTeamState extends State<PopUpJoinTeam> {
                   _buildHeaderRow(context),
                   SizedBox(height: sectionGap),
                   _buildCodeBoxes(context),
-                  AnimatedSize(
-                    duration: animDuration,
-                    curve: Curves.easeOutCubic,
-                    child: hasFullCode
-                        ? Padding(
-                            padding: EdgeInsets.only(top: sectionGap),
-                            child: _buildTeamLookupBanner(
-                              context,
-                              code: code,
-                              matchedTeam: matchedTeam,
-                              isAlreadyJoined: isAlreadyJoined,
+                  RepaintBoundary(
+                    child: AnimatedSwitcher(
+                      duration: animDuration,
+                      reverseDuration: disableMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 180),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) {
+                        final slide = Tween<Offset>(
+                          begin: const Offset(0, -0.16),
+                          end: Offset.zero,
+                        ).animate(animation);
+                        return ClipRect(
+                          child: SizeTransition(
+                            sizeFactor: animation,
+                            axis: Axis.vertical,
+                            alignment: Alignment.topCenter,
+                            child: FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: slide,
+                                child: child,
+                              ),
                             ),
-                          )
-                        : const SizedBox.shrink(),
+                          ),
+                        );
+                      },
+                      child: hasFullCode
+                          ? Padding(
+                              key: ValueKey('lookup_banner_visible_$code'),
+                              padding: EdgeInsets.only(top: sectionGap),
+                              child: _buildTeamLookupBanner(
+                                context,
+                                code: code,
+                                matchedTeam: matchedTeam,
+                                isAlreadyJoined: isAlreadyJoined,
+                                isLookingUp: _isLookingUp,
+                                isNotFound: isNotFound,
+                              ),
+                            )
+                          : const SizedBox.shrink(
+                              key: ValueKey('lookup_banner_hidden'),
+                            ),
+                    ),
                   ),
                   SizedBox(height: sectionGap),
                   SizedBox(
@@ -379,18 +486,37 @@ class _PopUpJoinTeamState extends State<PopUpJoinTeam> {
                             ),
                           ),
                           alignment: Alignment.center,
-                          child: Text(
-                            char,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: context.rFont(22, min: 19, max: 24),
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
+                          child: hasChar
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      char,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize:
+                                            context.rFont(22, min: 19, max: 24),
+                                        fontFamily: 'Inter',
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                    if (isActive) ...[
+                                      const SizedBox(width: 2),
+                                      _BlinkingCodeCursor(
+                                        key: ValueKey('code_box_cursor_$index'),
+                                      ),
+                                    ],
+                                  ],
+                                )
+                              : (isActive
+                                  ? _BlinkingCodeCursor(
+                                      key: ValueKey('code_box_cursor_$index'),
+                                    )
+                                  : const SizedBox.shrink()),
                         ),
                       );
                     }),
@@ -431,6 +557,8 @@ class _PopUpJoinTeamState extends State<PopUpJoinTeam> {
     required String code,
     required DesktopTeamCardData? matchedTeam,
     bool isAlreadyJoined = false,
+    bool isLookingUp = false,
+    bool isNotFound = false,
   }) {
     final isFound = matchedTeam != null;
     final Color accentColor;
@@ -441,7 +569,15 @@ class _PopUpJoinTeamState extends State<PopUpJoinTeam> {
     final Color messageColor;
     final FontWeight messageWeight;
 
-    if (isAlreadyJoined) {
+    if (isLookingUp) {
+      accentColor = AppColors.primaryAccent;
+      bannerKey = const ValueKey('join_team_looking_up_banner');
+      badgeIcon = Icons.search_rounded;
+      badgeText = 'CHECKING CODE';
+      messageText = 'Looking up team with invite code "$code"...';
+      messageColor = AppColors.textMuted;
+      messageWeight = FontWeight.w400;
+    } else if (isAlreadyJoined) {
       accentColor = PopUpPemberitahuan.negativeColor;
       bannerKey = const ValueKey('join_team_already_joined_banner');
       badgeIcon = Icons.info_outline_rounded;
@@ -460,6 +596,14 @@ class _PopUpJoinTeamState extends State<PopUpJoinTeam> {
           '${matchedTeam.name} (${matchedTeam.badgeLabel} • ${matchedTeam.members.length} Members)';
       messageColor = Colors.white;
       messageWeight = FontWeight.w600;
+    } else if (isNotFound) {
+      accentColor = PopUpPemberitahuan.negativeColor;
+      bannerKey = const ValueKey('join_team_not_found_banner');
+      badgeIcon = Icons.error_outline_rounded;
+      badgeText = 'TEAM NOT FOUND';
+      messageText = 'No team found with invite code "$code".';
+      messageColor = Colors.white;
+      messageWeight = FontWeight.w500;
     } else {
       accentColor = AppColors.primaryAccent;
       bannerKey = const ValueKey('join_team_not_found_banner');
@@ -522,6 +666,58 @@ class _PopUpJoinTeamState extends State<PopUpJoinTeam> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _BlinkingCodeCursor extends StatefulWidget {
+  const _BlinkingCodeCursor({super.key});
+
+  @override
+  State<_BlinkingCodeCursor> createState() => _BlinkingCodeCursorState();
+}
+
+class _BlinkingCodeCursorState extends State<_BlinkingCodeCursor>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 550),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
+    final cursor = Container(
+      width: 2.0,
+      height: 22.0,
+      decoration: BoxDecoration(
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(1),
+      ),
+    );
+    if (disableMotion) return cursor;
+
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        child: cursor,
+        builder: (context, child) => Opacity(
+          opacity: _controller.value > 0.45 ? 1.0 : 0.15,
+          child: child,
+        ),
       ),
     );
   }

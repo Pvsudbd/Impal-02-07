@@ -219,6 +219,94 @@ class GroupController {
   }
 
   // ─── 3. GABUNG KELOMPOK DENGAN KODE (JOIN TEAM) ────────────────────────────
+  // GET /api/groups/lookup?code=<invite_code>
+  static Future<Response> lookupGroup(Request req) async {
+    try {
+      final idUser = _getUserId(req);
+      if (idUser == null) {
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: {'Content-Type': 'application/json'},
+        );
+      }
+
+      final code = (req.url.queryParameters['code'] ??
+              req.url.queryParameters['invite_code'] ??
+              req.url.queryParameters['inviteCode'])
+          ?.trim()
+          .toUpperCase();
+
+      if (code == null || code.isEmpty) {
+        return Response(
+          400,
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Invite code is required',
+          }),
+          headers: {'Content-Type': 'application/json'},
+        );
+      }
+
+      final groupQuery = await Database.query(
+        'SELECT id_group, group_name, description, invite_code FROM "groups" WHERE UPPER(invite_code) = @code LIMIT 1',
+        {'code': code},
+      );
+
+      if (groupQuery.rows.isEmpty) {
+        return Response(
+          404,
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Invalid team invite code. Team not found.',
+          }),
+          headers: {'Content-Type': 'application/json'},
+        );
+      }
+
+      final groupRow = groupQuery.rows.first.assoc();
+      final idGroup = groupRow['id_group'].toString();
+
+      final countQuery = await Database.query(
+        'SELECT COUNT(*)::int AS member_count FROM group_member WHERE id_group = @idGroup',
+        {'idGroup': idGroup},
+      );
+      final memberCount = countQuery.rows.isNotEmpty
+          ? int.tryParse(countQuery.rows.first.assoc()['member_count'].toString()) ?? 0
+          : 0;
+
+      final memberQuery = await Database.query(
+        'SELECT 1 FROM group_member WHERE id_group = @idGroup AND id_user::text = @idUser LIMIT 1',
+        {'idGroup': idGroup, 'idUser': idUser},
+      );
+      final alreadyJoined = memberQuery.rows.isNotEmpty;
+
+      return Response.ok(
+        jsonEncode({
+          'status': 'success',
+          'data': {
+            'id_group': idGroup,
+            'group_name': groupRow['group_name']?.toString() ?? '',
+            'description': groupRow['description']?.toString() ?? '',
+            'invite_code': groupRow['invite_code']?.toString() ?? code,
+            'member_count': memberCount,
+            'already_joined': alreadyJoined,
+          },
+        }),
+        headers: {'Content-Type': 'application/json'},
+      );
+    } catch (e, stack) {
+      print('[GROUPS] lookupGroup error: $e\n$stack');
+      return Response.internalServerError(
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Failed to lookup team.',
+        }),
+        headers: {'Content-Type': 'application/json'},
+      );
+    }
+  }
+
   // POST /api/groups/join
   static Future<Response> joinGroup(Request req) async {
     try {

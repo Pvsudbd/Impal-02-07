@@ -2083,4 +2083,71 @@ void main() {
     expect(find.text('Home Backend Task'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'TaskContentView Next 7 Days filter excludes overdue and >7-day tasks while keeping tasks due within 7 days',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day, 12);
+    final repo = TaskRepository();
+    repo.init();
+    for (final existing in List<TaskItemModel>.from(repo.tasks)) {
+      repo.deleteTask(existing.id);
+    }
+
+    repo.addTask(TaskItemModel(
+      id: 'n7_overdue',
+      title: 'Overdue High Task',
+      subtitle: 'Yesterday',
+      course: 'IMPAL',
+      formattedDeadline: 'Yesterday',
+      deadlineDate: today.subtract(const Duration(days: 2)),
+      durationBadge: 'Overdue',
+      priority: TaskPriorityLevel.high,
+      isCollegeTask: true,
+    ));
+    repo.addTask(TaskItemModel(
+      id: 'n7_within',
+      title: 'Upcoming 3-Day Low Task',
+      subtitle: 'In 3 days',
+      course: 'IMPAL',
+      formattedDeadline: 'In 3 days',
+      deadlineDate: today.add(const Duration(days: 3)),
+      durationBadge: '3d',
+      priority: TaskPriorityLevel.low,
+      isCollegeTask: true,
+    ));
+    repo.addTask(TaskItemModel(
+      id: 'n7_far',
+      title: 'Far 14-Day Task',
+      subtitle: 'In 14 days',
+      course: 'IMPAL',
+      formattedDeadline: 'In 14 days',
+      deadlineDate: today.add(const Duration(days: 14)),
+      durationBadge: '14d',
+      priority: TaskPriorityLevel.high,
+      isCollegeTask: true,
+    ));
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: TaskContentView(userName: 'Jarvis'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Next 7 Days'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Upcoming 3-Day Low Task'), findsOneWidget);
+    expect(find.text('Overdue High Task'), findsNothing);
+    expect(find.text('Far 14-Day Task'), findsNothing);
+  });
 }

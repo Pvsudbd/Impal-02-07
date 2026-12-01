@@ -272,6 +272,40 @@ class TeamRepository {
     ];
   }
 
+  /// Cek preview team via 4-character invite code (GET /api/groups/lookup?code=...)
+  Future<Map<String, dynamic>?> lookupTeamByCodeApi(String inviteCode) async {
+    final normalized = inviteCode.trim().toUpperCase();
+    if (normalized.isEmpty) return null;
+
+    final token = await _getToken();
+    if (token == null || token.isEmpty) {
+      return null;
+    }
+
+    try {
+      final res = await ApiClient.get(
+        '/api/groups/lookup?code=${Uri.encodeQueryComponent(normalized)}',
+        token: token,
+      );
+      if (res['status'] == 'success' && res['data'] is Map<String, dynamic>) {
+        return {
+          'found': true,
+          ...Map<String, dynamic>.from(res['data'] as Map),
+        };
+      }
+      if (res['statusCode'] == 404 ||
+          (res['status'] == 'error' &&
+              (res['message']?.toString().toLowerCase().contains('not found') ??
+                  false))) {
+        return {'found': false};
+      }
+      return null;
+    } catch (e) {
+      debugPrint('[TEAM_REPO] lookupTeamByCodeApi error: $e');
+      return null;
+    }
+  }
+
   /// Panggil API untuk join team via invite code (POST /api/groups/join)
   Future<Map<String, dynamic>> joinTeamApi(String inviteCode) async {
     final token = await _getToken();

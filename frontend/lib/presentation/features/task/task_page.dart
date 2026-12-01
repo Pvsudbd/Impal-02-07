@@ -199,7 +199,20 @@ class _TaskContentViewState extends State<TaskContentView> {
         return isSameDay || isTodayBadge;
       }).toList();
     } else if (_selectedFilter == 'Next 7 Days') {
-      list = list.where((t) => t.priority != TaskPriorityLevel.low).toList();
+      final now = DateTime.now();
+      final todayStart = DateTime(now.year, now.month, now.day);
+      final weekEnd = todayStart.add(const Duration(days: 7));
+      list = list.where((t) {
+        if (t.isOverdue || t.durationBadge.trim().toLowerCase() == 'overdue') {
+          return false;
+        }
+        final d = DateTime(
+          t.deadlineDate.year,
+          t.deadlineDate.month,
+          t.deadlineDate.day,
+        );
+        return !d.isBefore(todayStart) && !d.isAfter(weekEnd);
+      }).toList();
     } else if (_selectedFilter == 'Overdue') {
       list = list
           .where((t) =>

@@ -12,6 +12,7 @@ class GroupRoutes {
     // ─── KELOMPOK / TIM ENDPOINTS (/api/groups) ──────────────────────────────
     // GET  /api/groups               → Ambil semua kelompok yang diikuti user
     // POST /api/groups               → Buat kelompok baru (Create Team)
+    // GET  /api/groups/lookup?code=  → Cek preview kelompok dari 4-char invite code
     // POST /api/groups/join          → Gabung kelompok dengan kode (Join Team)
     // GET  /api/groups/<idGroup>     → Detail kelompok, anggota, rapat, & tugas
 
@@ -23,6 +24,11 @@ class GroupRoutes {
     router.post(
       '/',
       authPipeline.addHandler(GroupController.createGroup),
+    );
+
+    router.get(
+      '/lookup',
+      authPipeline.addHandler(GroupController.lookupGroup),
     );
 
     router.post(
