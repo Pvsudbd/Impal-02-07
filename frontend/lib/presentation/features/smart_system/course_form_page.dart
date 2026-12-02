@@ -80,6 +80,23 @@ class _CourseFormPageState extends State<CourseFormPage> {
     } else {
       _componentRows = [_ComponentDraftRow()];
     }
+    if (widget.existingCourse != null) {
+      _initialFormSnapshot = _currentFormSnapshot();
+    }
+  }
+
+  String? _initialFormSnapshot;
+
+  String _currentFormSnapshot() {
+    final rowsStr = _componentRows
+        .map((r) =>
+            '${r.existingId ?? ''}:${r.nameController.text.trim()}:${r.weightController.text.trim()}')
+        .join(';');
+    return [
+      _nameController.text.trim(),
+      _creditsController.text.trim(),
+      rowsStr,
+    ].join('|');
   }
 
   @override
@@ -122,6 +139,12 @@ class _CourseFormPageState extends State<CourseFormPage> {
 
   Future<void> _submitForm() async {
     if (_isSubmitting) return;
+    if (widget.existingCourse != null &&
+        _initialFormSnapshot != null &&
+        _currentFormSnapshot() == _initialFormSnapshot) {
+      Navigator.of(context).pop();
+      return;
+    }
     FocusScope.of(context).unfocus();
     if (!_formKey.currentState!.validate()) return;
 

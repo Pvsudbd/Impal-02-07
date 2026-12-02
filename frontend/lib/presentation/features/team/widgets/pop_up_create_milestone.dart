@@ -99,6 +99,27 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
       _selectedTime = null;
       _selectedTaskIds = <String>{};
     }
+    if (_isEditing) {
+      _initialFormSnapshot = _currentFormSnapshot();
+    }
+  }
+
+  String? _initialFormSnapshot;
+
+  String _currentFormSnapshot() {
+    final d = _selectedDate;
+    final dateStr = d == null ? '' : '${d.year}-${d.month}-${d.day}';
+    final tStr = _selectedTime == null
+        ? ''
+        : '${_selectedTime!.hour}:${_selectedTime!.minute}';
+    final sortedIds = _selectedTaskIds.toList()..sort();
+    return [
+      _titleController.text.trim(),
+      _descController.text.trim(),
+      dateStr,
+      tStr,
+      sortedIds.join(','),
+    ].join('|');
   }
 
   @override
@@ -170,6 +191,12 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
   }
 
   void _submit() {
+    if (_isEditing &&
+        _initialFormSnapshot != null &&
+        _currentFormSnapshot() == _initialFormSnapshot) {
+      Navigator.of(context).pop();
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     if (_selectedDate == null || _selectedTime == null) {

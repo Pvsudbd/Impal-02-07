@@ -1,8 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../common_widgets/impal_liquid_toggle.dart';
-import '../../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../models/user_profile_model.dart';
@@ -38,16 +38,12 @@ class DailyBriefingSettingsModal extends StatefulWidget {
       return;
     }
 
-    await showImpalModalBottomSheet<void>(
-      context: context,
-      initialChildSize: 0.72,
-      maxChildSize: 0.92,
-      snapSizes: const [0.48, 0.72, 0.92],
-      backgroundColor: AppColors.bgPrimary,
-      builder: (ctx, scrollController) => DailyBriefingSettingsModal(
-        profile: profile,
-        onSaved: onSaved,
-        scrollController: scrollController,
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => DailyBriefingSettingsModal(
+          profile: profile,
+          onSaved: onSaved,
+        ),
       ),
     );
   }
@@ -125,6 +121,16 @@ class _DailyBriefingSettingsModalState
   }
 
   void _save() {
+    final p = widget.profile;
+    final unchanged = _enabled == p.isDailyBriefingEnabled &&
+        _briefingTime == p.dailyMorningBriefingTime &&
+        _isCompact == p.isDailyBriefingCompact &&
+        setEquals(_selectedTopics, p.dailyBriefingTopics.toSet());
+    if (unchanged) {
+      Navigator.of(context).pop();
+      return;
+    }
+
     UserProfileRepository().updateDailyBriefingSettings(
       enabled: _enabled,
       time: _briefingTime,
@@ -152,79 +158,197 @@ class _DailyBriefingSettingsModalState
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.max,
-      children: [
-
-          // Header
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: context.rSpacing(20),
-              vertical: context.rSpacing(8),
+    final stickyFooter = SafeArea(
+      top: false,
+      child: Container(
+        padding: EdgeInsets.fromLTRB(
+          context.rSpacing(20),
+          context.rSpacing(10),
+          context.rSpacing(20),
+          context.rSpacing(14),
+        ),
+        decoration: const BoxDecoration(
+          color: AppColors.bgPrimary,
+          border: Border(
+            top: BorderSide(color: AppColors.borderSubtle, width: 0.8),
+          ),
+        ),
+        child: SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: ElevatedButton(
+            onPressed: _save,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              elevation: 0,
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Daily Morning Briefing',
+            child: Text(
+              'Save Briefing Preferences',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: context.rFont(14, min: 13, max: 16),
+                fontFamily: 'Inter',
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.15,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: AppColors.bgPrimary,
+      bottomNavigationBar: stickyFooter,
+      body: SafeArea(
+        bottom: false,
+        child: SingleChildScrollView(
+          controller: widget.scrollController,
+          physics: const BouncingScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            context.rSpacing(20),
+            context.rSpacing(14),
+            context.rSpacing(20),
+            context.rSpacing(24),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Scrollable Page Header (38x38 back button + left-aligned title)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () => Navigator.of(context).maybePop(),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: AppColors.bgCard,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.borderSubtle,
+                            width: 1,
+                          ),
+                        ),
+                        child: const Center(
+                          child: Icon(
+                            Icons.arrow_back_ios_new_rounded,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Daily Morning Briefing',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: context.rFont(22, min: 18, max: 26),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: context.rSpacing(16)),
+
+              // Master Switch Card
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.rSpacing(14),
+                  vertical: context.rSpacing(10),
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.bgCard,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFF434A59).withValues(alpha: 0.5),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: _enabled
+                            ? const Color(0xFFF59E0B).withValues(alpha: 0.18)
+                            : const Color(0xFF475569).withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        _enabled
+                            ? Icons.wb_sunny_rounded
+                            : Icons.notifications_off_outlined,
+                        size: 20,
+                        color: _enabled
+                            ? const Color(0xFFF59E0B)
+                            : const Color(0xFF94A3B8),
+                      ),
+                    ),
+                    SizedBox(width: context.rSpacing(12)),
+                    Expanded(
+                      child: Text(
+                        'Enable Morning Briefing',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: Colors.white,
-                          fontSize: context.rFont(18, min: 16, max: 22),
+                          fontSize: context.rFont(14, min: 12.5, max: 16),
                           fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Customize delivery schedule and included agenda topics',
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: context.rFont(12, min: 10.5, max: 13.5),
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w400,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 8),
+                    ImpalLiquidToggle(
+                      value: _enabled,
+                      activeColor: const Color(0xFF10B981),
+                      onChanged: (val) => setState(() => _enabled = val),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    color: AppColors.textMuted,
-                    size: 22,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Divider(
-            height: 1,
-            color: const Color(0xFF434A59).withValues(alpha: 0.35),
-          ),
-
-          // Scrollable Body
-          Expanded(
-            child: SingleChildScrollView(
-              controller: widget.scrollController,
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.symmetric(
-                horizontal: context.rSpacing(20),
-                vertical: context.rSpacing(16),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Master Switch Card
-                  Container(
+
+              SizedBox(height: context.rSpacing(20)),
+
+              // Section: Briefing Time
+              Text(
+                'Briefing Delivery Time',
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: context.rFont(13, min: 11, max: 15),
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              SizedBox(height: context.rSpacing(10)),
+
+              // Time Card Tile
+              Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _pickTime,
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
                     padding: EdgeInsets.symmetric(
                       horizontal: context.rSpacing(14),
-                      vertical: context.rSpacing(10),
+                      vertical: context.rSpacing(12),
                     ),
                     decoration: BoxDecoration(
                       color: AppColors.bgCard,
@@ -236,25 +360,19 @@ class _DailyBriefingSettingsModalState
                     ),
                     child: Row(
                       children: [
-                        // Squared container (kotak rounded 10dp)
                         Container(
                           width: 38,
                           height: 38,
                           decoration: BoxDecoration(
-                            color: _enabled
-                                ? const Color(0xFFF59E0B).withValues(alpha: 0.18)
-                                : const Color(0xFF475569).withValues(alpha: 0.2),
+                            color: const Color(0xFF38BDF8)
+                                .withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           alignment: Alignment.center,
-                          child: Icon(
-                            _enabled
-                                ? Icons.wb_sunny_rounded
-                                : Icons.notifications_off_outlined,
+                          child: const Icon(
+                            Icons.access_time_filled_rounded,
                             size: 20,
-                            color: _enabled
-                                ? const Color(0xFFF59E0B)
-                                : const Color(0xFF94A3B8),
+                            color: Color(0xFF38BDF8),
                           ),
                         ),
                         SizedBox(width: context.rSpacing(12)),
@@ -264,298 +382,141 @@ class _DailyBriefingSettingsModalState
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                'Enable Morning Briefing',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                'Delivery Time',
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontSize:
-                                      context.rFont(14, min: 12.5, max: 16),
+                                      context.rFont(13.5, min: 12, max: 15),
                                   fontFamily: 'Inter',
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
+                              const SizedBox(height: 2),
                               Text(
-                                _enabled
-                                    ? 'Daily overview delivered automatically'
-                                    : 'Morning briefing is currently muted',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                _briefingTime,
                                 style: TextStyle(
-                                  color: AppColors.textMuted,
+                                  color: const Color(0xFF38BDF8),
                                   fontSize:
-                                      context.rFont(11.5, min: 10, max: 13),
+                                      context.rFont(14, min: 12.5, max: 16),
                                   fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        ImpalLiquidToggle(
-                          value: _enabled,
-                          activeColor: const Color(0xFF10B981),
-                          onChanged: (val) => setState(() => _enabled = val),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _enabled
+                                ? const Color(0xFF334155)
+                                : const Color(0xFF1E232D),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'Change Time',
+                            style: TextStyle(
+                              color: _enabled
+                                  ? Colors.white
+                                  : const Color(0xFF64748B),
+                              fontSize: 12,
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
-
-                  SizedBox(height: context.rSpacing(20)),
-
-                  // Section: Briefing Time
-                  Text(
-                    'BRIEFING DELIVERY TIME',
-                    style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: context.rFont(11.5, min: 10, max: 13),
-                      fontFamily: 'Inter',
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                  SizedBox(height: context.rSpacing(6)),
-                  Text(
-                    'Select when the briefing summary should be delivered:',
-                    style: TextStyle(
-                      color: const Color(0xFF94A3B8),
-                      fontSize: context.rFont(12, min: 10.5, max: 13.5),
-                      fontFamily: 'Inter',
-                    ),
-                  ),
-                  SizedBox(height: context.rSpacing(10)),
-
-                  // Time Card Tile
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: _pickTime,
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: context.rSpacing(14),
-                          vertical: context.rSpacing(12),
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.bgCard,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color:
-                                const Color(0xFF434A59).withValues(alpha: 0.5),
-                            width: 1,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF38BDF8)
-                                    .withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              alignment: Alignment.center,
-                              child: const Icon(
-                                Icons.access_time_filled_rounded,
-                                size: 20,
-                                color: Color(0xFF38BDF8),
-                              ),
-                            ),
-                            SizedBox(width: context.rSpacing(12)),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'Delivery Time',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize:
-                                          context.rFont(13.5, min: 12, max: 15),
-                                      fontFamily: 'Inter',
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _briefingTime,
-                                    style: TextStyle(
-                                      color: const Color(0xFF38BDF8),
-                                      fontSize:
-                                          context.rFont(14, min: 12.5, max: 16),
-                                      fontFamily: 'Inter',
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: const [
-                                        FontFeature.tabularFigures()
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _enabled
-                                    ? const Color(0xFF334155)
-                                    : const Color(0xFF1E232D),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'Change Time',
-                                style: TextStyle(
-                                  color: _enabled
-                                      ? Colors.white
-                                      : const Color(0xFF64748B),
-                                  fontSize: 12,
-                                  fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  SizedBox(height: context.rSpacing(24)),
-
-                  // Section: Notification Display Format
-                  Text(
-                    'NOTIFICATION DISPLAY FORMAT',
-                    style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: context.rFont(11.5, min: 10, max: 13),
-                      fontFamily: 'Inter',
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                  SizedBox(height: context.rSpacing(6)),
-                  Text(
-                    'Choose how the briefing summary is formatted on your lock screen:',
-                    style: TextStyle(
-                      color: const Color(0xFF94A3B8),
-                      fontSize: context.rFont(12, min: 10.5, max: 13.5),
-                      fontFamily: 'Inter',
-                    ),
-                  ),
-                  SizedBox(height: context.rSpacing(10)),
-
-                  // Detailed Option Card
-                  _buildFormatOption(
-                    isCompact: false,
-                    title: 'Detailed Agenda (Recommended)',
-                    subtitle:
-                        'Lists specific agenda titles, times & bullet points directly on lock screen',
-                    icon: Icons.format_list_bulleted_rounded,
-                  ),
-                  SizedBox(height: context.rSpacing(8)),
-                  // Compact Option Card
-                  _buildFormatOption(
-                    isCompact: true,
-                    title: 'Compact Summary',
-                    subtitle:
-                        'Minimal overview with total agenda count only (e.g. "3 agendas scheduled today")',
-                    icon: Icons.short_text_rounded,
-                  ),
-
-                  SizedBox(height: context.rSpacing(24)),
-
-                  // Section: Included Briefing Topics
-                  Text(
-                    'INCLUDED BRIEFING TOPICS',
-                    style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: context.rFont(11.5, min: 10, max: 13),
-                      fontFamily: 'Inter',
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                  SizedBox(height: context.rSpacing(6)),
-                  Text(
-                    'Choose which agendas will be summarized in your morning report:',
-                    style: TextStyle(
-                      color: const Color(0xFF94A3B8),
-                      fontSize: context.rFont(12, min: 10.5, max: 13.5),
-                      fontFamily: 'Inter',
-                    ),
-                  ),
-                  SizedBox(height: context.rSpacing(10)),
-
-                  // Unified Topics Card with Dividers
-                  Container(
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      color: AppColors.bgCard,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: const Color(0xFF434A59).withValues(alpha: 0.5),
-                        width: 1,
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: Column(
-                      children: DailyBriefingTopic.all.asMap().entries.map((e) {
-                        final index = e.key;
-                        final topic = e.value;
-                        final isLast =
-                            index == DailyBriefingTopic.all.length - 1;
-
-                        return Column(
-                          children: [
-                            _buildTopicTile(topic),
-                            if (!isLast)
-                              Container(
-                                width: double.infinity,
-                                height: 1,
-                                color: const Color(0xFF434A59)
-                                    .withValues(alpha: 0.35),
-                              ),
-                          ],
-                        );
-                      }).toList(),
-                    ),
-                  ),
-
-                  SizedBox(height: context.rSpacing(26)),
-
-                  // Save Button
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: _save,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        elevation: 0,
-                      ),
-                      child: Text(
-                        'Save Briefing Preferences',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: context.rFont(14.5, min: 13, max: 16),
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+
+              SizedBox(height: context.rSpacing(24)),
+
+              // Section: Notification Display Format
+              Text(
+                'Notification Display Format',
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: context.rFont(13, min: 11, max: 15),
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              SizedBox(height: context.rSpacing(10)),
+
+              _buildFormatOption(
+                isCompact: false,
+                title: 'Detailed Agenda (Recommended)',
+                subtitle:
+                    'Lists specific agenda titles, times & bullet points directly on lock screen',
+                icon: Icons.format_list_bulleted_rounded,
+              ),
+              SizedBox(height: context.rSpacing(8)),
+              _buildFormatOption(
+                isCompact: true,
+                title: 'Compact Summary',
+                subtitle:
+                    'Minimal overview with total agenda count only (e.g. "3 agendas scheduled today")',
+                icon: Icons.short_text_rounded,
+              ),
+
+              SizedBox(height: context.rSpacing(24)),
+
+              // Section: Included Briefing Topics
+              Text(
+                'Included Briefing Topics',
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: context.rFont(13, min: 11, max: 15),
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              SizedBox(height: context.rSpacing(10)),
+
+              Container(
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  color: AppColors.bgCard,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: const Color(0xFF434A59).withValues(alpha: 0.5),
+                    width: 1,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  children: DailyBriefingTopic.all.asMap().entries.map((e) {
+                    final index = e.key;
+                    final topic = e.value;
+                    final isLast = index == DailyBriefingTopic.all.length - 1;
+
+                    return Column(
+                      children: [
+                        _buildTopicTile(topic),
+                        if (!isLast)
+                          Container(
+                            width: double.infinity,
+                            height: 1,
+                            color: const Color(0xFF434A59)
+                                .withValues(alpha: 0.35),
+                          ),
+                      ],
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
+      ),
     );
   }
 

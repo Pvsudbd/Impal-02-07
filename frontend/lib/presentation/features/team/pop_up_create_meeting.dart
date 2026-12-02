@@ -200,6 +200,31 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
     }
     _showAdditionalDetails = _meetingUrlController.text.trim().isNotEmpty ||
         _descController.text.trim().isNotEmpty;
+    if (isEdit) {
+      _initialFormSnapshot = _currentFormSnapshot();
+    }
+  }
+
+  String? _initialFormSnapshot;
+
+  String _currentFormSnapshot() {
+    final d = _selectedDate;
+    final dateStr = d == null ? '' : '${d.year}-${d.month}-${d.day}';
+    final sStr = _startTime == null ? '' : '${_startTime!.hour}:${_startTime!.minute}';
+    final eStr = _endTime == null ? '' : '${_endTime!.hour}:${_endTime!.minute}';
+    return [
+      _nameController.text.trim(),
+      _locationController.text.trim(),
+      _meetingUrlController.text.trim(),
+      _descController.text.trim(),
+      dateStr,
+      sStr,
+      eStr,
+      _repeatWeekly.toString(),
+      _isAlertEnabled.toString(),
+      _isTeamMeeting.toString(),
+      _teamController.text.trim(),
+    ].join('|');
   }
 
   static TimeOfDay _parseTimeOfDay(String str) {
@@ -305,6 +330,12 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
 
   Future<void> _handleSave() async {
     if (_isSubmitting) return;
+    if (isEdit &&
+        _initialFormSnapshot != null &&
+        _currentFormSnapshot() == _initialFormSnapshot) {
+      Navigator.of(context).pop();
+      return;
+    }
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       PopUpPemberitahuan.teamWarning(

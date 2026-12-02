@@ -114,6 +114,32 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
     }
     _showAdditionalDetails = _meetingUrlController.text.trim().isNotEmpty ||
         _notesController.text.trim().isNotEmpty;
+    if (widget.isEdit) {
+      _initialFormSnapshot = _currentFormSnapshot();
+    }
+  }
+
+  String? _initialFormSnapshot;
+
+  String _currentFormSnapshot() {
+    final d = _selectedDate;
+    final dateStr = d == null ? '' : '${d.year}-${d.month}-${d.day}';
+    final sStr = _startTime == null ? '' : '${_startTime!.hour}:${_startTime!.minute}';
+    final eStr = _endTime == null ? '' : '${_endTime!.hour}:${_endTime!.minute}';
+    return [
+      _selectedType,
+      _titleController.text.trim(),
+      _locationController.text.trim(),
+      _meetingUrlController.text.trim(),
+      _notesController.text.trim(),
+      dateStr,
+      sStr,
+      eStr,
+      _repeatWeekly.toString(),
+      _isAlertEnabled.toString(),
+      _isTeamMeeting.toString(),
+      _teamController.text.trim(),
+    ].join('|');
   }
 
   TimeOfDay _parseTime(String str, TimeOfDay fallback) {
@@ -230,6 +256,12 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
 
   Future<void> _submitForm() async {
     if (_isSubmitting) return;
+    if (widget.isEdit &&
+        _initialFormSnapshot != null &&
+        _currentFormSnapshot() == _initialFormSnapshot) {
+      Navigator.of(context).pop();
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
     if (_selectedDate == null || _startTime == null || _endTime == null) {

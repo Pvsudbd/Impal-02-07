@@ -136,6 +136,35 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
       _isAlertEnabled = true;
       _showAdditionalDetails = false;
     }
+    if (widget.targetTask != null) {
+      _initialFormSnapshot = _currentFormSnapshot();
+    }
+  }
+
+  String? _initialFormSnapshot;
+
+  String _currentFormSnapshot() {
+    final d = _selectedDate;
+    final dateStr = d == null ? '' : '${d.year}-${d.month}-${d.day}';
+    final tStr = _selectedTime == null
+        ? ''
+        : '${_selectedTime!.hour}:${_selectedTime!.minute}';
+    final sortedTags = List<String>.from(_selectedTagLabels)..sort();
+    return [
+      _isCollegeTask.toString(),
+      _titleController.text.trim(),
+      _notesController.text.trim(),
+      dateStr,
+      tStr,
+      _selectedPriority.name,
+      _isAutomaticWeight.toString(),
+      _isAlertEnabled.toString(),
+      _selectedCourseId ?? '',
+      _selectedCourseLabel.trim(),
+      _selectedComponentId ?? '',
+      (_customWeightPercent ?? '').toString(),
+      sortedTags.join(','),
+    ].join('|');
   }
 
   void _onRubricsChanged() {
@@ -197,6 +226,12 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
 
   Future<void> _handleSubmit() async {
     if (_isSubmitting) return;
+    if (widget.targetTask != null &&
+        _initialFormSnapshot != null &&
+        _currentFormSnapshot() == _initialFormSnapshot) {
+      Navigator.of(context).pop();
+      return;
+    }
 
     if (!_formKey.currentState!.validate()) {
       return;

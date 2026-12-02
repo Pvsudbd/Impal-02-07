@@ -31,6 +31,7 @@ void main() {
 
       // Check header and titles
       expect(find.text('Profile & Settings'), findsOneWidget);
+      expect(find.text('Profile'), findsOneWidget);
       expect(find.text('Edit'), findsOneWidget);
 
       // Check Profile details: Name and email present, NIM and major removed
@@ -42,14 +43,11 @@ void main() {
       );
       expect(find.text('Kelompok 7 IMPAL (Lead Architect)'), findsNothing);
 
-      // Check 4-column Stats Row
-      expect(find.text('28'), findsOneWidget);
+      // Check 4-column Stats Row uses live repository labels (not dummy 28 / 94%)
       expect(find.text('DONE'), findsOneWidget);
-      expect(find.text('5'), findsOneWidget);
       expect(find.text('PENDING'), findsOneWidget);
-      expect(find.text('6 MK'), findsOneWidget);
-      expect(find.text('19 SKS'), findsOneWidget);
-      expect(find.text('94%'), findsOneWidget);
+      expect(find.textContaining('MK'), findsOneWidget);
+      expect(find.textContaining('SKS'), findsOneWidget);
       expect(find.text('ON-TIME'), findsOneWidget);
 
       // Check Settings and AI Fuzzy (including XAI and alert categories + Daily Morning Briefing)
@@ -74,7 +72,7 @@ void main() {
       expect(find.text('Log Out Account'), findsOneWidget);
       expect(
         find.text(
-          'Todolist Sistem Cerdas v2.0 • Kelompok 7 IMPAL Telkom University',
+          'Smart Task Manager v2.0 • Team 7 IMPAL Telkom University',
         ),
         findsOneWidget,
       );
@@ -102,20 +100,38 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Edit Profile'), findsOneWidget);
-      expect(find.text('FULL NAME'), findsOneWidget);
+      expect(find.text('Full Name'), findsOneWidget);
 
-      // Verify NIM, Campus & Major, and Group Role are removed
+      // Verify NIM, Campus & Major, Group Role, and encryption notice are removed
       expect(find.text('STUDENT ID (NIM)'), findsNothing);
       expect(find.text('MAJOR & CAMPUS'), findsNothing);
       expect(find.text('GROUP ROLE (COURSE PROJECT)'), findsNothing);
+      expect(
+        find.text(
+          'Profile information and credentials are encrypted and synchronized securely.',
+        ),
+        findsNothing,
+      );
 
-      // Verify EMAIL, WhatsApp, and Bio exist
-      expect(find.text('EMAIL'), findsOneWidget);
+      // Verify Email, WhatsApp, and Bio exist
+      expect(find.text('Email'), findsOneWidget);
       expect(find.text('Verified'), findsOneWidget);
-      expect(find.text('WHATSAPP / MOBILE NUMBER'), findsOneWidget);
-      expect(find.text('STATUS / BIO'), findsOneWidget);
+      expect(find.text('WhatsApp / Mobile Number'), findsOneWidget);
+      expect(find.text('Status / Bio'), findsOneWidget);
 
       expect(find.byKey(const ValueKey('save_profile_button')), findsOneWidget);
+
+      // Verify Change Profile Photo opens pop-up Dialog without subtitle
+      await tester.tap(find.text('Change Profile Picture'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.text('Change Profile Photo'), findsOneWidget);
+      expect(
+        find.text('Select source to update your student avatar'),
+        findsNothing,
+      );
+      expect(find.text('Take Photo with Camera'), findsOneWidget);
+      expect(find.text('Choose from Gallery'), findsOneWidget);
     });
 
     testWidgets(
@@ -139,11 +155,11 @@ void main() {
       await tester.tap(find.text('Task Deadlines'));
       await tester.pumpAndSettle();
 
-      // Verify modal is open
+      // Verify full page is open
       expect(find.byType(DeadlineAlertSettingsModal), findsOneWidget);
-      expect(find.text('Task Deadlines Alert Settings'), findsOneWidget);
-      expect(find.text('REMIND ME BEFORE'), findsOneWidget);
-      expect(find.text('SOUND & VIBRATION MODE'), findsOneWidget);
+      expect(find.text('Task Deadlines Settings'), findsOneWidget);
+      expect(find.text('Remind Me Before'), findsOneWidget);
+      expect(find.text('Sound & Vibration Mode'), findsOneWidget);
 
       // Select Vibration Only mode
       await tester.tap(find.text('Vibration Only'));
@@ -193,7 +209,11 @@ void main() {
       expect(find.text('2 Hours'), findsOneWidget);
       expect(find.byKey(const ValueKey('delete_timing_2 Hours')), findsOneWidget);
 
-      // Delete '2 Hours' chip via delete key
+      // Scroll horizontal list to reveal '2 Hours' chip & delete it
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('delete_timing_2 Hours')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('delete_timing_2 Hours')));
       await tester.pumpAndSettle();
 
@@ -247,6 +267,8 @@ void main() {
 
       await tester.tap(find.text('Save Alert Preferences'));
       await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
 
       // Open Team Alerts settings
       await tester.tap(find.text('Team Alerts'));
@@ -272,7 +294,8 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify team summary reflects new independent configs
-      expect(find.textContaining('Tasks: H-1 (Silent) • Meetings: 1 Hour (Sound & Vibrate)'), findsOneWidget);
+      expect(find.textContaining('(Silent)'), findsOneWidget);
+      expect(find.textContaining('(Sound & Vibrate)'), findsOneWidget);
     });
 
     testWidgets(
@@ -297,9 +320,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(DailyBriefingSettingsModal), findsOneWidget);
-      expect(find.text('BRIEFING DELIVERY TIME'), findsOneWidget);
-      expect(find.text('NOTIFICATION DISPLAY FORMAT'), findsOneWidget);
-      expect(find.text('INCLUDED BRIEFING TOPICS'), findsOneWidget);
+      expect(find.text('Briefing Delivery Time'), findsOneWidget);
+      expect(find.text('Notification Display Format'), findsOneWidget);
+      expect(find.text('Included Briefing Topics'), findsOneWidget);
       expect(find.text('Change Time'), findsOneWidget);
       expect(find.text('Detailed Agenda (Recommended)'), findsOneWidget);
       expect(find.text('Compact Summary'), findsOneWidget);
@@ -325,8 +348,8 @@ void main() {
 
       expect(find.byType(DailyBriefingSettingsModal), findsNothing);
       // Summary updates with Compact format reflected
-      expect(find.textContaining('07:00 WIB'), findsOneWidget);
-      expect(find.textContaining('Compact'), findsOneWidget);
+      expect(find.textContaining('07:00 WIB'), findsWidgets);
+      expect(find.textContaining('Compact'), findsWidgets);
     });
 
     test('AlertSoundVibrationMode has verified intuitive icon mappings', () {

@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/unfocus_on_tap.dart';
-import '../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import 'models/user_profile_model.dart';
 import 'widgets/profile_text_field.dart';
@@ -127,92 +126,134 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   void _showChangePhotoModal() {
-    showImpalModalBottomSheet<void>(
+    showDialog<void>(
       context: context,
-      initialChildSize: 0.36,
-      maxChildSize: 0.56,
-      snapSizes: const [0.36, 0.54],
-      backgroundColor: AppColors.bgCard,
-      builder: (ctx, scrollController) => SafeArea(
-        child: SingleChildScrollView(
-          controller: scrollController,
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+      builder: (ctx) => Dialog(
+        backgroundColor: AppColors.bgPrimary,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: AppColors.borderSubtle, width: 1),
+        ),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Padding(
+          padding: EdgeInsets.all(context.rSpacing(20)),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Change Profile Photo',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: context.rFont(18, min: 16, max: 20),
-                  fontFamily: 'Inter',
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Change Profile Photo',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: context.rFont(18, min: 16, max: 20),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    constraints:
+                        const BoxConstraints(minWidth: 48, minHeight: 48),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: AppColors.textMuted,
+                      size: 20,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 6),
-              const Text(
-                'Select source to update your student avatar',
-                style: TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 13,
-                  fontFamily: 'Inter',
-                ),
-              ),
-              const SizedBox(height: 18),
-              ListTile(
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.18),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.camera_alt_rounded,
-                    color: AppColors.primary,
-                    size: 20,
-                  ),
-                ),
-                title: const Text(
-                  'Take Photo with Camera',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+              SizedBox(height: context.rSpacing(12)),
+              _buildPhotoOptionTile(
+                context,
+                icon: Icons.photo_camera_outlined,
+                accentColor: AppColors.primaryAccent,
+                label: 'Take Photo with Camera',
                 onTap: () {
                   Navigator.pop(ctx);
                   PopUpPemberitahuan.profilePictureUpdated(context);
                 },
               ),
-              ListTile(
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF5B93FF).withValues(alpha: 0.18),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.photo_library_rounded,
-                    color: Color(0xFF5B93FF),
-                    size: 20,
-                  ),
-                ),
-                title: const Text(
-                  'Choose from Gallery',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+              SizedBox(height: context.rSpacing(10)),
+              _buildPhotoOptionTile(
+                context,
+                icon: Icons.photo_library_outlined,
+                accentColor: const Color(0xFF5B93FF),
+                label: 'Choose from Gallery',
                 onTap: () {
                   Navigator.pop(ctx);
                   PopUpPemberitahuan.profilePictureUpdated(context);
                 },
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPhotoOptionTile(
+    BuildContext context, {
+    required IconData icon,
+    required Color accentColor,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: AppColors.bgCard,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 54),
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.rSpacing(14),
+              vertical: context.rSpacing(10),
+            ),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: AppColors.borderSubtle.withValues(alpha: 0.7),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: accentColor.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(icon, color: accentColor, size: 20),
+                ),
+                SizedBox(width: context.rSpacing(12)),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: context.rFont(13.5, min: 12, max: 15),
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  color: AppColors.textMuted,
+                  size: 20,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -226,6 +267,14 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final email = _emailController.text;
     final phone = _phoneController.text;
     final bio = _bioController.text;
+
+    if (name.trim() == widget.currentProfile.fullName.trim() &&
+        email.trim() == widget.currentProfile.email.trim() &&
+        phone.trim() == widget.currentProfile.phoneNumber.trim() &&
+        bio.trim() == widget.currentProfile.bio.trim()) {
+      Navigator.of(context).pop();
+      return;
+    }
 
     final nameErr = _validateFullName(name);
     final emailErr = _validateEmail(email);
@@ -284,9 +333,8 @@ class _EditProfilePageState extends State<EditProfilePage> {
           ),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
-              // 1. Top Bar: Back button and centered Title
+              // 1. Top Bar: Back button and left-aligned Title
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Material(
@@ -315,21 +363,20 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       'Edit Profile',
-                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: context.rFont(18, min: 16, max: 22),
+                        fontSize: context.rFont(22, min: 18, max: 26),
                         fontFamily: 'Inter',
                         fontWeight: FontWeight.w700,
                         letterSpacing: -0.3,
                       ),
                     ),
                   ),
-                  // Empty balanced placeholder
-                  const SizedBox(width: 38),
                 ],
               ),
               SizedBox(height: context.rSpacing(20)),
@@ -434,9 +481,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
               ),
               SizedBox(height: context.rSpacing(20)),
 
-              // 3. Form Field 1: FULL NAME
+              // 3. Form Field 1: Full Name
               ProfileTextField(
-                label: 'FULL NAME',
+                label: 'Full Name',
+                hintText: 'Enter full name...',
                 controller: _fullNameController,
                 textInputAction: TextInputAction.next,
                 errorText: _nameError,
@@ -448,9 +496,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
               ),
               SizedBox(height: context.rSpacing(14)),
 
-              // 4. Form Field 2: EMAIL with Verified pill
+              // 4. Form Field 2: Email with Verified pill
               ProfileTextField(
-                label: 'EMAIL',
+                label: 'Email',
+                hintText: 'Enter email address...',
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
@@ -497,9 +546,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
               ),
               SizedBox(height: context.rSpacing(14)),
 
-              // 5. Form Field 3: WHATSAPP / MOBILE NUMBER
+              // 5. Form Field 3: WhatsApp / Mobile Number
               ProfileTextField(
-                label: 'WHATSAPP / MOBILE NUMBER',
+                label: 'WhatsApp / Mobile Number',
+                hintText: 'Enter WhatsApp or mobile number...',
                 controller: _phoneController,
                 keyboardType: TextInputType.phone,
                 textInputAction: TextInputAction.next,
@@ -515,9 +565,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
               ),
               SizedBox(height: context.rSpacing(14)),
 
-              // 6. Form Field 4: STATUS / BIO
+              // 6. Form Field 4: Status / Bio
               ProfileTextField(
-                label: 'STATUS / BIO',
+                label: 'Status / Bio',
+                hintText: 'Add status or bio...',
                 controller: _bioController,
                 maxLines: 3,
                 errorText: _bioError,
@@ -526,47 +577,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     setState(() => _bioError = _validateBio(val));
                   }
                 },
-              ),
-              SizedBox(height: context.rSpacing(16)),
-
-              // 7. Information Notice Banner
-              Container(
-                width: double.infinity,
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.rSpacing(14),
-                  vertical: context.rSpacing(12),
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E2838),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: const Color(0xFF5B93FF).withValues(alpha: 0.3),
-                    width: 1,
-                  ),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      Icons.info_outline_rounded,
-                      size: 18,
-                      color: Color(0xFF5B93FF),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'Profile information and credentials are encrypted and synchronized securely.',
-                        style: TextStyle(
-                          color: const Color(0xFF94A3B8),
-                          fontSize: context.rFont(11.5, min: 10, max: 13),
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w400,
-                          height: 1.35,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
               ),
               SizedBox(height: context.rSpacing(16)),
             ]),

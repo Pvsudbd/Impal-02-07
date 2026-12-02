@@ -190,6 +190,37 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
           _availableMembers.isNotEmpty ? [_availableMembers.first] : [];
       _selectedMilestoneId = null;
     }
+    if (widget.existingTask != null) {
+      _initialFormSnapshot = _currentFormSnapshot();
+    }
+  }
+
+  String? _initialFormSnapshot;
+
+  String _currentFormSnapshot() {
+    final d = _selectedDate;
+    final dateStr = d == null ? '' : '${d.year}-${d.month}-${d.day}';
+    final tStr = _selectedTime == null
+        ? ''
+        : '${_selectedTime!.hour}:${_selectedTime!.minute}';
+    final sortedTags = List<String>.from(_selectedTagLabels)..sort();
+    final members = _selectedMembers
+        .map((m) => m.name.trim().toLowerCase())
+        .toList()
+      ..sort();
+    return [
+      _taskNameController.text.trim(),
+      _descriptionController.text.trim(),
+      dateStr,
+      tStr,
+      _selectedPriority.name,
+      _isAutomaticWeight.toString(),
+      _overrideRubricComponent?.id ?? '',
+      _isAlertEnabled.toString(),
+      _selectedMilestoneId ?? '',
+      sortedTags.join(','),
+      members.join(','),
+    ].join('|');
   }
 
   TaskPriorityLevel _toPriorityLevel(TaskPriority p) {
@@ -260,6 +291,12 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
   }
 
   Future<void> _handleSaveTask() async {
+    if (widget.existingTask != null &&
+        _initialFormSnapshot != null &&
+        _currentFormSnapshot() == _initialFormSnapshot) {
+      Navigator.of(context).pop();
+      return;
+    }
     final taskName = _taskNameController.text.trim();
     if (taskName.isEmpty) {
       PopUpPemberitahuanTeam.warning(

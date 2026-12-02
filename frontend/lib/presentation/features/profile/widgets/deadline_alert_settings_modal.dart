@@ -1,8 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../common_widgets/impal_liquid_toggle.dart';
-import '../../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../models/user_profile_model.dart';
 import 'desktop/desktop_alert_settings_modal.dart';
@@ -49,17 +49,13 @@ class DeadlineAlertSettingsModal extends StatefulWidget {
       return;
     }
 
-    await showImpalModalBottomSheet<void>(
-      context: context,
-      initialChildSize: 0.78,
-      maxChildSize: 0.92,
-      snapSizes: const [0.50, 0.78, 0.92],
-      backgroundColor: AppColors.bgPrimary,
-      builder: (ctx, scrollController) => DeadlineAlertSettingsModal(
-        profile: profile,
-        category: category,
-        onSave: onSave,
-        scrollController: scrollController,
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => DeadlineAlertSettingsModal(
+          profile: profile,
+          category: category,
+          onSave: onSave,
+        ),
       ),
     );
   }
@@ -251,7 +247,27 @@ class _DeadlineAlertSettingsModalState
     });
   }
 
+  bool _sameConfig(_SubAlertState state, CategoryAlertConfig initial) {
+    return state.enabled == initial.enabled &&
+        state.selectedMode == initial.soundMode &&
+        setEquals(state.selectedTimings, initial.timings.toSet());
+  }
+
   void _save() {
+    final p = widget.profile;
+    final unchanged = widget.category == AlertCategoryType.schedule
+        ? _sameConfig(_lectureScheduleState, p.lectureScheduleAlerts) &&
+            _sameConfig(_externalScheduleState, p.externalScheduleAlerts)
+        : (widget.category == AlertCategoryType.team
+            ? _sameConfig(_teamTaskState, p.teamTaskAlerts) &&
+                _sameConfig(_teamMeetingState, p.teamMeetingAlerts)
+            : _sameConfig(_taskDeadlineState, p.taskDeadlineAlerts));
+
+    if (unchanged) {
+      Navigator.of(context).pop();
+      return;
+    }
+
     final repo = UserProfileRepository();
 
     if (widget.category == AlertCategoryType.schedule) {
@@ -298,70 +314,162 @@ class _DeadlineAlertSettingsModalState
   Widget build(BuildContext context) {
     final current = _currentState;
 
-    return Column(
-      mainAxisSize: MainAxisSize.max,
-      children: [
-
-          // Header
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: context.rSpacing(20),
-              vertical: context.rSpacing(8),
+    final stickyFooter = SafeArea(
+      top: false,
+      child: Container(
+        padding: EdgeInsets.fromLTRB(
+          context.rSpacing(20),
+          context.rSpacing(10),
+          context.rSpacing(20),
+          context.rSpacing(14),
+        ),
+        decoration: const BoxDecoration(
+          color: AppColors.bgPrimary,
+          border: Border(
+            top: BorderSide(color: AppColors.borderSubtle, width: 0.8),
+          ),
+        ),
+        child: SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: ElevatedButton(
+            onPressed: _save,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              elevation: 0,
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${widget.category.label} Settings',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: context.rFont(18, min: 16, max: 22),
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
+            child: Text(
+              'Save Alert Preferences',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: context.rFont(14, min: 13, max: 16),
+                fontFamily: 'Inter',
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.15,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: AppColors.bgPrimary,
+      bottomNavigationBar: stickyFooter,
+      body: SafeArea(
+        bottom: false,
+        child: SingleChildScrollView(
+          controller: widget.scrollController,
+          physics: const BouncingScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            context.rSpacing(20),
+            context.rSpacing(14),
+            context.rSpacing(20),
+            context.rSpacing(24),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Scrollable Page Header (38x38 back button + left-aligned title)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () => Navigator.of(context).maybePop(),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: AppColors.bgCard,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: AppColors.borderSubtle,
+                            width: 1,
+                          ),
+                        ),
+                        child: const Center(
+                          child: Icon(
+                            Icons.arrow_back_ios_new_rounded,
+                            color: Colors.white,
+                            size: 16,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Customize reminder lead times and delivery style',
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: context.rFont(12, min: 10.5, max: 13.5),
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w400,
-                        ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      '${widget.category.label} Settings',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: context.rFont(22, min: 18, max: 26),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: context.rSpacing(16)),
+
+              // Segmented Pill Tab Switcher (For Schedule & Team)
+              if (_hasSubTabs) ...[
+                Container(
+                  height: 44,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: AppColors.bgCard,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: const Color(0xFF434A59).withValues(alpha: 0.5),
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      _buildSubTab(
+                        index: 0,
+                        title: widget.category == AlertCategoryType.schedule
+                            ? 'Lecture Schedule'
+                            : 'Team Tasks',
+                        icon: widget.category == AlertCategoryType.schedule
+                            ? Icons.school_outlined
+                            : Icons.assignment_turned_in_outlined,
+                      ),
+                      const SizedBox(width: 4),
+                      _buildSubTab(
+                        index: 1,
+                        title: widget.category == AlertCategoryType.schedule
+                            ? 'External Schedule'
+                            : 'Team Meetings',
+                        icon: widget.category == AlertCategoryType.schedule
+                            ? Icons.event_note_outlined
+                            : Icons.groups_outlined,
                       ),
                     ],
                   ),
                 ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    color: AppColors.textMuted,
-                    size: 22,
-                  ),
-                ),
+                SizedBox(height: context.rSpacing(16)),
               ],
-            ),
-          ),
 
-          // Segmented Pill Tab Switcher (For Schedule & Team)
-          if (_hasSubTabs) ...[
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.rSpacing(20),
-                vertical: context.rSpacing(6),
-              ),
-              child: Container(
-                height: 44,
-                padding: const EdgeInsets.all(4),
+              // Master Switch Card
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.rSpacing(14),
+                  vertical: context.rSpacing(10),
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.bgCard,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(
                     color: const Color(0xFF434A59).withValues(alpha: 0.5),
                     width: 1,
@@ -369,419 +477,295 @@ class _DeadlineAlertSettingsModalState
                 ),
                 child: Row(
                   children: [
-                    _buildSubTab(
-                      index: 0,
-                      title: widget.category == AlertCategoryType.schedule
-                          ? 'Lecture Schedule'
-                          : 'Team Tasks',
-                      icon: widget.category == AlertCategoryType.schedule
-                          ? Icons.school_outlined
-                          : Icons.assignment_turned_in_outlined,
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: current.enabled
+                            ? widget.category.accentColor
+                                .withValues(alpha: 0.18)
+                            : const Color(0xFF475569).withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        current.enabled
+                            ? widget.category.icon
+                            : Icons.notifications_off_outlined,
+                        size: 20,
+                        color: current.enabled
+                            ? widget.category.accentColor
+                            : const Color(0xFF94A3B8),
+                      ),
                     ),
-                    const SizedBox(width: 4),
-                    _buildSubTab(
-                      index: 1,
-                      title: widget.category == AlertCategoryType.schedule
-                          ? 'External Schedule'
-                          : 'Team Meetings',
-                      icon: widget.category == AlertCategoryType.schedule
-                          ? Icons.event_note_outlined
-                          : Icons.groups_outlined,
+                    SizedBox(width: context.rSpacing(12)),
+                    Expanded(
+                      child: Text(
+                        'Enable $_currentSubLabel Alerts',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: context.rFont(14, min: 12.5, max: 16),
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ImpalLiquidToggle(
+                      value: current.enabled,
+                      activeColor: const Color(0xFF10B981),
+                      onChanged: (val) => setState(() => current.enabled = val),
                     ),
                   ],
                 ),
               ),
-            ),
-          ],
 
-          Divider(
-            height: 1,
-            color: const Color(0xFF434A59).withValues(alpha: 0.35),
-          ),
+              SizedBox(height: context.rSpacing(20)),
 
-          // Scrollable Body
-          Expanded(
-            child: SingleChildScrollView(
-              controller: widget.scrollController,
-              physics: const BouncingScrollPhysics(),
-              padding: EdgeInsets.symmetric(
-                horizontal: context.rSpacing(20),
-                vertical: context.rSpacing(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              // Section: Remind Me Before (Timings)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // Master Switch Card (Color matched to ProfilePage AppColors.bgCard)
-                  Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: context.rSpacing(14),
-                      vertical: context.rSpacing(10),
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.bgCard,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: const Color(0xFF434A59).withValues(alpha: 0.5),
-                        width: 1,
+                  Flexible(
+                    child: Text(
+                      'Remind Me Before',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: context.rFont(13, min: 11, max: 15),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w600,
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        // Squared container (kotak rounded 10dp)
-                        Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: current.enabled
-                                ? widget.category.accentColor
-                                    .withValues(alpha: 0.18)
-                                : const Color(0xFF475569)
-                                    .withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            current.enabled
-                                ? widget.category.icon
-                                : Icons.notifications_off_outlined,
-                            size: 20,
-                            color: current.enabled
-                                ? widget.category.accentColor
-                                : const Color(0xFF94A3B8),
-                          ),
-                        ),
-                        SizedBox(width: context.rSpacing(12)),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                'Enable $_currentSubLabel Alerts',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize:
-                                      context.rFont(14, min: 12.5, max: 16),
-                                  fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              Text(
-                                current.enabled
-                                    ? 'System sends timely reminders'
-                                    : 'Alerts for this activity are muted',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: AppColors.textMuted,
-                                  fontSize:
-                                      context.rFont(11.5, min: 10, max: 13),
-                                  fontFamily: 'Inter',
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ImpalLiquidToggle(
-                          value: current.enabled,
-                          activeColor: const Color(0xFF10B981),
-                          onChanged: (val) =>
-                              setState(() => current.enabled = val),
-                        ),
-                      ],
                     ),
                   ),
+                  Builder(
+                    builder: (context) {
+                      final isModified = current.availablePresets.length !=
+                              _currentDefaultPresets.length ||
+                          !current.availablePresets
+                              .every(_currentDefaultPresets.contains);
+                      if (!isModified) return const SizedBox.shrink();
 
-                  SizedBox(height: context.rSpacing(20)),
-
-                  // Section: Remind Me Before (Timings)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'REMIND ME BEFORE',
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: context.rFont(11.5, min: 10, max: 13),
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                      Builder(
-                        builder: (context) {
-                          final isModified = current.availablePresets.length !=
-                                  _currentDefaultPresets.length ||
-                              !current.availablePresets
-                                  .every(_currentDefaultPresets.contains);
-                          if (!isModified) return const SizedBox.shrink();
-
-                          return GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                current.availablePresets
-                                  ..clear()
-                                  ..addAll(_currentDefaultPresets);
-                                if (current.selectedTimings.isEmpty &&
-                                    current.availablePresets.isNotEmpty) {
-                                  current.selectedTimings
-                                      .add(current.availablePresets.first);
-                                }
-                              });
-                            },
-                            child: const Text(
-                              'Reset Defaults',
-                              style: TextStyle(
-                                color: Color(0xFF5B93FF),
-                                fontSize: 11.5,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          );
+                      return GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            current.availablePresets
+                              ..clear()
+                              ..addAll(_currentDefaultPresets);
+                            if (current.selectedTimings.isEmpty &&
+                                current.availablePresets.isNotEmpty) {
+                              current.selectedTimings
+                                  .add(current.availablePresets.first);
+                            }
+                          });
                         },
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: context.rSpacing(4)),
-                  Text(
-                    'Tap chip to toggle alert • Tap ✕ to delete interval:',
-                    style: TextStyle(
-                      color: const Color(0xFF94A3B8),
-                      fontSize: context.rFont(11.5, min: 10, max: 13),
-                      fontFamily: 'Inter',
-                    ),
-                  ),
-                  SizedBox(height: context.rSpacing(10)),
-
-                  // Preset Chips Wrap
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: current.availablePresets.map((timing) {
-                      return _buildTimingChip(timing, current);
-                    }).toList(),
-                  ),
-
-                  SizedBox(height: context.rSpacing(14)),
-
-                  // Custom Timing Input Row (Matched to AppColors.bgCard)
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.bgCard,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: const Color(0xFF434A59).withValues(alpha: 0.5),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        // 1. Number input (Indented container matching AppColors.bgPrimary, 44dp height)
-                        Container(
-                          width: 58,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: AppColors.bgPrimary,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: const Color(0xFF434A59).withValues(alpha: 0.6),
-                              width: 1,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: TextField(
-                            controller: _customNumberController,
-                            keyboardType: TextInputType.number,
-                            enabled: current.enabled,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 14,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                            decoration: const InputDecoration(
-                              isDense: true,
-                              contentPadding: EdgeInsets.zero,
-                              border: InputBorder.none,
-                            ),
+                        child: Text(
+                          'Reset Defaults',
+                          style: TextStyle(
+                            color: const Color(0xFF5B93FF),
+                            fontSize: context.rFont(12, min: 10.5, max: 13.5),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        SizedBox(width: context.rSpacing(8)),
-                        // 2. Unit dropdown (Indented container matching AppColors.bgPrimary, exact 44dp height)
-                        Expanded(
-                          child: Container(
-                            height: 44,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            decoration: BoxDecoration(
-                              color: AppColors.bgPrimary,
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0xFF434A59).withValues(alpha: 0.6),
-                                width: 1,
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: DropdownButtonHideUnderline(
-                              child: DropdownButton<String>(
-                                value: _customUnit,
-                                dropdownColor: AppColors.bgCard,
-                                isExpanded: true,
-                                isDense: true,
-                                icon: const Icon(
-                                  Icons.arrow_drop_down_rounded,
-                                  color: AppColors.textMuted,
-                                  size: 22,
-                                ),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                items: const [
-                                  DropdownMenuItem(
-                                    value: 'Minutes',
-                                    child: Text('Minutes before'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'Hours',
-                                    child: Text('Hours before'),
-                                  ),
-                                  DropdownMenuItem(
-                                    value: 'Days',
-                                    child: Text('Days before'),
-                                  ),
-                                ],
-                                onChanged: current.enabled
-                                    ? (val) {
-                                        if (val != null) {
-                                          setState(() => _customUnit = val);
-                                        }
-                                      }
-                                    : null,
-                              ),
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: context.rSpacing(8)),
-                        // 3. Add button (Exact same 44dp height and 10dp radius)
-                        SizedBox(
-                          height: 44,
-                          child: ElevatedButton(
-                            key: const ValueKey('add_custom_timing_button'),
-                            onPressed:
-                                current.enabled ? _addCustomTiming : null,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF434A59),
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
-                              minimumSize: const Size(0, 44),
-                              maximumSize: const Size(double.infinity, 44),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            child: const Text(
-                              '+ Add',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  SizedBox(height: context.rSpacing(24)),
-
-                  // Section: Sound & Vibration Mode
-                  Text(
-                    'SOUND & VIBRATION MODE',
-                    style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: context.rFont(11.5, min: 10, max: 13),
-                      fontFamily: 'Inter',
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                  SizedBox(height: context.rSpacing(6)),
-                  Text(
-                    'Select how you want alerts delivered to your device:',
-                    style: TextStyle(
-                      color: const Color(0xFF94A3B8),
-                      fontSize: context.rFont(12, min: 10.5, max: 13.5),
-                      fontFamily: 'Inter',
-                    ),
-                  ),
-                  SizedBox(height: context.rSpacing(10)),
-
-                  // 4 Mode Options (Color matched to Profile cards, All logos orange when selected)
-                  _buildModeCard(
-                    mode: AlertSoundVibrationMode.soundAndVibrate,
-                    state: current,
-                  ),
-                  SizedBox(height: context.rSpacing(8)),
-                  _buildModeCard(
-                    mode: AlertSoundVibrationMode.soundOnly,
-                    state: current,
-                  ),
-                  SizedBox(height: context.rSpacing(8)),
-                  _buildModeCard(
-                    mode: AlertSoundVibrationMode.vibrationOnly,
-                    state: current,
-                  ),
-                  SizedBox(height: context.rSpacing(8)),
-                  _buildModeCard(
-                    mode: AlertSoundVibrationMode.silent,
-                    state: current,
-                  ),
-
-                  SizedBox(height: context.rSpacing(26)),
-
-                  // Save Button
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: _save,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        elevation: 0,
-                      ),
-                      child: Text(
-                        'Save Alert Preferences',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: context.rFont(14.5, min: 13, max: 16),
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
                 ],
               ),
-            ),
+              SizedBox(height: context.rSpacing(10)),
+
+              // Horizontal Scrollable Multi-Select Preset Chips (Home Page filter style)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Row(
+                  children: [
+                    for (int i = 0; i < current.availablePresets.length; i++) ...[
+                      _buildTimingChip(current.availablePresets[i], current),
+                      if (i < current.availablePresets.length - 1)
+                        const SizedBox(width: 8),
+                    ],
+                  ],
+                ),
+              ),
+
+              SizedBox(height: context.rSpacing(14)),
+
+              // Custom Timing Input Row (Matched to AppColors.bgCard)
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.bgCard,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: const Color(0xFF434A59).withValues(alpha: 0.5),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 58,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: AppColors.bgPrimary,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: const Color(0xFF434A59).withValues(alpha: 0.6),
+                          width: 1,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: TextField(
+                        controller: _customNumberController,
+                        keyboardType: TextInputType.number,
+                        enabled: current.enabled,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          contentPadding: EdgeInsets.zero,
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: context.rSpacing(8)),
+                    Expanded(
+                      child: Container(
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: AppColors.bgPrimary,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color:
+                                const Color(0xFF434A59).withValues(alpha: 0.6),
+                            width: 1,
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: _customUnit,
+                            dropdownColor: AppColors.bgCard,
+                            isExpanded: true,
+                            isDense: true,
+                            icon: const Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: AppColors.textMuted,
+                              size: 20,
+                            ),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w600,
+                            ),
+                            items: const [
+                              DropdownMenuItem(
+                                value: 'Minutes',
+                                child: Text('Minutes before'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'Hours',
+                                child: Text('Hours before'),
+                              ),
+                              DropdownMenuItem(
+                                value: 'Days',
+                                child: Text('Days before'),
+                              ),
+                            ],
+                            onChanged: current.enabled
+                                ? (val) {
+                                    if (val != null) {
+                                      setState(() => _customUnit = val);
+                                    }
+                                  }
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: context.rSpacing(8)),
+                    SizedBox(
+                      height: 44,
+                      child: ElevatedButton(
+                        key: const ValueKey('add_custom_timing_button'),
+                        onPressed: current.enabled ? _addCustomTiming : null,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF434A59),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          minimumSize: const Size(0, 44),
+                          maximumSize: const Size(double.infinity, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        child: const Text(
+                          '+ Add',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              SizedBox(height: context.rSpacing(24)),
+
+              // Section: Sound & Vibration Mode
+              Text(
+                'Sound & Vibration Mode',
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: context.rFont(13, min: 11, max: 15),
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              SizedBox(height: context.rSpacing(10)),
+
+              _buildModeCard(
+                mode: AlertSoundVibrationMode.soundAndVibrate,
+                state: current,
+              ),
+              SizedBox(height: context.rSpacing(8)),
+              _buildModeCard(
+                mode: AlertSoundVibrationMode.soundOnly,
+                state: current,
+              ),
+              SizedBox(height: context.rSpacing(8)),
+              _buildModeCard(
+                mode: AlertSoundVibrationMode.vibrationOnly,
+                state: current,
+              ),
+              SizedBox(height: context.rSpacing(8)),
+              _buildModeCard(
+                mode: AlertSoundVibrationMode.silent,
+                state: current,
+              ),
+            ],
           ),
-        ],
+        ),
+      ),
     );
   }
 
@@ -820,13 +804,17 @@ class _DeadlineAlertSettingsModalState
                     : const Color(0xFF94A3B8),
               ),
               const SizedBox(width: 6),
-              Text(
-                title,
-                style: TextStyle(
-                  color: isSelected ? Colors.white : const Color(0xFF94A3B8),
-                  fontSize: 12,
-                  fontFamily: 'Inter',
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isSelected ? Colors.white : const Color(0xFF94A3B8),
+                    fontSize: 12,
+                    fontFamily: 'Inter',
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  ),
                 ),
               ),
             ],
@@ -845,13 +833,13 @@ class _DeadlineAlertSettingsModalState
         duration: const Duration(milliseconds: 180),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFFFA6144).withValues(alpha: 0.22)
+              ? AppColors.primary.withValues(alpha: 0.16)
               : AppColors.bgCard,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(
             color: isSelected
-                ? const Color(0xFFFA6144)
-                : const Color(0xFF434A59),
+                ? AppColors.primary
+                : AppColors.borderSubtle,
             width: 1,
           ),
         ),
@@ -883,33 +871,19 @@ class _DeadlineAlertSettingsModalState
                   top: 7,
                   bottom: 7,
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (isSelected) ...[
-                      const Icon(
-                        Icons.check_rounded,
-                        size: 14,
-                        color: Color(0xFFFA6144),
-                      ),
-                      const SizedBox(width: 5),
-                    ],
-                    Text(
-                      timing,
-                      style: TextStyle(
-                        color: isSelected
-                            ? const Color(0xFFFF7D65)
-                            : (state.enabled
-                                ? Colors.white70
-                                : const Color(0xFF64748B)),
-                        fontSize: context.rFont(12, min: 10.5, max: 13.5),
-                        fontFamily: 'Inter',
-                        fontWeight:
-                            isSelected ? FontWeight.w700 : FontWeight.w500,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  timing,
+                  style: TextStyle(
+                    color: isSelected
+                        ? const Color(0xFFFF7D65)
+                        : (state.enabled
+                            ? Colors.white70
+                            : const Color(0xFF64748B)),
+                    fontSize: context.rFont(12, min: 10.5, max: 13.5),
+                    fontFamily: 'Inter',
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ),
@@ -975,7 +949,8 @@ class _DeadlineAlertSettingsModalState
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: state.enabled ? () => setState(() => state.selectedMode = mode) : null,
+        onTap:
+            state.enabled ? () => setState(() => state.selectedMode = mode) : null,
         borderRadius: BorderRadius.circular(14),
         child: Container(
           padding: EdgeInsets.symmetric(
@@ -994,8 +969,6 @@ class _DeadlineAlertSettingsModalState
           ),
           child: Row(
             children: [
-              // Squared container with rounded corners (10dp)
-              // ALL logos are orange (#FF7D65) when selected!
               Container(
                 width: 38,
                 height: 38,
@@ -1013,7 +986,6 @@ class _DeadlineAlertSettingsModalState
                 ),
               ),
               SizedBox(width: context.rSpacing(12)),
-              // Clean Title without explanatory sub-text
               Expanded(
                 child: Text(
                   mode.label,
@@ -1025,7 +997,6 @@ class _DeadlineAlertSettingsModalState
                   ),
                 ),
               ),
-              // Concentric Radio Indicator
               Container(
                 width: 20,
                 height: 20,
