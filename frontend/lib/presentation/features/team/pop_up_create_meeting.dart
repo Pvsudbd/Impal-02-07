@@ -36,6 +36,7 @@ class PopUpCreateMeeting extends StatefulWidget {
   final ScheduleModel? existingSchedule;
   final ValueChanged<ScheduleModel>? onCreated;
   final ValueChanged<ScheduleModel>? onUpdated;
+  final bool canDelete;
 
   const PopUpCreateMeeting({
     super.key,
@@ -51,6 +52,7 @@ class PopUpCreateMeeting extends StatefulWidget {
     this.existingSchedule,
     this.onCreated,
     this.onUpdated,
+    this.canDelete = true,
   });
 
   /// Helper to open the Create Meeting form (desktop centered dialog or mobile page)
@@ -108,6 +110,7 @@ class PopUpCreateMeeting extends StatefulWidget {
     String? teamName,
     bool showTeamMeetingOption = true,
     ValueChanged<ScheduleModel>? onUpdated,
+    bool canDelete = true,
   }) {
     final target = schedule ?? existingSchedule;
     assert(target != null, 'Either schedule or existingSchedule must be provided');
@@ -118,6 +121,7 @@ class PopUpCreateMeeting extends StatefulWidget {
         teamName: teamName,
         showTeamMeetingOption: showTeamMeetingOption,
         onUpdated: onUpdated,
+        canDelete: canDelete,
       );
     }
     return Navigator.of(context).push<ScheduleModel>(
@@ -127,6 +131,7 @@ class PopUpCreateMeeting extends StatefulWidget {
           teamName: teamName,
           showTeamMeetingOption: showTeamMeetingOption,
           onUpdated: onUpdated,
+          canDelete: canDelete,
         ),
       ),
     );
@@ -816,7 +821,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
               constraints: const BoxConstraints(maxWidth: 500),
               child: Row(
                 children: [
-                  if (isEdit) ...[
+                  if (isEdit && widget.canDelete) ...[
                     _buildDeleteButton(),
                     const SizedBox(width: 10),
                   ],

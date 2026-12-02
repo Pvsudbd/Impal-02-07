@@ -343,35 +343,37 @@ class _HomeTaskCardState extends State<HomeTaskCard>
                           ),
                         ),
 
-                        const SizedBox(height: 14),
+                        if (widget.onEdit != null) ...[
+                          const SizedBox(height: 14),
 
-                        // Section 6: Action Button "Edit"
-                        SizedBox(
-                          width: double.infinity,
-                          height: 48,
-                          child: ElevatedButton(
-                            key: ValueKey('home_edit_task_button_${task.title}'),
-                            onPressed: widget.onEdit,
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primary,
-                              foregroundColor: Colors.white,
-                              elevation: 0,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                          // Section 6: Action Button "Edit"
+                          SizedBox(
+                            width: double.infinity,
+                            height: 48,
+                            child: ElevatedButton(
+                              key: ValueKey('home_edit_task_button_${task.title}'),
+                              onPressed: widget.onEdit,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
                               ),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                            ),
-                            child: Text(
-                              'Edit',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: context.rFont(15, min: 13, max: 17),
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w700,
+                              child: Text(
+                                'Edit',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: context.rFont(15, min: 13, max: 17),
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),

@@ -222,6 +222,44 @@ class GroupRepository {
   }
 
   static bool _permissionsColumnAvailable = false;
+  static bool _rubricLinkColumnAvailable = false;
+
+  static Future<bool> _supportsRubricLinkColumn({DbTransaction? tx}) async {
+    if (_rubricLinkColumnAvailable) return true;
+    Future<dynamic> run(String sql, Map<String, dynamic> params) =>
+        tx != null ? tx.query(sql, params) : Database.query(sql, params);
+    final res = await run(
+      '''
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'groups'
+        AND column_name = 'rubric_link'
+      LIMIT 1
+      ''',
+      {},
+    );
+    if (res.rows.isNotEmpty) {
+      _rubricLinkColumnAvailable = true;
+    }
+    return _rubricLinkColumnAvailable;
+  }
+
+  static Map<String, dynamic>? _decodeRubricLink(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is Map<String, dynamic>) return raw;
+    if (raw is Map) {
+      return raw.map((k, v) => MapEntry(k.toString(), v));
+    }
+    if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          return decoded.map((k, v) => MapEntry(k.toString(), v));
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
 
   static Future<bool> _supportsPermissionsColumn({DbTransaction? tx}) async {
     if (_permissionsColumnAvailable) return true;
@@ -326,6 +364,9 @@ class GroupRepository {
       params['q'] = '%${query.trim()}%';
     }
 
+    final hasRubricLink = await _supportsRubricLinkColumn();
+    final rubricCol = hasRubricLink ? 'g.rubric_link,' : '';
+
     final sql = '''
       SELECT
         g.id_group,
@@ -334,6 +375,7 @@ class GroupRepository {
         g.description,
         g.invite_code,
         g.group_size,
+        $rubricCol
         g.created_at,
         gm.role AS my_role,
         (SELECT COUNT(*) FROM group_member gm2 WHERE gm2.id_group = g.id_group) AS member_count,
@@ -348,6 +390,8 @@ class GroupRepository {
     final res = await Database.query(sql, params);
     return res.rows.map((r) {
       final row = r.assoc();
+      final rubricLink =
+          hasRubricLink ? _decodeRubricLink(row['rubric_link']) : null;
       return {
         'idGroup': row['id_group']?.toString() ?? '',
         'idLeader': row['id_leader']?.toString() ?? '',
@@ -359,6 +403,7 @@ class GroupRepository {
         'myRole': (row['my_role']?.toString() ?? 'MEMBER').toUpperCase(),
         'activeTasksCount': _toInt(row['active_tasks_count']),
         'upcomingMeetingsCount': _toInt(row['upcoming_meetings_count']),
+        if (rubricLink != null) 'rubricLink': rubricLink,
         'createdAt': _parseIso(row['created_at']),
       };
     }).toList();
@@ -370,8 +415,16 @@ class GroupRepository {
   ) async {
     final role = await _requireMembership(idGroup, idUser);
 
+    final hasRubricLink = await _supportsRubricLinkColumn();
     final groupRes = await Database.query(
+      hasRubricLink
+          ? '''
+      SELECT id_group, id_leader, group_name, description, invite_code, group_size, rubric_link, created_at
+      FROM "groups"
+      WHERE id_group = :idGroup
+      LIMIT 1
       '''
+          : '''
       SELECT id_group, id_leader, group_name, description, invite_code, group_size, created_at
       FROM "groups"
       WHERE id_group = :idGroup
@@ -429,6 +482,8 @@ class GroupRepository {
       'inviteCode': g['invite_code']?.toString() ?? '',
       'groupSize': _toInt(g['group_size']),
       'myRole': role,
+      if (hasRubricLink)
+        'rubricLink': _decodeRubricLink(g['rubric_link']),
       'createdAt': _parseIso(g['created_at']),
       'members': members,
     };
@@ -504,16 +559,19 @@ class GroupRepository {
     required String idUser,
     String? groupName,
     String? description,
+    Map<String, dynamic>? rubricLink,
+    bool clearRubricLink = false,
   }) async {
-    final role = await _requireMembership(idGroup, idUser);
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    final role = await _requireMembership(resolvedGroupId, idUser);
     if (role != 'LEADER') {
       throw GroupForbiddenException(
-        'Hanya ketua kelompok (LEADER) yang dapat mengubah info kelompok.',
+        'Hanya ketua kelompok (LEADER) yang dapat mengubah info atau rubrik kelompok.',
       );
     }
 
     final updates = <String>[];
-    final params = <String, dynamic>{'idGroup': idGroup};
+    final params = <String, dynamic>{'idGroup': resolvedGroupId};
     if (groupName != null) {
       updates.add('group_name = :groupName');
       params['groupName'] = groupName.trim();
@@ -521,6 +579,15 @@ class GroupRepository {
     if (description != null) {
       updates.add('description = :description');
       params['description'] = description.trim();
+    }
+    if ((clearRubricLink || rubricLink != null) &&
+        await _supportsRubricLinkColumn()) {
+      if (clearRubricLink) {
+        updates.add('rubric_link = NULL');
+      } else if (rubricLink != null) {
+        updates.add('rubric_link = :rubricLink::jsonb');
+        params['rubricLink'] = jsonEncode(rubricLink);
+      }
     }
 
     if (updates.isNotEmpty) {
@@ -530,7 +597,7 @@ class GroupRepository {
       );
     }
 
-    return getDetail(idGroup, idUser);
+    return getDetail(resolvedGroupId, idUser);
   }
 
   static Future<Map<String, dynamic>> joinByInviteCode({
@@ -899,7 +966,7 @@ class GroupRepository {
     String description = '',
     required DateTime deadline,
   }) async {
-    await _requireMembership(idGroup, idUser);
+    await _requirePermission(idGroup, idUser, 'milestones_create');
     final idMilestone = _uuid.v4();
 
     await Database.query(
@@ -928,7 +995,7 @@ class GroupRepository {
     String? description,
     DateTime? deadline,
   }) async {
-    await _requireMembership(idGroup, idUser);
+    await _requirePermission(idGroup, idUser, 'milestones_edit');
 
     final existing = await Database.query(
       'SELECT id_milestone FROM group_milestone WHERE id_milestone = :idMilestone AND id_group = :idGroup LIMIT 1',
@@ -973,7 +1040,7 @@ class GroupRepository {
     required String idUser,
   }) async {
     await Database.transaction((tx) async {
-      await _requireMembership(idGroup, idUser, tx: tx);
+      await _requirePermission(idGroup, idUser, 'milestones_delete', tx: tx);
 
       final existing = await tx.query(
         'SELECT id_milestone FROM group_milestone WHERE id_milestone = :idMilestone AND id_group = :idGroup LIMIT 1',
@@ -1114,9 +1181,10 @@ class GroupRepository {
         : (manualPriority ?? 'MEDIUM').trim().toUpperCase();
 
     await Database.transaction((tx) async {
-      await _requireMembership(idGroup, idUser, tx: tx);
+      await _requirePermission(idGroup, idUser, 'tasks_create', tx: tx);
 
       if (idAssignedTo != null && idAssignedTo.trim().isNotEmpty) {
+        await _requirePermission(idGroup, idUser, 'tasks_assign', tx: tx);
         await _ensureMemberInGroup(tx, idGroup, idAssignedTo.trim());
       }
       if (idMilestone != null && idMilestone.trim().isNotEmpty) {
@@ -1180,6 +1248,22 @@ class GroupRepository {
   }) async {
     await Database.transaction((tx) async {
       await _requireMembership(idGroup, idUser, tx: tx);
+      final isEditingTaskDetails = taskTitle != null ||
+          description != null ||
+          deadline != null ||
+          gradeWeight != null ||
+          isFuzzyAuto != null ||
+          manualPriority != null ||
+          idMilestone != null ||
+          clearMilestone ||
+          tags != null;
+      if (isEditingTaskDetails) {
+        await _requirePermission(idGroup, idUser, 'tasks_edit', tx: tx);
+      }
+      if (clearAssignee ||
+          (idAssignedTo != null && idAssignedTo.trim().isNotEmpty)) {
+        await _requirePermission(idGroup, idUser, 'tasks_assign', tx: tx);
+      }
 
       final existingRes = await tx.query(
         '''
@@ -1344,7 +1428,7 @@ class GroupRepository {
     required String idUser,
   }) async {
     await Database.transaction((tx) async {
-      await _requireMembership(idGroup, idUser, tx: tx);
+      await _requirePermission(idGroup, idUser, 'tasks_delete', tx: tx);
 
       final res = await tx.query(
         'SELECT id_group_task FROM group_task WHERE id_group_task = :idGroupTask AND id_group = :idGroup LIMIT 1',
@@ -1677,7 +1761,7 @@ class GroupRepository {
     String? meetingUrl,
     bool isAlertEnabled = true,
   }) async {
-    await _requireMembership(idGroup, idUser);
+    await _requirePermission(idGroup, idUser, 'meetings_create');
     final idMeeting = _uuid.v4();
     final rawMeetingUrl = (meetingUrl ?? '').trim();
     final safeMeetingUrl = rawMeetingUrl.isEmpty
@@ -1748,6 +1832,15 @@ class GroupRepository {
   }) async {
     final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
     await _requireMembership(resolvedGroupId, idUser);
+    final isEditingMeetingDetails = meetingTitle != null ||
+        description != null ||
+        startTime != null ||
+        platformLocation != null ||
+        clearMeetingUrl ||
+        meetingUrl != null;
+    if (isEditingMeetingDetails) {
+      await _requirePermission(resolvedGroupId, idUser, 'meetings_edit');
+    }
 
     final existing = await Database.query(
       'SELECT id_meeting FROM meeting_schedule WHERE id_meeting = :idMeeting AND id_group = :idGroup LIMIT 1',
@@ -1815,11 +1908,12 @@ class GroupRepository {
     required String idMeeting,
     required String idUser,
   }) async {
-    await _requireMembership(idGroup, idUser);
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    await _requirePermission(resolvedGroupId, idUser, 'meetings_delete');
 
     final existing = await Database.query(
       'SELECT id_meeting FROM meeting_schedule WHERE id_meeting = :idMeeting AND id_group = :idGroup LIMIT 1',
-      {'idMeeting': idMeeting, 'idGroup': idGroup},
+      {'idMeeting': idMeeting, 'idGroup': resolvedGroupId},
     );
     if (existing.rows.isEmpty) {
       throw GroupNotFoundException('Jadwal rapat tidak ditemukan.');
@@ -1827,7 +1921,7 @@ class GroupRepository {
 
     await Database.query(
       'DELETE FROM meeting_schedule WHERE id_meeting = :idMeeting AND id_group = :idGroup',
-      {'idMeeting': idMeeting, 'idGroup': idGroup},
+      {'idMeeting': idMeeting, 'idGroup': resolvedGroupId},
     );
   }
 }

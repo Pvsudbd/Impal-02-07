@@ -20,12 +20,14 @@ class DesktopMilestoneModal extends StatefulWidget {
   final String teamCode;
   final TeamMilestoneModel? existingMilestone;
   final VoidCallback? onMilestoneDeleted;
+  final bool canDelete;
 
   const DesktopMilestoneModal({
     super.key,
     required this.teamCode,
     this.existingMilestone,
     this.onMilestoneDeleted,
+    this.canDelete = true,
   });
 
   static Future<TeamMilestoneModel?> show(
@@ -33,6 +35,7 @@ class DesktopMilestoneModal extends StatefulWidget {
     required String teamCode,
     TeamMilestoneModel? existingMilestone,
     VoidCallback? onMilestoneDeleted,
+    bool canDelete = true,
   }) {
     return showDialog<TeamMilestoneModel>(
       context: context,
@@ -42,6 +45,7 @@ class DesktopMilestoneModal extends StatefulWidget {
         teamCode: teamCode,
         existingMilestone: existingMilestone,
         onMilestoneDeleted: onMilestoneDeleted,
+        canDelete: canDelete,
       ),
     );
   }
@@ -718,7 +722,7 @@ class _DesktopMilestoneModalState extends State<DesktopMilestoneModal> {
       ),
       child: Row(
         children: [
-          if (_isEditing) ...[
+          if (_isEditing && widget.canDelete) ...[
             SizedBox(
               height: 44,
               child: OutlinedButton(

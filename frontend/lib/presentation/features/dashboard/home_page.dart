@@ -30,14 +30,17 @@ import '../task/models/task_repository.dart';
 import '../task/task_page.dart';
 import '../task/widgets/desktop/desktop_personal_task_modal.dart';
 import '../task/widgets/desktop/desktop_tasks_management_view.dart';
+import '../team/create_task_team.dart' show CreateTaskTeamPage;
 import '../team/dashboard_team_page.dart';
 import '../team/models/desktop_team_directory_models.dart';
+import '../team/models/team_member_model.dart';
 import '../team/models/team_task_repository.dart';
 import '../team/pop_up_create_meeting.dart';
 import '../team/pop_up_create_team.dart';
 import '../team/pop_up_join_team.dart';
 import '../team/team_list_page.dart';
 import '../team/widgets/desktop/desktop_group_directory_view.dart';
+import '../team/widgets/desktop/desktop_team_task_modal.dart';
 import 'models/dashboard_models.dart';
 import 'widgets/desktop/desktop_hero_focus_card.dart';
 import 'widgets/desktop/desktop_ongoing_tasks_section.dart';
@@ -124,6 +127,8 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _syncAssignedTeamTasksFromApi() async {
     await TeamTaskRepository().syncTeamsTasksIfNeeded(TeamRepository().teams);
+    await TeamRepository().preloadAllTeamMembers(fallbackUserName: widget.userName);
+    if (mounted) setState(() {});
   }
 
   void _syncTasksFromRepo() {
@@ -267,47 +272,142 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  bool _canEditHomeTask(TaskItem item) {
+    if (!item.isTeamTask) return true;
+    final team = TeamRepository().resolveTeamForTask(
+      course: item.course,
+      subtitle: item.subtitle,
+      title: item.title,
+    );
+    if (team == null) return true;
+    final profile = UserProfileRepository().profile;
+    return TeamRepository().hasTeamPermission(
+      team,
+      TeamPermissionKeys.tasksEdit,
+      userName: widget.userName,
+      email: profile.email,
+      fullName: profile.fullName,
+    );
+  }
+
   Future<void> _openEditTask(TaskItem item) async {
     if (item.isTeamTask) {
-      final team = TeamRepository().teams.firstWhere(
-        (t) {
-          final tName = t.name.toLowerCase();
-          final cleanName =
-              tName.replaceAll('kelompok - ', '').replaceAll(' team', '').trim();
-          final code = (t.inviteCode ?? '').trim().toLowerCase();
-          return item.course.toLowerCase().contains(tName) ||
-              (code.isNotEmpty && item.course.toLowerCase().contains(code)) ||
-              (item.subtitle?.toLowerCase().contains(tName) ?? false) ||
-              (cleanName.isNotEmpty &&
-                  item.title.toLowerCase().contains(cleanName));
-        },
-        orElse: () => TeamRepository().teams.isNotEmpty
-            ? TeamRepository().teams.first
-            : const TeamModel(
-                id: '1',
-                name: 'IMPAL Team',
-                memberColors: [
-                  Color(0xFFF3A683),
-                  Color(0xFF786FA6),
-                  Color(0xFF63CDDA),
-                ],
-              ),
+      final team = TeamRepository().resolveTeamForTask(
+            course: item.course,
+            subtitle: item.subtitle,
+            title: item.title,
+          ) ??
+          const TeamModel(
+            id: '1',
+            name: 'IMPAL Team',
+            memberColors: [
+              Color(0xFFF3A683),
+              Color(0xFF786FA6),
+              Color(0xFF63CDDA),
+            ],
+          );
+      final lookupKey = TeamRepository().lookupKeyForTeam(team);
+      final members = TeamRepository().getCachedMembers(
+        lookupKey,
+        fallbackUserName: widget.userName,
+      );
+      // Refresh members in background so navigation is instant (0ms).
+      TeamRepository()
+          .fetchGroupMembers(lookupKey, fallbackUserName: widget.userName);
+
+      final profile = UserProfileRepository().profile;
+      final canEdit = TeamRepository().hasTeamPermission(
+        team,
+        TeamPermissionKeys.tasksEdit,
+        userName: widget.userName,
+        email: profile.email,
+        fullName: profile.fullName,
+        membersOverride: members,
+      );
+      if (!canEdit) {
+        setState(() {});
+        PopUpPemberitahuan.warning(
+          context,
+          title: 'Permission Denied',
+          message: 'You do not have permission to edit team tasks.',
+        );
+        return;
+      }
+      final canDelete = TeamRepository().hasTeamPermission(
+        team,
+        TeamPermissionKeys.tasksDelete,
+        userName: widget.userName,
+        email: profile.email,
+        fullName: profile.fullName,
+        membersOverride: members,
       );
 
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => DashboardTeamPage(
-            userName: widget.userName,
-            teamName: team.name,
-            teamId: team.id,
-            teamCode: (team.inviteCode != null && team.inviteCode!.isNotEmpty)
-                ? team.inviteCode!
-                : team.id,
-            memberColors: team.memberColors,
-            isStandalone: true,
+      final teamTasks = TeamTaskRepository().getTasks(lookupKey);
+      if (teamTasks.isEmpty) {
+        TeamTaskRepository().fetchTasksFromApi(lookupKey);
+      }
+
+      final itemModel = item.toTaskItemModel();
+      final mappedPriority = itemModel.priority == TaskPriorityLevel.high
+          ? TaskPriority.high
+          : (itemModel.priority == TaskPriorityLevel.low
+              ? TaskPriority.low
+              : TaskPriority.medium);
+      final existingTeamTask = teamTasks
+              .where((t) =>
+                  (item.id.isNotEmpty && t.id == item.id) ||
+                  t.title.trim().toLowerCase() ==
+                      item.title.trim().toLowerCase())
+              .firstOrNull ??
+          TeamTaskModel(
+            id: item.id.isNotEmpty
+                ? item.id
+                : 'tt_${DateTime.now().millisecondsSinceEpoch}',
+            title: item.title,
+            priority: mappedPriority,
+            assignedTo: widget.userName,
+            assigneeColor: const Color(0xFF63CDDA),
+            timeRange: itemModel.formattedDeadline,
+            isDone: item.isCompleted,
+            description: itemModel.notes,
+            deadline: itemModel.deadlineDate,
+            tags: itemModel.tags,
+          );
+
+      if (context.isDesktop) {
+        await DesktopTeamTaskModal.show(
+          context,
+          existingTask: existingTeamTask,
+          teamCode: lookupKey,
+          teamName: team.name,
+          userName: widget.userName,
+          groupMembers: members,
+          canDelete: canDelete,
+          onTaskUpdated: (updatedTask) {
+            TeamTaskRepository().updateTask(lookupKey, updatedTask);
+          },
+        );
+      } else {
+        final result = await Navigator.of(context).push<TeamTaskModel>(
+          MaterialPageRoute(
+            builder: (_) => CreateTaskTeamPage(
+              existingTask: existingTeamTask,
+              userName: widget.userName,
+              userInitials: _userInitials,
+              teamCode: lookupKey,
+              teamName: team.name,
+              groupMembers: members,
+              canDelete: canDelete,
+              onTaskUpdated: (updatedTask) {
+                TeamTaskRepository().updateTask(lookupKey, updatedTask);
+              },
+            ),
           ),
-        ),
-      );
+        );
+        if (result != null && mounted) {
+          TeamTaskRepository().updateTask(lookupKey, result);
+        }
+      }
       return;
     }
 
@@ -686,7 +786,9 @@ class _HomePageState extends State<HomePage> {
                 task: displayedTasks[i],
                 isLast: i == displayedTasks.length - 1,
                 enablePeekHint: i == 0,
-                onEdit: () => _openEditTask(displayedTasks[i]),
+                onEdit: _canEditHomeTask(displayedTasks[i])
+                    ? () => _openEditTask(displayedTasks[i])
+                    : null,
                 onDismissed: () => _handleTaskCompleted(
                   displayedTasks[i],
                   showPopup: false,

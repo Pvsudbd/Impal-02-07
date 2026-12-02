@@ -37,6 +37,7 @@ class DesktopTeamTaskModal extends StatefulWidget {
   final VoidCallback? onTaskDeleted;
   final VoidCallback? onClose;
   final List<TeamMemberModel>? groupMembers;
+  final bool canDelete;
 
   const DesktopTeamTaskModal({
     super.key,
@@ -50,6 +51,7 @@ class DesktopTeamTaskModal extends StatefulWidget {
     this.onTaskDeleted,
     this.onClose,
     this.groupMembers,
+    this.canDelete = true,
   });
 
   static Future<TeamTaskModel?> show(
@@ -62,6 +64,7 @@ class DesktopTeamTaskModal extends StatefulWidget {
     void Function(TeamTaskModel updatedTask)? onTaskUpdated,
     VoidCallback? onTaskDeleted,
     List<TeamMemberModel>? groupMembers,
+    bool canDelete = true,
   }) {
     return showDialog<TeamTaskModel>(
       context: context,
@@ -75,6 +78,7 @@ class DesktopTeamTaskModal extends StatefulWidget {
         onTaskUpdated: onTaskUpdated,
         onTaskDeleted: onTaskDeleted,
         groupMembers: groupMembers,
+        canDelete: canDelete,
       ),
     );
   }
@@ -1106,7 +1110,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
 
     return Row(
       children: [
-        if (_isEditing) ...[
+        if (_isEditing && widget.canDelete) ...[
           SizedBox(
             height: 44,
             child: OutlinedButton(

@@ -12,6 +12,7 @@ import '../../common_widgets/impal_bottom_nav_bar.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../auth/login_page.dart';
 import '../dashboard/home_page.dart';
+import '../profile/models/user_profile_model.dart';
 import '../dashboard/widgets/desktop/desktop_sidebar.dart';
 import '../dashboard/widgets/desktop/desktop_top_header.dart';
 import '../dashboard/widgets/home_parallax_scroll.dart';
@@ -82,7 +83,8 @@ class DashboardTeamPage extends StatefulWidget {
   State<DashboardTeamPage> createState() => DashboardTeamPageState();
 }
 
-class DashboardTeamPageState extends State<DashboardTeamPage> {
+class DashboardTeamPageState extends State<DashboardTeamPage>
+    with WidgetsBindingObserver {
   Future<void> openCreateTask() => _openCreateTaskPage();
 
   Future<void> openCreateMeeting() => _openCreateMeeting();
@@ -106,6 +108,8 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
   final GlobalKey _desktopFirstActiveMilestoneKey = GlobalKey();
   bool _hasAutoScrolled = false;
   Timer? _autoScrollTimer;
+  Timer? _permissionSyncTimer;
+  bool _isSyncingMembers = false;
 
   String get _teamLookupKey =>
       (widget.teamId != null && widget.teamId!.isNotEmpty)
@@ -126,9 +130,12 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     ScheduleRepository().init();
     _teamTaskRepository.init();
     _teamTaskRepository.addListener(_onRepositoryChanged);
+    _teamTaskRepository.permissionErrorNotifier
+        .addListener(_onPermissionError);
     _teamTaskRepository.fetchMeetingsFromApi(_teamLookupKey, targetTeamName: widget.teamName);
     _teamTaskRepository.fetchMilestonesFromApi(_teamLookupKey);
     _teamTaskRepository.fetchTasksFromApi(_teamLookupKey);
@@ -136,15 +143,51 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
       _teamLookupKey,
       fallbackUserName: widget.userName,
     );
-    TeamRepository().fetchGroupMembers(
-      _teamLookupKey,
-      fallbackUserName: widget.userName,
-    ).then((members) {
+    _syncTeamMembers();
+    _permissionSyncTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _syncTeamMembers(),
+    );
+    _triggerAutoScroll();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncTeamMembers();
+    }
+  }
+
+  Future<void> _syncTeamMembers() async {
+    if (_isSyncingMembers) return;
+    _isSyncingMembers = true;
+    try {
+      final members = await TeamRepository()
+          .fetchGroupMembers(
+            _teamLookupKey,
+            fallbackUserName: widget.userName,
+          )
+          .timeout(const Duration(seconds: 3));
       if (mounted && members.isNotEmpty) {
         setState(() => _teamMembers = members);
       }
-    });
-    _triggerAutoScroll();
+    } catch (_) {
+      // Keep cached members on timeout/offline.
+    } finally {
+      _isSyncingMembers = false;
+    }
+  }
+
+  void _onPermissionError() {
+    final msg = _teamTaskRepository.permissionErrorNotifier.value;
+    if (msg == null || !mounted) return;
+    _teamTaskRepository.permissionErrorNotifier.value = null;
+    _syncTeamMembers();
+    PopUpPemberitahuan.warning(
+      context,
+      title: 'Permission Denied',
+      message: msg,
+    );
   }
 
   @override
@@ -177,6 +220,10 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
   @override
   void dispose() {
     _autoScrollTimer?.cancel();
+    _permissionSyncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _teamTaskRepository.permissionErrorNotifier
+        .removeListener(_onPermissionError);
     _teamTaskRepository.removeListener(_onRepositoryChanged);
     _scrollController.dispose();
     _milestonesScrollController.dispose();
@@ -209,6 +256,53 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
     });
   }
 
+  TeamMemberModel? get _currentMember {
+    if (_teamMembers.isEmpty) return null;
+    final profile = UserProfileRepository().profile;
+    final myEmail = profile.email.trim().toLowerCase();
+    final myName = (widget.userName.trim().isNotEmpty
+            ? widget.userName
+            : profile.fullName)
+        .trim()
+        .toLowerCase();
+
+    for (final m in _teamMembers) {
+      if (myEmail.isNotEmpty && m.email.trim().toLowerCase() == myEmail) {
+        return m;
+      }
+      if (myName.isNotEmpty && m.name.trim().toLowerCase() == myName) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  bool get _isCurrentUserLeader => _currentMember?.isLeader ?? false;
+
+  bool _hasPermission(String key) {
+    final me = _currentMember;
+    if (me == null) return true;
+    return me.hasPermission(key);
+  }
+
+  bool _requireUiPermission(String key, String actionLabel) {
+    if (_hasPermission(key)) return true;
+    PopUpPemberitahuan.warning(
+      context,
+      title: 'Permission Denied',
+      message: 'You do not have permission to $actionLabel.',
+    );
+    return false;
+  }
+
+  Future<bool> _ensureFreshPermission(String key, String actionLabel) async {
+    // Check cached permission synchronously for instant (0ms) navigation,
+    // and refresh member permissions in the background.
+    final allowed = _requireUiPermission(key, actionLabel);
+    unawaited(_syncTeamMembers());
+    return allowed;
+  }
+
   bool _isAssignedToCurrentUser(TeamTaskModel task) {
     final userLower = widget.userName.toLowerCase();
     final assignedLower = task.assignedTo.toLowerCase();
@@ -238,6 +332,11 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Future<void> _openCreateMeeting() async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.meetingsCreate, 'create team meetings')) {
+      return;
+    }
+    if (!mounted) return;
     if (context.isDesktop) {
       _setDrawerMode(
         _effectiveDrawerMode == DesktopTeamDrawerMode.createMeeting
@@ -258,11 +357,17 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Future<void> _openEditSchedule(ScheduleModel schedule) async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.meetingsEdit, 'edit team meetings')) {
+      return;
+    }
+    if (!mounted) return;
     final result = await PopUpCreateMeeting.showEdit(
       context,
       schedule: schedule,
       teamName: widget.teamName,
       showTeamMeetingOption: false,
+      canDelete: _hasPermission(TeamPermissionKeys.meetingsDelete),
     );
     if (result != null && mounted) {
       PopUpPemberitahuan.meetingUpdated(context);
@@ -271,6 +376,11 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Future<void> _deleteSchedule(ScheduleModel item) async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.meetingsDelete, 'delete team meetings')) {
+      return;
+    }
+    if (!mounted) return;
     final isMeeting = item.type.toLowerCase() == 'meeting';
     final confirmed = await PopUpKonfirmasiDelete.show(
       context,
@@ -318,6 +428,11 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Future<void> _openCreateTaskPage() async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.tasksCreate, 'create team tasks')) {
+      return;
+    }
+    if (!mounted) return;
     if (context.isDesktop) {
       _setDrawerMode(
         _effectiveDrawerMode == DesktopTeamDrawerMode.createTask
@@ -349,6 +464,11 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Future<void> _openEditTaskPage(TeamTaskModel task) async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.tasksEdit, 'edit team tasks')) {
+      return;
+    }
+    if (!mounted) return;
     if (context.isDesktop) {
       await DesktopTeamTaskModal.show(
         context,
@@ -357,6 +477,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
         teamName: widget.teamName,
         userName: widget.userName,
         groupMembers: _teamMembers,
+        canDelete: _hasPermission(TeamPermissionKeys.tasksDelete),
         onTaskUpdated: (updatedTask) {
           _teamTaskRepository.updateTask(_teamLookupKey, updatedTask);
         },
@@ -371,6 +492,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
           teamCode: _teamLookupKey,
           teamName: widget.teamName,
           groupMembers: _teamMembers,
+          canDelete: _hasPermission(TeamPermissionKeys.tasksDelete),
           onTaskUpdated: (updatedTask) {
             _teamTaskRepository.updateTask(_teamLookupKey, updatedTask);
           },
@@ -383,6 +505,11 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Future<void> _openCreateMilestone() async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.milestonesCreate, 'create milestones')) {
+      return;
+    }
+    if (!mounted) return;
     await PopUpCreateMilestone.show(
       context,
       teamCode: _teamLookupKey,
@@ -390,14 +517,25 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Future<void> _openEditMilestone(TeamMilestoneModel milestone) async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.milestonesEdit, 'edit milestones')) {
+      return;
+    }
+    if (!mounted) return;
     await PopUpCreateMilestone.show(
       context,
       teamCode: _teamLookupKey,
       existingMilestone: milestone,
+      canDelete: _hasPermission(TeamPermissionKeys.milestonesDelete),
     );
   }
 
   Future<void> _deleteMilestone(TeamMilestoneModel milestone) async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.milestonesDelete, 'delete milestones')) {
+      return;
+    }
+    if (!mounted) return;
     final confirmed = await PopUpKonfirmasiDelete.show(
       context,
       title: 'Delete Milestone?',
@@ -456,6 +594,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
         onMembersTap: _showTeamMembersModal,
         isAssignedToCurrentUser: _isAssignedToCurrentUser,
         meetings: _teamTaskRepository.getMeetings(_teamLookupKey),
+        isCurrentUserLeader: _isCurrentUserLeader,
       );
 
       final drawerMode = _effectiveDrawerMode;
@@ -857,11 +996,14 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Widget _buildMobileTeamRubricSyncBanner(BuildContext context) {
+    if (!_isCurrentUserLeader) {
+      return const SizedBox.shrink();
+    }
     return ListenableBuilder(
       listenable: CourseRubricRepository(),
       builder: (context, _) {
         final linked = CourseRubricRepository().getLinkedRubricForTeam(
-          teamId: widget.teamCode,
+          teamId: _teamLookupKey,
           teamName: widget.teamName,
         );
         if (linked != null) {
@@ -877,7 +1019,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
               key: const ValueKey('mobile_team_sync_rubric_btn'),
               onTap: () => AssignRubricToTeamDialog.showForTeam(
                 context,
-                teamId: widget.teamCode,
+                teamId: _teamLookupKey,
                 teamName: widget.teamName,
               ),
               borderRadius: BorderRadius.circular(12),
@@ -1162,8 +1304,12 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
                 task: active[i],
                 isAssignedToCurrentUser: _isAssignedToCurrentUser(active[i]),
                 enablePeekHint: active[i].id == firstActiveId,
-                onTap: () => _openEditTaskPage(active[i]),
-                onEdit: () => _openEditTaskPage(active[i]),
+                onTap: _hasPermission(TeamPermissionKeys.tasksEdit)
+                    ? () => _openEditTaskPage(active[i])
+                    : null,
+                onEdit: _hasPermission(TeamPermissionKeys.tasksEdit)
+                    ? () => _openEditTaskPage(active[i])
+                    : null,
                 onToggleCompletion: () => _handleTaskToggleCompletion(
                   active[i],
                   suppressSingleCompletionPopup: true,
@@ -1275,8 +1421,12 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
                           isAssignedToCurrentUser:
                               _isAssignedToCurrentUser(completedTasks[i]),
                           enablePeekHint: false,
-                          onTap: () => _openEditTaskPage(completedTasks[i]),
-                          onEdit: () => _openEditTaskPage(completedTasks[i]),
+                          onTap: _hasPermission(TeamPermissionKeys.tasksEdit)
+                              ? () => _openEditTaskPage(completedTasks[i])
+                              : null,
+                          onEdit: _hasPermission(TeamPermissionKeys.tasksEdit)
+                              ? () => _openEditTaskPage(completedTasks[i])
+                              : null,
                           onToggleCompletion: () =>
                               _handleTaskToggleCompletion(
                             completedTasks[i],

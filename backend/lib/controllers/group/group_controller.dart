@@ -195,6 +195,16 @@ class GroupController {
         }
       }
 
+      final rawRubric = body['rubricLink'] ?? body['rubric_link'];
+      Map<String, dynamic>? rubricLink;
+      if (rawRubric is Map) {
+        rubricLink = rawRubric.map((k, v) => MapEntry(k.toString(), v));
+      }
+      final clearRubricLink = body['clearRubricLink'] == true ||
+          body['clear_rubric_link'] == true ||
+          ((body.containsKey('rubricLink') || body.containsKey('rubric_link')) &&
+              rawRubric == null);
+
       final updated = await GroupRepository.updateGroup(
         idGroup: idGroup,
         idUser: idUser,
@@ -202,6 +212,8 @@ class GroupController {
         description: body.containsKey('description')
             ? (body['description'] ?? '').toString()
             : null,
+        rubricLink: rubricLink,
+        clearRubricLink: clearRubricLink,
       );
 
       return Response.ok(

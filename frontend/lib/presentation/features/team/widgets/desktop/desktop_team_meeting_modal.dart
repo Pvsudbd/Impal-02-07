@@ -37,6 +37,7 @@ class DesktopTeamMeetingModal extends StatefulWidget {
   final ValueChanged<ScheduleModel>? onCreated;
   final ValueChanged<ScheduleModel>? onUpdated;
   final VoidCallback? onClose;
+  final bool canDelete;
 
   const DesktopTeamMeetingModal({
     super.key,
@@ -54,6 +55,7 @@ class DesktopTeamMeetingModal extends StatefulWidget {
     this.onCreated,
     this.onUpdated,
     this.onClose,
+    this.canDelete = true,
   });
 
   static Future<ScheduleModel?> show(
@@ -94,6 +96,7 @@ class DesktopTeamMeetingModal extends StatefulWidget {
     String? teamName,
     bool showTeamMeetingOption = true,
     ValueChanged<ScheduleModel>? onUpdated,
+    bool canDelete = true,
   }) {
     final target = schedule ?? existingSchedule;
     assert(target != null, 'Either schedule or existingSchedule must be provided');
@@ -105,6 +108,7 @@ class DesktopTeamMeetingModal extends StatefulWidget {
         teamName: teamName,
         showTeamMeetingOption: showTeamMeetingOption,
         onUpdated: onUpdated,
+        canDelete: canDelete,
       ),
     );
   }
@@ -1128,7 +1132,7 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
 
     return Row(
       children: [
-        if (isEdit) ...[
+        if (isEdit && widget.canDelete) ...[
           SizedBox(
             height: 44,
             child: OutlinedButton(

@@ -590,6 +590,31 @@ class _TeamMemberPermissionsSheetState
   final Set<String> _expandedPermissionGroups = {'Manage Tasks'};
   bool _isSavingPermissions = false;
 
+  static const Map<String, String> _editToDeleteKey = {
+    TeamPermissionKeys.tasksEdit: TeamPermissionKeys.tasksDelete,
+    TeamPermissionKeys.milestonesEdit: TeamPermissionKeys.milestonesDelete,
+    TeamPermissionKeys.meetingsEdit: TeamPermissionKeys.meetingsDelete,
+  };
+
+  void _setPermissionValue(String key, bool value) {
+    setState(() {
+      _draftPermissions[key] = value;
+      // Unchecking Edit automatically unchecks Delete in the same group.
+      if (!value && _editToDeleteKey.containsKey(key)) {
+        _draftPermissions[_editToDeleteKey[key]!] = false;
+      }
+      // Checking Delete requires Edit access, so enable paired Edit too.
+      if (value) {
+        for (final entry in _editToDeleteKey.entries) {
+          if (entry.value == key) {
+            _draftPermissions[entry.key] = true;
+            break;
+          }
+        }
+      }
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -941,9 +966,7 @@ class _TeamMemberPermissionsSheetState
             ? null
             : () {
                 HapticFeedback.selectionClick();
-                setState(() {
-                  _draftPermissions[action.key] = !checked;
-                });
+                _setPermissionValue(action.key, !checked);
               },
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
@@ -979,9 +1002,7 @@ class _TeamMemberPermissionsSheetState
                       ? null
                       : (val) {
                           HapticFeedback.selectionClick();
-                          setState(() {
-                            _draftPermissions[action.key] = val ?? false;
-                          });
+                          _setPermissionValue(action.key, val ?? false);
                         },
                 ),
               ],

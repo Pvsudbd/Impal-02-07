@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
+import '../../smart_system/models/course_rubric_repository.dart';
 import 'team_member_model.dart';
 import 'team_model.dart';
 
@@ -91,6 +92,24 @@ class TeamRepository {
         // Selalu sinkronisasikan _teams dengan data milik akun yang sedang aktif
         _teams = fetched;
         teamsNotifier.value = List.unmodifiable(_teams);
+
+        for (final item in raw) {
+          if (item is Map<String, dynamic>) {
+            final gId = (item['idGroup'] ?? item['id_group'] ?? '').toString();
+            final gName =
+                (item['groupName'] ?? item['group_name'] ?? '').toString();
+            final gCode =
+                (item['inviteCode'] ?? item['invite_code'])?.toString();
+            if (gId.isNotEmpty) {
+              CourseRubricRepository().setSharedTeamRubric(
+                teamId: gId,
+                inviteCode: gCode,
+                teamName: gName,
+                rubricLink: item['rubricLink'] ?? item['rubric_link'],
+              );
+            }
+          }
+        }
       }
     } catch (e) {
       debugPrint('[TEAM_REPO] fetchTeamsFromApi error: $e');
@@ -102,6 +121,7 @@ class TeamRepository {
     _teams = [];
     _cachedMembers.clear();
     teamsNotifier.value = [];
+    CourseRubricRepository().clearSharedTeamRubrics();
   }
 
   final Map<String, List<TeamMemberModel>> _cachedMembers = {};
@@ -136,6 +156,17 @@ class TeamRepository {
         debugPrint('[TEAM_REPO] fetchGroupMembers res: $res');
         if (res['status'] == 'success' && res['data'] is Map<String, dynamic>) {
           final data = res['data'] as Map<String, dynamic>;
+          final gId = (data['idGroup'] ?? data['id_group'] ?? targetId).toString();
+          final gName =
+              (data['groupName'] ?? data['group_name'] ?? '').toString();
+          final gCode =
+              (data['inviteCode'] ?? data['invite_code'])?.toString();
+          CourseRubricRepository().setSharedTeamRubric(
+            teamId: gId,
+            inviteCode: gCode,
+            teamName: gName,
+            rubricLink: data['rubricLink'] ?? data['rubric_link'],
+          );
           if (data['members'] is List) {
             final List<dynamic> rawMembers = data['members'];
             const palette = [
@@ -335,6 +366,87 @@ class TeamRepository {
       }
     }
     return updatedMember;
+  }
+
+  /// Resolves the best matching [TeamModel] for a team task.
+  TeamModel? resolveTeamForTask({
+    String? teamName,
+    String? course,
+    String? subtitle,
+    String? title,
+  }) {
+    if (_teams.isEmpty) return null;
+    final cleanTeam = (teamName ?? '').trim().toLowerCase();
+    final cleanCourse = (course ?? '').trim().toLowerCase();
+    final cleanSub = (subtitle ?? '').trim().toLowerCase();
+    final cleanTitle = (title ?? '').trim().toLowerCase();
+
+    for (final t in _teams) {
+      final tName = t.name.trim().toLowerCase();
+      final cleanName =
+          tName.replaceAll('kelompok - ', '').replaceAll(' team', '').trim();
+      final code = (t.inviteCode ?? '').trim().toLowerCase();
+      if ((cleanTeam.isNotEmpty && cleanTeam == tName) ||
+          (cleanCourse.isNotEmpty && cleanCourse.contains(tName)) ||
+          (code.isNotEmpty && cleanCourse.contains(code)) ||
+          (cleanSub.isNotEmpty && cleanSub.contains(tName)) ||
+          (cleanName.isNotEmpty && cleanTitle.contains(cleanName))) {
+        return t;
+      }
+    }
+    return _teams.first;
+  }
+
+  String lookupKeyForTeam(TeamModel team) {
+    if (team.id.isNotEmpty) return team.id;
+    if (team.inviteCode != null && team.inviteCode!.isNotEmpty) {
+      return team.inviteCode!;
+    }
+    return team.name;
+  }
+
+  bool hasTeamPermission(
+    TeamModel team,
+    String permissionKey, {
+    String? userName,
+    String? email,
+    String? fullName,
+    List<TeamMemberModel>? membersOverride,
+  }) {
+    final lookupKey = lookupKeyForTeam(team);
+    final members = membersOverride ??
+        getCachedMembers(lookupKey, fallbackUserName: userName);
+    if (members.isEmpty) return true;
+
+    final myEmail = (email ?? '').trim().toLowerCase();
+    final myName = (userName?.trim().isNotEmpty == true
+            ? userName!
+            : (fullName ?? ''))
+        .trim()
+        .toLowerCase();
+
+    for (final m in members) {
+      if (myEmail.isNotEmpty && m.email.trim().toLowerCase() == myEmail) {
+        return m.hasPermission(permissionKey);
+      }
+      if (myName.isNotEmpty && m.name.trim().toLowerCase() == myName) {
+        return m.hasPermission(permissionKey);
+      }
+    }
+    return true;
+  }
+
+  Future<void> preloadAllTeamMembers({String? fallbackUserName}) async {
+    if (_teams.isEmpty) {
+      await fetchTeamsFromApi();
+    }
+    await Future.wait([
+      for (final team in _teams)
+        fetchGroupMembers(
+          lookupKeyForTeam(team),
+          fallbackUserName: fallbackUserName,
+        ).catchError((_) => const <TeamMemberModel>[]),
+    ]);
   }
 
   /// Mengambil anggota grup dari cache memori secara sinkron

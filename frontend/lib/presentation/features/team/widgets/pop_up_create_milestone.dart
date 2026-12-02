@@ -31,6 +31,7 @@ class PopUpCreateMilestone extends StatefulWidget {
     required String teamCode,
     TeamMilestoneModel? existingMilestone,
     VoidCallback? onMilestoneDeleted,
+    bool canDelete = true,
   }) {
     if (MediaQuery.sizeOf(context).width >= 1024) {
       return DesktopMilestoneModal.show(
@@ -38,6 +39,7 @@ class PopUpCreateMilestone extends StatefulWidget {
         teamCode: teamCode,
         existingMilestone: existingMilestone,
         onMilestoneDeleted: onMilestoneDeleted,
+        canDelete: canDelete,
       );
     }
 

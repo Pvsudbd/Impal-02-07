@@ -31,6 +31,8 @@ class CourseRubricRepository extends ChangeNotifier {
 
   static const String _storageKey = 'saved_course_rubrics_v1';
 
+  final Map<String, LinkedTeamRubric> _sharedTeamRubrics = {};
+
   static const List<CourseRubricModel> _defaultCourses = [
     CourseRubricModel(
       id: 'course_impal',
@@ -295,6 +297,68 @@ class CourseRubricRepository extends ChangeNotifier {
     return null;
   }
 
+  void clearSharedTeamRubrics() {
+    if (_sharedTeamRubrics.isNotEmpty) {
+      _sharedTeamRubrics.clear();
+      notifyListeners();
+    }
+  }
+
+  void setSharedTeamRubric({
+    required String teamId,
+    String? inviteCode,
+    required String teamName,
+    dynamic rubricLink,
+  }) {
+    final normId = teamId.trim().toLowerCase();
+    final normCode = (inviteCode ?? '').trim().toLowerCase();
+    final normName = _normalizeTeamName(teamName);
+
+    _sharedTeamRubrics.remove(normId);
+    if (normCode.isNotEmpty) _sharedTeamRubrics.remove(normCode);
+    if (normName.isNotEmpty) _sharedTeamRubrics.remove(normName);
+
+    if (rubricLink is Map) {
+      final map = rubricLink.map((k, v) => MapEntry(k.toString(), v));
+      final courseId = (map['courseId'] ?? map['course_id'] ?? '').toString();
+      final courseCode =
+          (map['courseCode'] ?? map['course_code'] ?? '').toString();
+      final courseName =
+          (map['courseName'] ?? map['course_name'] ?? '').toString();
+      final componentId =
+          (map['componentId'] ?? map['component_id'] ?? '').toString();
+      final componentName =
+          (map['componentName'] ?? map['component_name'] ?? '').toString();
+      final weightPercent =
+          int.tryParse((map['weightPercent'] ?? map['weight_percent'] ?? '0').toString()) ??
+              0;
+      final credits =
+          int.tryParse((map['credits'] ?? '3').toString()) ?? 3;
+
+      if (courseName.isNotEmpty && componentName.isNotEmpty) {
+        final comp = RubricComponentModel(
+          id: componentId.isNotEmpty ? componentId : 'comp_shared_$normId',
+          name: componentName,
+          weightPercent: weightPercent,
+          assignedTeamId: teamId,
+          assignedTeamName: teamName,
+        );
+        final course = CourseRubricModel(
+          id: courseId.isNotEmpty ? courseId : 'course_shared_$normId',
+          courseCode: courseCode,
+          courseName: courseName,
+          credits: credits,
+          components: [comp],
+        );
+        final linked = LinkedTeamRubric(course: course, component: comp);
+        if (normId.isNotEmpty) _sharedTeamRubrics[normId] = linked;
+        if (normCode.isNotEmpty) _sharedTeamRubrics[normCode] = linked;
+        if (normName.isNotEmpty) _sharedTeamRubrics[normName] = linked;
+      }
+    }
+    notifyListeners();
+  }
+
   /// Finds the linked `(course, component)` pair for a given Team by `teamId`,
   /// `teamCode`, or `teamName` (normalized against `Kelompok - ` / `Team` prefixes).
   LinkedTeamRubric? getLinkedRubricForTeam({
@@ -303,6 +367,13 @@ class CourseRubricRepository extends ChangeNotifier {
   }) {
     final normId = teamId?.trim().toLowerCase() ?? '';
     final normName = _normalizeTeamName(teamName);
+
+    if (normId.isNotEmpty && _sharedTeamRubrics.containsKey(normId)) {
+      return _sharedTeamRubrics[normId];
+    }
+    if (normName.isNotEmpty && _sharedTeamRubrics.containsKey(normName)) {
+      return _sharedTeamRubrics[normName];
+    }
 
     for (final course in _courses) {
       for (final comp in course.components) {
@@ -674,8 +745,33 @@ class CourseRubricRepository extends ChangeNotifier {
         targetCourse.copyWith(components: updatedComps);
 
     _courses = updatedCourses;
-    notifyListeners();
+    final linkedMap = {
+      'courseId': targetCourse.id,
+      'courseCode': targetCourse.courseCode,
+      'courseName': targetCourse.courseName,
+      'credits': targetCourse.credits,
+      'componentId': updatedComps[compIndex].id,
+      'componentName': updatedComps[compIndex].name,
+      'weightPercent': updatedComps[compIndex].weightPercent,
+    };
+    setSharedTeamRubric(
+      teamId: teamId,
+      teamName: teamName,
+      rubricLink: linkedMap,
+    );
     await _persist();
+    try {
+      final token = await _getToken();
+      if (token != null && token.isNotEmpty && teamId.trim().isNotEmpty) {
+        await ApiClient.put(
+          '/api/groups/${Uri.encodeComponent(teamId.trim())}',
+          {'rubricLink': linkedMap},
+          token: token,
+        );
+      }
+    } catch (e) {
+      debugPrint('[RUBRIC_REPO] assignComponentToTeam remote sync error: $e');
+    }
     return const RubricMutationResult.ok();
   }
 
@@ -688,8 +784,28 @@ class CourseRubricRepository extends ChangeNotifier {
       teamId: teamId,
       teamName: teamName,
     );
+    if (teamId != null || teamName != null) {
+      setSharedTeamRubric(
+        teamId: teamId ?? '',
+        teamName: teamName ?? '',
+        rubricLink: null,
+      );
+    }
     notifyListeners();
     await _persist();
+    try {
+      final token = await _getToken();
+      if (token != null &&
+          token.isNotEmpty &&
+          teamId != null &&
+          teamId.trim().isNotEmpty) {
+        await ApiClient.put(
+          '/api/groups/${Uri.encodeComponent(teamId.trim())}',
+          {'clearRubricLink': true},
+          token: token,
+        );
+      }
+    } catch (_) {}
   }
 
   List<CourseRubricModel> _clearTeamMatches(

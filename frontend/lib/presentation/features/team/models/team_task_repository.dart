@@ -28,6 +28,18 @@ class TeamTaskRepository with ChangeNotifier {
   final Set<String> _syncedTeamKeys = {};
   bool _initialized = false;
 
+  final ValueNotifier<String?> permissionErrorNotifier =
+      ValueNotifier<String?>(null);
+
+  bool _isPermissionDeniedResponse(Map<String, dynamic> res) {
+    final code = res['statusCode'] ?? res['code'];
+    if (code == 403) return true;
+    final msg = (res['message'] ?? '').toString().toLowerCase();
+    return msg.contains('tidak memiliki izin') ||
+        msg.contains('permission') ||
+        msg.contains('forbidden');
+  }
+
   void init() {
     if (_initialized) return;
     _teamTasks.clear();
@@ -951,7 +963,7 @@ class TeamTaskRepository with ChangeNotifier {
 
     try {
       final encodedCode = Uri.encodeComponent(teamCode.trim());
-      await ApiClient.post(
+      final res = await ApiClient.post(
         '/api/groups/$encodedCode/tasks',
         {
           ...task.toApiMap(),
@@ -964,12 +976,25 @@ class TeamTaskRepository with ChangeNotifier {
         },
         token: token,
       );
+      if (res['status'] != 'success' && _isPermissionDeniedResponse(res)) {
+        final list = _teamTasks[teamCode];
+        list?.removeWhere((t) => t.id == task.id);
+        _syncWithTaskRepository(teamCode);
+        notifyListeners();
+        TeamRepository().fetchGroupMembers(teamCode);
+        permissionErrorNotifier.value =
+            'You do not have permission to create or assign team tasks.';
+      }
     } catch (e) {
       debugPrint('[TEAM_TASK_REPO] _pushCreateTask error: $e');
     }
   }
 
-  Future<void> _pushUpdateTask(String teamCode, TeamTaskModel task) async {
+  Future<void> _pushUpdateTask(
+    String teamCode,
+    TeamTaskModel task, {
+    TeamTaskModel? previousTask,
+  }) async {
     final token = await _getToken();
     if (token == null || token.isEmpty) return;
 
@@ -977,7 +1002,7 @@ class TeamTaskRepository with ChangeNotifier {
       final encodedCode = Uri.encodeComponent(teamCode.trim());
       final encodedId = Uri.encodeComponent(task.id.trim());
       final currentMilestone = getMilestoneForTask(teamCode, task.id);
-      await ApiClient.put(
+      final res = await ApiClient.put(
         '/api/groups/$encodedCode/tasks/$encodedId',
         {
           ...task.toApiMap(),
@@ -990,6 +1015,22 @@ class TeamTaskRepository with ChangeNotifier {
         },
         token: token,
       );
+      if (res['status'] != 'success' && _isPermissionDeniedResponse(res)) {
+        if (previousTask != null) {
+          final list = _teamTasks[teamCode];
+          if (list != null) {
+            final idx = list.indexWhere((t) => t.id == task.id);
+            if (idx != -1) {
+              list[idx] = previousTask;
+              _syncWithTaskRepository(teamCode);
+              notifyListeners();
+            }
+          }
+        }
+        TeamRepository().fetchGroupMembers(teamCode);
+        permissionErrorNotifier.value =
+            'You do not have permission to edit team tasks.';
+      }
     } catch (e) {
       debugPrint('[TEAM_TASK_REPO] _pushUpdateTask error: $e');
     }
@@ -1060,10 +1101,11 @@ class TeamTaskRepository with ChangeNotifier {
     if (list != null) {
       final index = list.indexWhere((t) => t.id == updatedTask.id);
       if (index != -1) {
+        final previousTask = list[index];
         list[index] = updatedTask;
         _syncWithTaskRepository(teamCode);
         notifyListeners();
-        _pushUpdateTask(teamCode, updatedTask);
+        _pushUpdateTask(teamCode, updatedTask, previousTask: previousTask);
       }
     }
   }

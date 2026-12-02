@@ -10,10 +10,14 @@ import '../dashboard/home_page.dart';
 import '../dashboard/widgets/home_categories_section.dart';
 import '../dashboard/widgets/home_header.dart';
 import '../dashboard/widgets/home_parallax_scroll.dart';
+import '../profile/models/user_profile_model.dart';
+import '../team/create_task_team.dart' show CreateTaskTeamPage;
 import '../team/dashboard_team_page.dart';
+import '../team/models/team_member_model.dart';
 import '../team/models/team_model.dart';
 import '../team/models/team_repository.dart';
 import '../team/models/team_task_repository.dart';
+import '../team/widgets/desktop/desktop_team_task_modal.dart';
 import 'edit_task.dart';
 import 'models/tag_repository.dart';
 import 'models/task_repository.dart';
@@ -140,10 +144,12 @@ class _TaskContentViewState extends State<TaskContentView> {
     _teamTaskRepository.init();
     _teamTaskRepository.addListener(_onRepositoryChanged);
     TeamRepository().teamsNotifier.addListener(_onTeamsChanged);
-    TeamRepository().fetchTeamsFromApi().then((_) {
-      if (mounted) {
-        _teamTaskRepository.syncTeamsTasksIfNeeded(TeamRepository().teams);
-      }
+    TeamRepository().fetchTeamsFromApi().then((_) async {
+      if (!mounted) return;
+      await _teamTaskRepository.syncTeamsTasksIfNeeded(TeamRepository().teams);
+      await TeamRepository()
+          .preloadAllTeamMembers(fallbackUserName: widget.userName);
+      if (mounted) setState(() {});
     });
     _teamTaskRepository.syncTeamsTasksIfNeeded(TeamRepository().teams);
     _teamTaskRepository.resolveCurrentUserId().then((id) {
@@ -297,46 +303,141 @@ class _TaskContentViewState extends State<TaskContentView> {
     }
   }
 
+  bool _canEditTaskItem(TaskItemModel task) {
+    if (!task.isTeamTask) return true;
+    final team = TeamRepository().resolveTeamForTask(
+      teamName: task.effectiveTeamName,
+      course: task.course,
+      title: task.title,
+    );
+    if (team == null) return true;
+    final profile = UserProfileRepository().profile;
+    return TeamRepository().hasTeamPermission(
+      team,
+      TeamPermissionKeys.tasksEdit,
+      userName: widget.userName,
+      email: profile.email,
+      fullName: profile.fullName,
+    );
+  }
+
   Future<void> _openEditTask(TaskItemModel task) async {
     if (task.isTeamTask) {
-      final team = TeamRepository().teams.firstWhere(
-        (t) {
-          final tName = t.name.toLowerCase();
-          final cleanName = tName.replaceAll('kelompok - ', '').trim();
-          final code = (t.inviteCode ?? '').trim().toLowerCase();
-          return task.effectiveTeamName.toLowerCase() == tName ||
-              task.course.toLowerCase().contains(tName) ||
-              (code.isNotEmpty && task.course.toLowerCase().contains(code)) ||
-              (cleanName.isNotEmpty &&
-                  task.title.toLowerCase().contains(cleanName));
-        },
-        orElse: () => TeamRepository().teams.isNotEmpty
-            ? TeamRepository().teams.first
-            : const TeamModel(
-                id: '1',
-                name: 'Kelompok - IMPAL',
-                memberColors: [
-                  Color(0xFFF3A683),
-                  Color(0xFF786FA6),
-                  Color(0xFF63CDDA),
-                ],
-              ),
+      final team = TeamRepository().resolveTeamForTask(
+            teamName: task.effectiveTeamName,
+            course: task.course,
+            title: task.title,
+          ) ??
+          const TeamModel(
+            id: '1',
+            name: 'Kelompok - IMPAL',
+            memberColors: [
+              Color(0xFFF3A683),
+              Color(0xFF786FA6),
+              Color(0xFF63CDDA),
+            ],
+          );
+      final lookupKey = TeamRepository().lookupKeyForTeam(team);
+      final members = TeamRepository().getCachedMembers(
+        lookupKey,
+        fallbackUserName: widget.userName,
+      );
+      // Refresh members in background so navigation is instant (0ms).
+      TeamRepository()
+          .fetchGroupMembers(lookupKey, fallbackUserName: widget.userName);
+
+      final profile = UserProfileRepository().profile;
+      final canEdit = TeamRepository().hasTeamPermission(
+        team,
+        TeamPermissionKeys.tasksEdit,
+        userName: widget.userName,
+        email: profile.email,
+        fullName: profile.fullName,
+        membersOverride: members,
+      );
+      if (!canEdit) {
+        setState(() {});
+        PopUpPemberitahuan.warning(
+          context,
+          title: 'Permission Denied',
+          message: 'You do not have permission to edit team tasks.',
+        );
+        return;
+      }
+      final canDelete = TeamRepository().hasTeamPermission(
+        team,
+        TeamPermissionKeys.tasksDelete,
+        userName: widget.userName,
+        email: profile.email,
+        fullName: profile.fullName,
+        membersOverride: members,
       );
 
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => DashboardTeamPage(
-            userName: widget.userName,
-            teamName: team.name,
-            teamId: team.id,
-            teamCode: (team.inviteCode != null && team.inviteCode!.isNotEmpty)
-                ? team.inviteCode!
-                : team.id,
-            memberColors: team.memberColors,
-            isStandalone: true,
+      final teamTasks = _teamTaskRepository.getTasks(lookupKey);
+      if (teamTasks.isEmpty) {
+        _teamTaskRepository.fetchTasksFromApi(lookupKey);
+      }
+
+      final mappedPriority = task.priority == TaskPriorityLevel.high
+          ? TaskPriority.high
+          : (task.priority == TaskPriorityLevel.low
+              ? TaskPriority.low
+              : TaskPriority.medium);
+      final existingTeamTask = teamTasks
+              .where((t) =>
+                  (task.id.isNotEmpty && t.id == task.id) ||
+                  t.title.trim().toLowerCase() ==
+                      task.title.trim().toLowerCase())
+              .firstOrNull ??
+          TeamTaskModel(
+            id: task.id.isNotEmpty
+                ? task.id
+                : 'tt_${DateTime.now().millisecondsSinceEpoch}',
+            title: task.title,
+            priority: mappedPriority,
+            assignedTo: widget.userName,
+            assigneeColor: const Color(0xFF63CDDA),
+            timeRange: task.formattedDeadline,
+            isDone: task.isCompleted,
+            description: task.notes,
+            deadline: task.deadlineDate,
+            tags: task.tags,
+          );
+
+      if (context.isDesktop) {
+        await DesktopTeamTaskModal.show(
+          context,
+          existingTask: existingTeamTask,
+          teamCode: lookupKey,
+          teamName: team.name,
+          userName: widget.userName,
+          groupMembers: members,
+          canDelete: canDelete,
+          onTaskUpdated: (updatedTask) {
+            _teamTaskRepository.updateTask(lookupKey, updatedTask);
+          },
+        );
+      } else {
+        final result = await Navigator.of(context).push<TeamTaskModel>(
+          MaterialPageRoute(
+            builder: (_) => CreateTaskTeamPage(
+              existingTask: existingTeamTask,
+              userName: widget.userName,
+              userInitials: widget.userInitials,
+              teamCode: lookupKey,
+              teamName: team.name,
+              groupMembers: members,
+              canDelete: canDelete,
+              onTaskUpdated: (updatedTask) {
+                _teamTaskRepository.updateTask(lookupKey, updatedTask);
+              },
+            ),
           ),
-        ),
-      );
+        );
+        if (result != null && mounted) {
+          _teamTaskRepository.updateTask(lookupKey, result);
+        }
+      }
       return;
     }
 
@@ -586,7 +687,9 @@ class _TaskContentViewState extends State<TaskContentView> {
                       task: activeTasks[i],
                       isLast: i == activeTasks.length - 1,
                       enablePeekHint: i == 0,
-                      onEdit: () => _openEditTask(activeTasks[i]),
+                      onEdit: _canEditTaskItem(activeTasks[i])
+                          ? () => _openEditTask(activeTasks[i])
+                          : null,
                       onToggleCompletion: () =>
                           _toggleTaskCompletion(activeTasks[i]),
                     ),
@@ -775,7 +878,9 @@ class _TaskContentViewState extends State<TaskContentView> {
                     task: completedTasks[i],
                     isLast: i == completedTasks.length - 1,
                     enablePeekHint: false,
-                    onEdit: () => _openEditTask(completedTasks[i]),
+                    onEdit: _canEditTaskItem(completedTasks[i])
+                        ? () => _openEditTask(completedTasks[i])
+                        : null,
                     onToggleCompletion: () =>
                         _toggleTaskCompletion(completedTasks[i]),
                   ),

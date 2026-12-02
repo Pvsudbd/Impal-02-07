@@ -124,6 +124,7 @@ class DesktopGroupWorkspaceView extends StatefulWidget {
   final VoidCallback onMembersTap;
   final bool Function(TeamTaskModel) isAssignedToCurrentUser;
   final List<ScheduleModel>? meetings;
+  final bool isCurrentUserLeader;
 
   const DesktopGroupWorkspaceView({
     super.key,
@@ -154,6 +155,7 @@ class DesktopGroupWorkspaceView extends StatefulWidget {
     required this.onMembersTap,
     required this.isAssignedToCurrentUser,
     this.meetings,
+    this.isCurrentUserLeader = false,
   });
 
   @override
@@ -448,6 +450,9 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
                 teamName: widget.teamName,
               );
               final isLinked = linked != null;
+              if (!widget.isCurrentUserLeader && !isLinked) {
+                return const SizedBox.shrink();
+              }
               final label = isLinked
                   ? '${linked.course.courseCode.isNotEmpty ? linked.course.courseCode : linked.course.courseName} • ${linked.component.name} (${linked.component.weightPercent}%)'
                   : 'Sync Grading Rubric';
@@ -459,11 +464,13 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
                 borderRadius: BorderRadius.circular(8),
                 child: InkWell(
                   key: const ValueKey('desktop_workspace_sync_rubric_btn'),
-                  onTap: () => AssignRubricToTeamDialog.showForTeam(
-                    context,
-                    teamId: widget.teamCode,
-                    teamName: widget.teamName,
-                  ),
+                  onTap: widget.isCurrentUserLeader
+                      ? () => AssignRubricToTeamDialog.showForTeam(
+                            context,
+                            teamId: widget.teamCode,
+                            teamName: widget.teamName,
+                          )
+                      : null,
                   borderRadius: BorderRadius.circular(8),
                   child: Container(
                     height: 36,

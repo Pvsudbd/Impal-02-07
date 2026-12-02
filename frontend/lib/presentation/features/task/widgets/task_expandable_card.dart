@@ -376,15 +376,16 @@ class _TaskExpandableCardState extends State<TaskExpandableCard>
                           ),
                         ),
 
-                        const SizedBox(height: 14),
+                        if (widget.onEdit != null) ...[
+                          const SizedBox(height: 14),
 
-                        // Section 6: Action Button "Edit"
-                        SizedBox(
-                          width: double.infinity,
-                          height: 46,
-                          child: ElevatedButton(
-                            key: ValueKey('edit_task_button_${task.id}'),
-                            onPressed: widget.onEdit,
+                          // Section 6: Action Button "Edit"
+                          SizedBox(
+                            width: double.infinity,
+                            height: 46,
+                            child: ElevatedButton(
+                              key: ValueKey('edit_task_button_${task.id}'),
+                              onPressed: widget.onEdit,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: task.isCompleted
                                   ? const Color(0xFF363C48)
@@ -398,19 +399,20 @@ class _TaskExpandableCardState extends State<TaskExpandableCard>
                               ),
                               padding: const EdgeInsets.symmetric(vertical: 12),
                             ),
-                            child: Text(
-                              'Edit',
-                              style: TextStyle(
-                                color: task.isCompleted
-                                    ? const Color(0xFF8E95A5)
-                                    : Colors.white,
-                                fontSize: context.rFont(15, min: 13, max: 17),
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w700,
+                              child: Text(
+                                'Edit',
+                                style: TextStyle(
+                                  color: task.isCompleted
+                                      ? const Color(0xFF8E95A5)
+                                      : Colors.white,
+                                  fontSize: context.rFont(15, min: 13, max: 17),
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),

@@ -48,6 +48,7 @@ class CreateTaskTeamPage extends StatefulWidget {
   final String teamCode;
   final String teamName;
   final List<TeamMemberModel>? groupMembers;
+  final bool canDelete;
 
   const CreateTaskTeamPage({
     super.key,
@@ -60,6 +61,7 @@ class CreateTaskTeamPage extends StatefulWidget {
     this.teamCode = '7X29',
     this.teamName = 'IMPAL Team',
     this.groupMembers,
+    this.canDelete = true,
   });
 
   @override
@@ -547,7 +549,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
 
     final footerActions = Row(
       children: [
-        if (_isEditing) ...[
+        if (_isEditing && widget.canDelete) ...[
           _buildDeleteButton(context),
           const SizedBox(width: 10),
         ],
