@@ -116,6 +116,13 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
     super.initState();
     CourseRubricRepository().init();
     TaskTagRepository().init();
+    if (CourseRubricRepository().getLinkedRubricForTeam(
+          teamId: widget.teamCode,
+          teamName: widget.teamName,
+        ) ==
+        null) {
+      TeamRepository().fetchTeamsFromApi();
+    }
 
     final cached = TeamRepository().getCachedMembers(
       widget.teamCode,
@@ -337,7 +344,10 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
       teamName: widget.teamName,
     );
     final effectiveComp = _overrideRubricComponent ?? linkedRubric?.component;
-    final tagModels = TaskTagRepository().toTaskTagModels(_selectedTagLabels);
+    final tagModels = TaskTagRepository().toTaskTagModels(
+      _selectedTagLabels,
+      teamCodeOrId: widget.teamCode,
+    );
 
     if (_isEditing) {
       final updatedTask = widget.existingTask!.copyWith(
@@ -351,6 +361,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
         deadline: fullDeadline,
         dueBadge: dueBadgeStr,
         isAlertEnabled: _isAlertEnabled,
+        isFuzzyAuto: effectiveComp != null,
         rubricComponentId: effectiveComp?.id,
         rubricComponentName: effectiveComp?.name,
         gradeWeightPercent: effectiveComp?.weightPercent,
@@ -383,6 +394,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
         deadline: fullDeadline,
         dueBadge: dueBadgeStr,
         isAlertEnabled: _isAlertEnabled,
+        isFuzzyAuto: effectiveComp != null,
         rubricComponentId: effectiveComp?.id,
         rubricComponentName: effectiveComp?.name,
         gradeWeightPercent: effectiveComp?.weightPercent,
@@ -518,6 +530,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
                         const SizedBox(height: 14),
                         TaskTagSelectorSection(
                           selectedTags: _selectedTagLabels,
+                          teamCodeOrId: widget.teamCode,
                           darkSurface: !widget.embeddedPanel,
                           onTagsChanged: (next) =>
                               setState(() => _selectedTagLabels = next),

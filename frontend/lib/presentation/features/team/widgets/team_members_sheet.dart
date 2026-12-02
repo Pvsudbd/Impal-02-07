@@ -484,7 +484,7 @@ class TeamMemberPermissionsSheet extends StatefulWidget {
       );
     }
 
-    final sectionKeys = List.generate(4, (_) => GlobalKey());
+    final sectionKeys = List.generate(5, (_) => GlobalKey());
     final stickyFooterKey = GlobalKey();
     final snapToSectionNotifier = ValueNotifier<int?>(null);
 
@@ -584,10 +584,21 @@ class _TeamMemberPermissionsSheetState
         ),
       ],
     ),
+    _PermissionGroup(
+      title: 'Group Settings',
+      icon: Icons.tune_rounded,
+      actions: [
+        _PermissionAction(
+          key: TeamPermissionKeys.groupSettings,
+          label: 'Edit Group Settings',
+        ),
+      ],
+    ),
   ];
 
+  late Map<String, bool> _initialPermissions;
   late Map<String, bool> _draftPermissions;
-  final Set<String> _expandedPermissionGroups = {'Manage Tasks'};
+  final Set<String> _expandedPermissionGroups = {};
   bool _isSavingPermissions = false;
 
   static const Map<String, String> _editToDeleteKey = {
@@ -618,14 +629,27 @@ class _TeamMemberPermissionsSheetState
   @override
   void initState() {
     super.initState();
-    _draftPermissions = TeamPermissionKeys.normalize(
+    _initialPermissions = TeamPermissionKeys.normalize(
       widget.member.permissions,
       isLeader: widget.member.isLeader,
     );
+    _draftPermissions = Map<String, bool>.from(_initialPermissions);
+  }
+
+  bool _permissionsUnchanged() {
+    if (_draftPermissions.length != _initialPermissions.length) return false;
+    for (final entry in _draftPermissions.entries) {
+      if (_initialPermissions[entry.key] != entry.value) return false;
+    }
+    return true;
   }
 
   Future<void> _savePermissions() async {
     if (_isSavingPermissions) return;
+    if (_permissionsUnchanged()) {
+      Navigator.of(context).pop();
+      return;
+    }
     setState(() => _isSavingPermissions = true);
 
     final updated = await TeamRepository().updateMemberPermissions(

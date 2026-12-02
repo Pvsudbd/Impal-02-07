@@ -81,6 +81,8 @@ class TeamRepository {
     final token = await _getToken();
     if (token == null || token.isEmpty) return;
 
+    await CourseRubricRepository().init();
+
     try {
       final res = await ApiClient.get('/api/groups', token: token);
       if (res['status'] == 'success' && res['data'] is List) {
@@ -100,13 +102,55 @@ class TeamRepository {
                 (item['groupName'] ?? item['group_name'] ?? '').toString();
             final gCode =
                 (item['inviteCode'] ?? item['invite_code'])?.toString();
+            final myRole =
+                (item['myRole'] ?? item['my_role'] ?? '').toString().toUpperCase();
+            final serverRubric = item['rubricLink'] ?? item['rubric_link'];
             if (gId.isNotEmpty) {
-              CourseRubricRepository().setSharedTeamRubric(
-                teamId: gId,
-                inviteCode: gCode,
-                teamName: gName,
-                rubricLink: item['rubricLink'] ?? item['rubric_link'],
-              );
+              if (serverRubric != null) {
+                CourseRubricRepository().setSharedTeamRubric(
+                  teamId: gId,
+                  inviteCode: gCode,
+                  teamName: gName,
+                  rubricLink: serverRubric,
+                );
+              } else {
+                CourseRubricRepository().setSharedTeamRubric(
+                  teamId: gId,
+                  inviteCode: gCode,
+                  teamName: gName,
+                  rubricLink: null,
+                );
+                if (myRole == 'LEADER') {
+                  final localLinked =
+                      CourseRubricRepository().getLinkedRubricForTeam(
+                            teamId: gId,
+                            teamName: gName,
+                          ) ??
+                          (gCode != null && gCode.isNotEmpty
+                              ? CourseRubricRepository().getLinkedRubricForTeam(
+                                  teamId: gCode,
+                                  teamName: gName,
+                                )
+                              : null);
+                  if (localLinked != null) {
+                    final payload = CourseRubricRepository.buildRubricLinkPayload(
+                      localLinked.course,
+                      localLinked.component,
+                    );
+                    CourseRubricRepository().setSharedTeamRubric(
+                      teamId: gId,
+                      inviteCode: gCode,
+                      teamName: gName,
+                      rubricLink: payload,
+                    );
+                    ApiClient.put(
+                      '/api/groups/${Uri.encodeComponent(gId)}',
+                      {'rubricLink': payload},
+                      token: token,
+                    ).catchError((_) => <String, dynamic>{});
+                  }
+                }
+              }
             }
           }
         }
@@ -150,6 +194,7 @@ class TeamRepository {
 
     final token = await _getToken();
     if (token != null && token.isNotEmpty) {
+      await CourseRubricRepository().init();
       try {
         final encodedTarget = Uri.encodeComponent(targetId);
         final res = await ApiClient.get('/api/groups/$encodedTarget', token: token);
@@ -159,14 +204,78 @@ class TeamRepository {
           final gId = (data['idGroup'] ?? data['id_group'] ?? targetId).toString();
           final gName =
               (data['groupName'] ?? data['group_name'] ?? '').toString();
+          final gDesc = data['description']?.toString() ?? '';
           final gCode =
               (data['inviteCode'] ?? data['invite_code'])?.toString();
-          CourseRubricRepository().setSharedTeamRubric(
-            teamId: gId,
-            inviteCode: gCode,
-            teamName: gName,
-            rubricLink: data['rubricLink'] ?? data['rubric_link'],
-          );
+
+          final teamIdx = _teams.indexWhere((t) =>
+              t.id == gId ||
+              (gCode != null &&
+                  gCode.isNotEmpty &&
+                  t.inviteCode?.toLowerCase() == gCode.toLowerCase()));
+          if (teamIdx != -1) {
+            final existing = _teams[teamIdx];
+            if (existing.name != gName ||
+                (existing.description ?? '') != gDesc) {
+              _teams[teamIdx] = TeamModel(
+                id: existing.id,
+                name: gName.isNotEmpty ? gName : existing.name,
+                membersLabel: existing.membersLabel,
+                memberColors: existing.memberColors,
+                inviteCode: gCode ?? existing.inviteCode,
+                description: gDesc,
+              );
+              teamsNotifier.value = List.unmodifiable(_teams);
+            }
+          }
+          final myRole =
+              (data['myRole'] ?? data['my_role'] ?? '').toString().toUpperCase();
+          final serverRubric = data['rubricLink'] ?? data['rubric_link'];
+          if (serverRubric != null) {
+            CourseRubricRepository().setSharedTeamRubric(
+              teamId: gId,
+              inviteCode: gCode,
+              teamName: gName,
+              rubricLink: serverRubric,
+            );
+          } else {
+            CourseRubricRepository().setSharedTeamRubric(
+              teamId: gId,
+              inviteCode: gCode,
+              teamName: gName,
+              rubricLink: null,
+            );
+            if (myRole == 'LEADER') {
+              final localLinked =
+                  CourseRubricRepository().getLinkedRubricForTeam(
+                        teamId: gId,
+                        teamName: gName,
+                      ) ??
+                      (gCode != null && gCode.isNotEmpty
+                          ? CourseRubricRepository().getLinkedRubricForTeam(
+                              teamId: gCode,
+                              teamName: gName,
+                            )
+                          : null);
+              if (localLinked != null) {
+                final payload = CourseRubricRepository.buildRubricLinkPayload(
+                  localLinked.course,
+                  localLinked.component,
+                );
+                CourseRubricRepository().setSharedTeamRubric(
+                  teamId: gId,
+                  inviteCode: gCode,
+                  teamName: gName,
+                  rubricLink: payload,
+                );
+                ApiClient.put(
+                  '/api/groups/${Uri.encodeComponent(gId)}',
+                  {'rubricLink': payload},
+                  token: token,
+                ).catchError((_) => <String, dynamic>{});
+              }
+            }
+          }
           if (data['members'] is List) {
             final List<dynamic> rawMembers = data['members'];
             const palette = [
@@ -289,6 +398,7 @@ class TeamRepository {
             : member.id;
     final token = await _getToken();
     if (token != null && token.isNotEmpty) {
+      await CourseRubricRepository().init();
       try {
         final encodedGroup = Uri.encodeComponent(targetGroupId);
         final encodedMember = Uri.encodeComponent(memberKey);
@@ -331,6 +441,7 @@ class TeamRepository {
     final normalized = Map<String, bool>.from(permissions);
     final token = await _getToken();
     if (token != null && token.isNotEmpty) {
+      await CourseRubricRepository().init();
       try {
         final encodedGroup = Uri.encodeComponent(targetGroupId);
         final encodedMember = Uri.encodeComponent(memberKey);
@@ -616,6 +727,131 @@ class TeamRepository {
       return {
         'status': 'error',
         'message': 'Failed to connect to server: $e',
+      };
+    }
+  }
+
+  /// Resolves [teamCodeOrId] to a backend `id_group` when available.
+  String resolveGroupTargetId(String teamCodeOrId) {
+    final cleanInput = teamCodeOrId.trim().toLowerCase();
+    final matchedTeam = _teams
+        .where((t) =>
+            t.id.toLowerCase() == cleanInput ||
+            (t.inviteCode != null &&
+                t.inviteCode!.trim().toLowerCase() == cleanInput) ||
+            t.name.trim().toLowerCase() == cleanInput)
+        .firstOrNull;
+    return matchedTeam?.id.isNotEmpty == true
+        ? matchedTeam!.id
+        : teamCodeOrId.trim();
+  }
+
+  /// Updates group name and/or description (LEADER only).
+  Future<Map<String, dynamic>> updateGroupInfoApi({
+    required String teamCodeOrId,
+    String? groupName,
+    String? description,
+  }) async {
+    final token = await _getToken();
+    if (token == null || token.isEmpty) {
+      return {
+        'status': 'error',
+        'message': 'Authentication token not found. Please log in again.',
+      };
+    }
+
+    final targetId = resolveGroupTargetId(teamCodeOrId);
+    try {
+      final res = await ApiClient.put(
+        '/api/groups/${Uri.encodeComponent(targetId)}',
+        {
+          if (groupName != null) 'groupName': groupName.trim(),
+          if (description != null) 'description': description.trim(),
+        },
+        token: token,
+      );
+      if (res['status'] == 'success') {
+        await fetchTeamsFromApi();
+      }
+      return res;
+    } catch (e) {
+      debugPrint('[TEAM_REPO] updateGroupInfoApi error: $e');
+      return {
+        'status': 'error',
+        'message': 'Failed to update group settings: $e',
+      };
+    }
+  }
+
+  /// Leaves the group (for non-leader members).
+  Future<Map<String, dynamic>> leaveGroupApi(String teamCodeOrId) async {
+    final token = await _getToken();
+    if (token == null || token.isEmpty) {
+      return {
+        'status': 'error',
+        'message': 'Authentication token not found. Please log in again.',
+      };
+    }
+
+    final targetId = resolveGroupTargetId(teamCodeOrId);
+    try {
+      final res = await ApiClient.post(
+        '/api/groups/${Uri.encodeComponent(targetId)}/leave',
+        {},
+        token: token,
+      );
+      if (res['status'] == 'success') {
+        _teams.removeWhere(
+          (t) =>
+              t.id == targetId ||
+              (t.inviteCode != null &&
+                  t.inviteCode!.toLowerCase() == teamCodeOrId.trim().toLowerCase()),
+        );
+        _cachedMembers.remove(targetId);
+        teamsNotifier.value = List.unmodifiable(_teams);
+      }
+      return res;
+    } catch (e) {
+      debugPrint('[TEAM_REPO] leaveGroupApi error: $e');
+      return {
+        'status': 'error',
+        'message': 'Failed to leave group: $e',
+      };
+    }
+  }
+
+  /// Disbands and deletes the group permanently (LEADER only).
+  Future<Map<String, dynamic>> disbandGroupApi(String teamCodeOrId) async {
+    final token = await _getToken();
+    if (token == null || token.isEmpty) {
+      return {
+        'status': 'error',
+        'message': 'Authentication token not found. Please log in again.',
+      };
+    }
+
+    final targetId = resolveGroupTargetId(teamCodeOrId);
+    try {
+      final res = await ApiClient.delete(
+        '/api/groups/${Uri.encodeComponent(targetId)}',
+        token: token,
+      );
+      if (res['status'] == 'success') {
+        _teams.removeWhere(
+          (t) =>
+              t.id == targetId ||
+              (t.inviteCode != null &&
+                  t.inviteCode!.toLowerCase() == teamCodeOrId.trim().toLowerCase()),
+        );
+        _cachedMembers.remove(targetId);
+        teamsNotifier.value = List.unmodifiable(_teams);
+      }
+      return res;
+    } catch (e) {
+      debugPrint('[TEAM_REPO] disbandGroupApi error: $e');
+      return {
+        'status': 'error',
+        'message': 'Failed to disband group: $e',
       };
     }
   }

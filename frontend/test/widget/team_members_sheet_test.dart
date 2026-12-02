@@ -93,6 +93,14 @@ void main() {
     expect(find.text('Manage Meetings / Schedule'), findsOneWidget);
     expect(find.text('Manage Members'), findsOneWidget);
 
+    // All permission sections start collapsed; expand Manage Tasks first
+    final tasksGroupToggle =
+        find.byKey(const ValueKey('perm_group_toggle_Manage Tasks'));
+    await tester.ensureVisible(tasksGroupToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(tasksGroupToggle);
+    await tester.pumpAndSettle();
+
     // Individual action checkboxes exist
     expect(find.byKey(const ValueKey('perm_checkbox_tasks_create')), findsOneWidget);
     expect(find.byKey(const ValueKey('perm_checkbox_tasks_edit')), findsOneWidget);

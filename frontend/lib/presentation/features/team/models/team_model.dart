@@ -27,7 +27,9 @@ class TeamModel {
   ];
 
   factory TeamModel.fromMap(Map<String, dynamic> map) {
-    final memberCount = int.tryParse(map['member_count']?.toString() ?? '1') ?? 1;
+    final memberCount = int.tryParse(
+            (map['memberCount'] ?? map['member_count'] ?? '1').toString()) ??
+        1;
     final colors = <Color>[];
     for (int i = 0; i < (memberCount > 5 ? 5 : memberCount); i++) {
       colors.add(_palette[i % _palette.length]);
@@ -37,11 +39,12 @@ class TeamModel {
     }
 
     return TeamModel(
-      id: (map['id_group'] ?? map['id'] ?? '').toString(),
-      name: (map['group_name'] ?? map['name'] ?? 'Untitled Team').toString(),
+      id: (map['idGroup'] ?? map['id_group'] ?? map['id'] ?? '').toString(),
+      name: (map['groupName'] ?? map['group_name'] ?? map['name'] ?? 'Untitled Team')
+          .toString(),
       membersLabel: map['membersLabel']?.toString() ?? '$memberCount members',
       memberColors: colors,
-      inviteCode: map['invite_code']?.toString(),
+      inviteCode: (map['inviteCode'] ?? map['invite_code'])?.toString(),
       description: map['description']?.toString(),
     );
   }

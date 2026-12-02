@@ -89,10 +89,28 @@ class PopUpCreateTeam extends StatefulWidget {
     if (!context.mounted) return false;
 
     if (res['status'] == 'success') {
+      final createdData = res['data'] is Map ? res['data'] as Map : null;
+      final createdGroupId =
+          (createdData?['id_group'] ?? createdData?['idGroup'] ?? '')
+              .toString()
+              .trim();
+      final createdInviteCode =
+          createdData?['invite_code']?.toString() ?? result.inviteCode;
+
+      if (result.rubricCourseId != null && result.rubricComponentId != null) {
+        await CourseRubricRepository().assignComponentToTeam(
+          courseId: result.rubricCourseId!,
+          componentId: result.rubricComponentId!,
+          teamId: createdGroupId.isNotEmpty ? createdGroupId : createdInviteCode,
+          teamName: result.name,
+        );
+      }
+
+      if (!context.mounted) return false;
       PopUpPemberitahuan.teamCreated(
         context,
         teamName: result.name,
-        inviteCode: res['data']?['invite_code']?.toString() ?? result.inviteCode,
+        inviteCode: createdInviteCode,
       );
       return true;
     }

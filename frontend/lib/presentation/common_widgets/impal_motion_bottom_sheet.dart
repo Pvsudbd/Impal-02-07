@@ -409,8 +409,11 @@ class _ImpalMotionBottomSheetState extends State<ImpalMotionBottomSheet>
     final screenH = media.size.height;
     final viewInsetsBottom = media.viewInsets.bottom;
     final disableMotion = media.disableAnimations;
+    final effectiveFraction = viewInsetsBottom > 0
+        ? math.max(_activeSnapFraction, _clampedMax)
+        : _activeSnapFraction;
     final maxAllowedHeight =
-        ((screenH - viewInsetsBottom) * _activeSnapFraction)
+        ((screenH - viewInsetsBottom) * effectiveFraction)
             .clamp(160.0, screenH * _clampedMax);
 
     Widget sheetContent = Padding(

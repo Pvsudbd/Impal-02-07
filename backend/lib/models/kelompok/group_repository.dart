@@ -51,6 +51,7 @@ class GroupRepository {
     'meetings_delete',
     'members_kick',
     'members_permissions',
+    'group_settings',
   ];
 
   static Map<String, bool> defaultPermissionsForRole(String role) {
@@ -68,6 +69,7 @@ class GroupRepository {
       'meetings_delete': true,
       'members_kick': isLeader,
       'members_permissions': isLeader,
+      'group_settings': isLeader,
     };
   }
 
@@ -563,12 +565,7 @@ class GroupRepository {
     bool clearRubricLink = false,
   }) async {
     final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
-    final role = await _requireMembership(resolvedGroupId, idUser);
-    if (role != 'LEADER') {
-      throw GroupForbiddenException(
-        'Hanya ketua kelompok (LEADER) yang dapat mengubah info atau rubrik kelompok.',
-      );
-    }
+    await _requirePermission(resolvedGroupId, idUser, 'group_settings');
 
     final updates = <String>[];
     final params = <String, dynamic>{'idGroup': resolvedGroupId};

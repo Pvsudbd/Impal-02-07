@@ -343,20 +343,78 @@ class CourseRubricRepository extends ChangeNotifier {
           assignedTeamId: teamId,
           assignedTeamName: teamName,
         );
+
+        final parsedComponents = <RubricComponentModel>[];
+        final rawComponents = map['components'];
+        if (rawComponents is List) {
+          for (final item in rawComponents) {
+            if (item is Map) {
+              final cMap = item.map((k, v) => MapEntry(k.toString(), v));
+              final cId = (cMap['id'] ?? '').toString();
+              final cName = (cMap['name'] ?? '').toString();
+              final cWeight =
+                  int.tryParse((cMap['weightPercent'] ?? cMap['weight_percent'] ?? '0').toString()) ?? 0;
+              if (cName.isNotEmpty) {
+                final isPrimary = cId == comp.id ||
+                    (cName == comp.name && cWeight == comp.weightPercent);
+                parsedComponents.add(
+                  RubricComponentModel(
+                    id: cId.isNotEmpty ? cId : 'comp_shared_${parsedComponents.length}_$normId',
+                    name: cName,
+                    weightPercent: cWeight,
+                    assignedTeamId: isPrimary ? teamId : null,
+                    assignedTeamName: isPrimary ? teamName : null,
+                  ),
+                );
+              }
+            }
+          }
+        }
+        final finalComponents =
+            parsedComponents.isNotEmpty ? parsedComponents : [comp];
+        final primaryComp = finalComponents
+                .where((c) => c.id == comp.id)
+                .firstOrNull ??
+            comp;
+
         final course = CourseRubricModel(
           id: courseId.isNotEmpty ? courseId : 'course_shared_$normId',
           courseCode: courseCode,
           courseName: courseName,
           credits: credits,
-          components: [comp],
+          components: finalComponents,
         );
-        final linked = LinkedTeamRubric(course: course, component: comp);
+        final linked = LinkedTeamRubric(course: course, component: primaryComp);
         if (normId.isNotEmpty) _sharedTeamRubrics[normId] = linked;
         if (normCode.isNotEmpty) _sharedTeamRubrics[normCode] = linked;
         if (normName.isNotEmpty) _sharedTeamRubrics[normName] = linked;
       }
     }
     notifyListeners();
+  }
+
+  static Map<String, dynamic> buildRubricLinkPayload(
+    CourseRubricModel course,
+    RubricComponentModel component,
+  ) {
+    return {
+      'courseId': course.id,
+      'courseCode': course.courseCode,
+      'courseName': course.courseName,
+      'credits': course.credits,
+      'componentId': component.id,
+      'componentName': component.name,
+      'weightPercent': component.weightPercent,
+      'components': course.components
+          .map(
+            (c) => {
+              'id': c.id,
+              'name': c.name,
+              'weightPercent': c.weightPercent,
+            },
+          )
+          .toList(),
+    };
   }
 
   /// Finds the linked `(course, component)` pair for a given Team by `teamId`,
@@ -745,15 +803,10 @@ class CourseRubricRepository extends ChangeNotifier {
         targetCourse.copyWith(components: updatedComps);
 
     _courses = updatedCourses;
-    final linkedMap = {
-      'courseId': targetCourse.id,
-      'courseCode': targetCourse.courseCode,
-      'courseName': targetCourse.courseName,
-      'credits': targetCourse.credits,
-      'componentId': updatedComps[compIndex].id,
-      'componentName': updatedComps[compIndex].name,
-      'weightPercent': updatedComps[compIndex].weightPercent,
-    };
+    final linkedMap = buildRubricLinkPayload(
+      targetCourse,
+      updatedComps[compIndex],
+    );
     setSharedTeamRubric(
       teamId: teamId,
       teamName: teamName,

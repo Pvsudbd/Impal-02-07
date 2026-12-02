@@ -74,6 +74,7 @@ Berlaku untuk seluruh halaman dan modal formulir (`Create`, `Edit`, `Auth`, `Set
    - Dilarang membiarkan submit form hanya menyimpan ke state memori lokal/mock tanpa persistensi API + DB (kecuali fallback offline sementara yang tetap disinkronkan).
 2. **Kontrak API, Loading, & Error Handling:**
    - Saat submit, tombol aksi wajib menampilkan indikator loading sambil **mempertahankan label teksnya** dan memblokir *double-submit* (`_isSubmitting`).
+   - **Validasi No-Op pada Form Edit / Settings:** Jika pengguna menekan `Save Changes` tanpa mengubah nilai field apa pun dibanding kondisi awal, form **wajib langsung menutup diri** tanpa indikator loading, tanpa request API, dan tanpa notifikasi sukses/update.
    - Gunakan envelope JSON baku (`{ "status": "success" | "error", "message": "...", "data": {} }`), JWT Bearer auth pada rute privat, dan tampilkan feedback hasil API ke pengguna via `PopUpPemberitahuan` / `TopToast`.
    - Jika endpoint/kolom DB belum tersedia untuk field form baru, buat/perbarui endpoint Dart Frog & skema PostgreSQL terlebih dahulu sesuai [backend_dart_frog_rules.md](./backend_dart_frog_rules.md) dan jalankan siklus `sync-project-skills`.
 

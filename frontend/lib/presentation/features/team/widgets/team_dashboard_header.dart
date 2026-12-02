@@ -13,6 +13,7 @@ class TeamDashboardHeader extends StatelessWidget {
   final bool showBackButton;
   final VoidCallback? onBack;
   final VoidCallback? onMembersTap;
+  final VoidCallback? onGroupTap;
 
   const TeamDashboardHeader({
     super.key,
@@ -23,6 +24,7 @@ class TeamDashboardHeader extends StatelessWidget {
     this.showBackButton = true,
     this.onBack,
     this.onMembersTap,
+    this.onGroupTap,
   });
 
   String _getUserInitials(String name) {
@@ -87,16 +89,36 @@ class TeamDashboardHeader extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      teamName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: context.rFont(22, min: 18, max: 26),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
+                    InkWell(
+                      key: const ValueKey('team_dashboard_header_group_btn'),
+                      onTap: onGroupTap,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              teamName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: context.rFont(22, min: 18, max: 26),
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                          ),
+                          if (onGroupTap != null) ...[
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: AppColors.textMuted,
+                              size: context.rIcon(20),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                     SizedBox(height: context.rSpacing(3)),

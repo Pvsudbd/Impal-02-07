@@ -33,6 +33,7 @@ import 'widgets/team_dashboard_header.dart';
 import 'widgets/team_members_sheet.dart';
 import 'widgets/team_milestones_section.dart';
 import 'widgets/team_schedule_section.dart';
+import 'widgets/team_settings_sheet.dart';
 import 'widgets/team_task_card.dart';
 import 'models/team_repository.dart';
 import 'models/team_task_repository.dart';
@@ -110,6 +111,8 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
   Timer? _autoScrollTimer;
   Timer? _permissionSyncTimer;
   bool _isSyncingMembers = false;
+  late String _currentTeamName;
+  String _currentTeamDescription = '';
 
   String get _teamLookupKey =>
       (widget.teamId != null && widget.teamId!.isNotEmpty)
@@ -130,6 +133,16 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
   @override
   void initState() {
     super.initState();
+    _currentTeamName = widget.teamName;
+    final matchedTeam = TeamRepository()
+        .teams
+        .where((t) =>
+            t.id == _teamLookupKey ||
+            (t.inviteCode != null &&
+                t.inviteCode!.toLowerCase() == _teamLookupKey.toLowerCase()) ||
+            t.name.toLowerCase() == widget.teamName.toLowerCase())
+        .firstOrNull;
+    _currentTeamDescription = matchedTeam?.description ?? '';
     WidgetsBinding.instance.addObserver(this);
     ScheduleRepository().init();
     _teamTaskRepository.init();
@@ -145,7 +158,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
     );
     _syncTeamMembers();
     _permissionSyncTimer = Timer.periodic(
-      const Duration(seconds: 10),
+      const Duration(seconds: 5),
       (_) => _syncTeamMembers(),
     );
     _triggerAutoScroll();
@@ -168,8 +181,25 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
             fallbackUserName: widget.userName,
           )
           .timeout(const Duration(seconds: 3));
-      if (mounted && members.isNotEmpty) {
-        setState(() => _teamMembers = members);
+      if (mounted) {
+        final matchedTeam = TeamRepository()
+            .teams
+            .where((t) =>
+                t.id == _teamLookupKey ||
+                (t.inviteCode != null &&
+                    t.inviteCode!.toLowerCase() ==
+                        _teamLookupKey.toLowerCase()) ||
+                t.name.toLowerCase() == _currentTeamName.toLowerCase())
+            .firstOrNull;
+        setState(() {
+          if (members.isNotEmpty) {
+            _teamMembers = members;
+          }
+          if (matchedTeam != null) {
+            _currentTeamName = matchedTeam.name;
+            _currentTeamDescription = matchedTeam.description ?? '';
+          }
+        });
       }
     } catch (_) {
       // Keep cached members on timeout/offline.
@@ -551,6 +581,49 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
     }
   }
 
+  Future<void> _showGroupSettingsSheet() async {
+    final matchedTeam = TeamRepository()
+        .teams
+        .where((t) =>
+            t.id == _teamLookupKey ||
+            (t.inviteCode != null &&
+                t.inviteCode!.toLowerCase() == _teamLookupKey.toLowerCase()) ||
+            t.name.toLowerCase() == _currentTeamName.toLowerCase())
+        .firstOrNull;
+    final inviteCode = matchedTeam?.inviteCode ??
+        (widget.teamCode.isNotEmpty ? widget.teamCode : '');
+    final description =
+        _currentTeamDescription.isNotEmpty
+            ? _currentTeamDescription
+            : (matchedTeam?.description ?? '');
+
+    await TeamSettingsBottomSheet.show(
+      context,
+      teamLookupKey: _teamLookupKey,
+      teamName: _currentTeamName,
+      inviteCode: inviteCode,
+      initialDescription: description,
+      isLeader: _isCurrentUserLeader,
+      memberCount: _teamMembers.length,
+      onGroupUpdated: (updated) {
+        if (!mounted) return;
+        setState(() {
+          _currentTeamName = updated.name;
+          _currentTeamDescription = updated.description;
+        });
+      },
+      onOpenMembers: _showTeamMembersModal,
+      onGroupExited: () {
+        if (!mounted) return;
+        if (widget.onBack != null) {
+          widget.onBack!();
+        } else if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
@@ -647,7 +720,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
       physics: const AlwaysScrollableScrollPhysics(),
       header: TeamDashboardHeader(
         userName: widget.userName,
-        teamName: widget.teamName,
+        teamName: _currentTeamName,
         teamCode: widget.teamCode,
         memberColors: _teamMembers.length > 1
             ? _teamMembers.map((m) => m.avatarColor).toList()
@@ -659,6 +732,9 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
         showBackButton: Navigator.of(context).canPop() || widget.onBack != null,
         onBack: widget.onBack,
         onMembersTap: _showTeamMembersModal,
+        onGroupTap: _hasPermission(TeamPermissionKeys.groupSettings)
+            ? _showGroupSettingsSheet
+            : null,
       ),
       scheduleSection: Column(
         mainAxisSize: MainAxisSize.min,

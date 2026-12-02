@@ -34,6 +34,11 @@ Mengadopsi pola gerak `DragToCloseSheet` & `SnapPointsSheet` dengan prinsip **An
    - Durasi animasi otomatis menjadi `Duration.zero` saat `MediaQuery.disableAnimationsOf(context)` aktif.
    - Backdrop menggunakan flat dark scrim (`Colors.black.withValues(alpha: 0.65)`), **dilarang** memakai `BackdropFilter` blur berat.
    - Radius atas standar `24 dp` (`BorderRadius.vertical(top: Radius.circular(24))`) dengan warna permukaan `Color(0xFF282D37)` atau `AppColors.bgCard`.
+6. **Header Bottom Sheet Judul Saja (*Title-Only Header*):**
+   - Header bottom sheet hanya menampilkan judul utama (tanpa sub-judul deskriptif di bawah judul, kecuali identitas dinamis seperti nama anggota pada `Member Permissions` atau header halaman utama).
+7. **Section Lipat & Keyboard Mobile:**
+   - Bottom sheet dengan daftar section lipat (seperti `Member Permissions`) dimulai dalam kondisi semua section tertutup (`collapsed`) agar seluruh kategori langsung terlihat saat dibuka, dan otomatis men-snap saat section dibuka.
+   - Karena `ImpalMotionBottomSheet` sudah menerapkan `viewInsets.bottom`, isi/footer sheet di dalamnya **dilarang** menambahkan `viewInsets.bottom` lagi.
 
 ---
 

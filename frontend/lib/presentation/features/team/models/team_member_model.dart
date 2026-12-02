@@ -18,9 +18,10 @@ class TeamPermissionKeys {
   static const String meetingsEdit = 'meetings_edit';
   static const String meetingsDelete = 'meetings_delete';
 
-  // Members
+  // Members & Group Settings
   static const String membersKick = 'members_kick';
   static const String membersPermissions = 'members_permissions';
+  static const String groupSettings = 'group_settings';
 
   static const Map<String, bool> defaultMember = {
     tasksCreate: true,
@@ -35,6 +36,7 @@ class TeamPermissionKeys {
     meetingsDelete: true,
     membersKick: false,
     membersPermissions: false,
+    groupSettings: false,
   };
 
   static const Map<String, bool> defaultLeader = {
@@ -50,6 +52,7 @@ class TeamPermissionKeys {
     meetingsDelete: true,
     membersKick: true,
     membersPermissions: true,
+    groupSettings: true,
   };
 
   static bool _toBool(dynamic v) =>

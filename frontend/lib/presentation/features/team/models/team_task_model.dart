@@ -34,6 +34,7 @@ class TeamTaskModel {
   final DateTime? deadline;
   final String? dueBadge;
   final bool isAlertEnabled;
+  final bool isFuzzyAuto;
   final String? rubricComponentId;
   final String? rubricComponentName;
   final int? gradeWeightPercent;
@@ -53,6 +54,7 @@ class TeamTaskModel {
     this.deadline,
     this.dueBadge,
     this.isAlertEnabled = true,
+    this.isFuzzyAuto = true,
     this.rubricComponentId,
     this.rubricComponentName,
     this.gradeWeightPercent,
@@ -129,9 +131,11 @@ class TeamTaskModel {
     DateTime? deadline,
     String? dueBadge,
     bool? isAlertEnabled,
+    bool? isFuzzyAuto,
     String? rubricComponentId,
     String? rubricComponentName,
     int? gradeWeightPercent,
+    bool clearRubric = false,
     List<TaskTagModel>? tags,
   }) {
     return TeamTaskModel(
@@ -148,9 +152,13 @@ class TeamTaskModel {
       deadline: deadline ?? this.deadline,
       dueBadge: dueBadge ?? this.dueBadge,
       isAlertEnabled: isAlertEnabled ?? this.isAlertEnabled,
-      rubricComponentId: rubricComponentId ?? this.rubricComponentId,
-      rubricComponentName: rubricComponentName ?? this.rubricComponentName,
-      gradeWeightPercent: gradeWeightPercent ?? this.gradeWeightPercent,
+      isFuzzyAuto: isFuzzyAuto ?? this.isFuzzyAuto,
+      rubricComponentId:
+          clearRubric ? null : (rubricComponentId ?? this.rubricComponentId),
+      rubricComponentName:
+          clearRubric ? null : (rubricComponentName ?? this.rubricComponentName),
+      gradeWeightPercent:
+          clearRubric ? null : (gradeWeightPercent ?? this.gradeWeightPercent),
       tags: tags ?? this.tags,
     );
   }
@@ -178,11 +186,29 @@ class TeamTaskModel {
             ? rawAssignedTo
             : (rawIdAssignedTo ?? ''));
 
+    const tagColors = [
+      Color(0xFF778BEB),
+      Color(0xFF63CDDA),
+      Color(0xFFF3A683),
+      Color(0xFF786FA6),
+      Color(0xFFE77F67),
+    ];
     final rawTags = map['tags'];
     final parsedTags = <TaskTagModel>[];
     if (rawTags is List) {
       for (final item in rawTags) {
-        if (item is Map) {
+        if (item is String) {
+          final label = item.trim();
+          if (label.isEmpty) continue;
+          final color = tagColors[label.hashCode.abs() % tagColors.length];
+          parsedTags.add(
+            TaskTagModel(
+              label: label,
+              backgroundColor: color.withValues(alpha: 0.22),
+              textColor: color,
+            ),
+          );
+        } else if (item is Map) {
           final label = (item['label'] ?? '').toString().trim();
           if (label.isEmpty) continue;
           parsedTags.add(
@@ -195,6 +221,20 @@ class TeamTaskModel {
         }
       }
     }
+
+    final rawGradeWeight =
+        double.tryParse((map['gradeWeight'] ?? map['grade_weight'] ?? '').toString());
+    int? parsedWeightPercent;
+    if (rawGradeWeight != null && rawGradeWeight > 0) {
+      parsedWeightPercent = rawGradeWeight <= 1.0
+          ? (rawGradeWeight * 100).round()
+          : rawGradeWeight.round();
+    }
+
+    final rawFuzzy = map['isFuzzyAuto'] ?? map['is_fuzzy_auto'];
+    final parsedFuzzyAuto = rawFuzzy == null
+        ? (parsedWeightPercent != null && parsedWeightPercent > 0)
+        : (rawFuzzy == true || rawFuzzy == 1 || rawFuzzy == 'true');
 
     return TeamTaskModel(
       id: (map['id_group_task'] ?? '').toString(),
@@ -210,6 +250,8 @@ class TeamTaskModel {
       description: map['description']?.toString(),
       deadline: deadline,
       isAlertEnabled: true,
+      isFuzzyAuto: parsedFuzzyAuto,
+      gradeWeightPercent: parsedWeightPercent,
       tags: parsedTags,
     );
   }
@@ -222,19 +264,14 @@ class TeamTaskModel {
       'description': description ?? '',
       'deadline': deadline?.toIso8601String() ?? DateTime.now().toIso8601String(),
       'grade_weight': gradeWeightPercent != null ? gradeWeightPercent! / 100.0 : 0.0,
+      'is_fuzzy_auto': isFuzzyAuto,
       'priority': priority.name.toUpperCase(),
       'is_completed': isDone ? 1 : 0,
       if (assignedMemberId != null && assignedMemberId!.trim().isNotEmpty)
         'id_assigned_to': assignedMemberId!.trim(),
       if (assignedTo.trim().isNotEmpty)
         'assigned_to': assignedTo.trim(),
-      'tags': tags
-          .map((t) => {
-                'label': t.label,
-                'background_color': t.backgroundColor.toARGB32(),
-                'text_color': t.textColor.toARGB32(),
-              })
-          .toList(),
+      'tags': tags.map((t) => t.label).toList(),
     };
   }
 

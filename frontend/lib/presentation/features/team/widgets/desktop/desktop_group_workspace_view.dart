@@ -878,6 +878,8 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
                           'desktop_team_task_${displayedTasks[i].id}',
                         ),
                         task: displayedTasks[i],
+                        isAssignedToCurrentUser:
+                            widget.isAssignedToCurrentUser(displayedTasks[i]),
                         onTap: () => widget.onEditTask(displayedTasks[i]),
                         onEdit: () => widget.onEditTask(displayedTasks[i]),
                         onToggleCompletion: () =>
@@ -902,6 +904,8 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
                         child: _DesktopWorkspaceTaskCard(
                           key: ValueKey('desktop_team_task_${leftTask.id}'),
                           task: leftTask,
+                          isAssignedToCurrentUser:
+                              widget.isAssignedToCurrentUser(leftTask),
                           onTap: () => widget.onEditTask(leftTask),
                           onEdit: () => widget.onEditTask(leftTask),
                           onToggleCompletion: () =>
@@ -917,6 +921,8 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
                                   'desktop_team_task_${rightTask.id}',
                                 ),
                                 task: rightTask,
+                                isAssignedToCurrentUser:
+                                    widget.isAssignedToCurrentUser(rightTask),
                                 onTap: () => widget.onEditTask(rightTask),
                                 onEdit: () => widget.onEditTask(rightTask),
                                 onToggleCompletion: () =>
@@ -985,6 +991,7 @@ class _FilterPill extends StatelessWidget {
 
 class _DesktopWorkspaceTaskCard extends StatelessWidget {
   final TeamTaskModel task;
+  final bool isAssignedToCurrentUser;
   final VoidCallback onTap;
   final VoidCallback onEdit;
   final VoidCallback onToggleCompletion;
@@ -992,6 +999,7 @@ class _DesktopWorkspaceTaskCard extends StatelessWidget {
   const _DesktopWorkspaceTaskCard({
     super.key,
     required this.task,
+    this.isAssignedToCurrentUser = true,
     required this.onTap,
     required this.onEdit,
     required this.onToggleCompletion,
@@ -1310,48 +1318,62 @@ class _DesktopWorkspaceTaskCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Tooltip(
-                    message: task.isDone ? 'Reopen task' : 'Mark as completed',
-                    child: InkWell(
-                      key: ValueKey('desktop_team_task_toggle_${task.id}'),
-                      onTap: onToggleCompletion,
-                      borderRadius: BorderRadius.circular(999),
-                      child: SizedBox(
-                        width: 42,
-                        height: 42,
-                        child: CustomPaint(
-                          painter: _RingPainter(
-                            progress: progressRatio,
-                            trackColor: AppColors.bgPrimary,
-                            activeColor: ringColor,
-                          ),
-                          child: Center(
-                            child: task.isDone
-                                ? const Icon(
-                                    Icons.check_rounded,
-                                    size: 16,
-                                    color: AppColors.statusCompleted,
-                                  )
-                                : Text(
-                                    progressLabel,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontFamily: 'Inter',
-                                      fontWeight: FontWeight.w700,
-                                      fontFeatures: [
-                                        FontFeature.tabularFigures(),
-                                      ],
+                  if (isAssignedToCurrentUser) ...[
+                    const SizedBox(width: 12),
+                    Tooltip(
+                      message: task.isDone ? 'Reopen task' : 'Mark as completed',
+                      child: InkWell(
+                        key: ValueKey('desktop_team_task_toggle_${task.id}'),
+                        onTap: onToggleCompletion,
+                        borderRadius: BorderRadius.circular(999),
+                        child: SizedBox(
+                          width: 42,
+                          height: 42,
+                          child: CustomPaint(
+                            painter: _RingPainter(
+                              progress: progressRatio,
+                              trackColor: AppColors.bgPrimary,
+                              activeColor: ringColor,
+                            ),
+                            child: Center(
+                              child: task.isDone
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      size: 16,
+                                      color: AppColors.statusCompleted,
+                                    )
+                                  : Text(
+                                      progressLabel,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontFamily: 'Inter',
+                                        fontWeight: FontWeight.w700,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
                                     ),
-                                  ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
+              if (!isAssignedToCurrentUser) ...[
+                const SizedBox(height: 8),
+                Text(
+                  '*Assigned to ${task.assignedTo}. Only assigned members can complete this task.',
+                  style: const TextStyle(
+                    color: Color(0xFFEB6161),
+                    fontSize: 11,
+                    fontFamily: 'Inter',
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               // Bottom Bar: Left tags + Right pure gray pencil icon
               Row(

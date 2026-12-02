@@ -93,6 +93,13 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
     super.initState();
     CourseRubricRepository().init();
     TaskTagRepository().init();
+    if (CourseRubricRepository().getLinkedRubricForTeam(
+          teamId: widget.teamCode,
+          teamName: widget.teamName,
+        ) ==
+        null) {
+      TeamRepository().fetchTeamsFromApi();
+    }
 
     final fallbackName = (widget.userName != null && widget.userName!.trim().isNotEmpty)
         ? widget.userName!
@@ -150,18 +157,26 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
           TeamTaskRepository().getMilestoneForTask(widget.teamCode, task.id);
       _selectedMilestoneId = existingMilestone?.id;
       _selectedPriority = _toPriorityLevel(task.priority);
-      _isAutomaticWeight = task.rubricComponentId != null;
+      _isAutomaticWeight = task.rubricComponentId != null ||
+          task.isFuzzyAuto ||
+          (task.gradeWeightPercent != null && task.gradeWeightPercent! > 0);
       _showAdditionalDetails = (task.description?.trim().isNotEmpty ?? false) ||
           _selectedTagLabels.isNotEmpty ||
           _selectedMilestoneId != null;
-      if (task.rubricComponentId != null) {
+      if (_isAutomaticWeight) {
         final linked = CourseRubricRepository().getLinkedRubricForTeam(
           teamId: widget.teamCode,
           teamName: widget.teamName,
         );
-        final match = linked?.course.components
-            .where((c) => c.id == task.rubricComponentId)
-            .firstOrNull;
+        final match = task.rubricComponentId != null
+            ? linked?.course.components
+                .where((c) => c.id == task.rubricComponentId)
+                .firstOrNull
+            : (task.gradeWeightPercent != null
+                ? linked?.course.components
+                    .where((c) => c.weightPercent == task.gradeWeightPercent)
+                    .firstOrNull
+                : null);
         if (match != null && match.id != linked?.component.id) {
           _overrideRubricComponent = match;
         }
@@ -309,7 +324,10 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
     final effectiveComp =
         effectiveAutomatic ? (_overrideRubricComponent ?? linkedRubric.component) : null;
     final resolvedPriority = _toTeamPriority(_selectedPriority);
-    final tagModels = TaskTagRepository().toTaskTagModels(_selectedTagLabels);
+    final tagModels = TaskTagRepository().toTaskTagModels(
+      _selectedTagLabels,
+      teamCodeOrId: widget.teamCode,
+    );
 
     if (_isEditing) {
       final updatedTask = widget.existingTask!.copyWith(
@@ -324,6 +342,8 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
         deadline: fullDeadline,
         dueBadge: dueBadgeStr,
         isAlertEnabled: _isAlertEnabled,
+        isFuzzyAuto: effectiveAutomatic,
+        clearRubric: !effectiveAutomatic,
         rubricComponentId: effectiveComp?.id,
         rubricComponentName: effectiveComp?.name,
         gradeWeightPercent: effectiveComp?.weightPercent,
@@ -360,6 +380,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
         deadline: fullDeadline,
         dueBadge: dueBadgeStr,
         isAlertEnabled: _isAlertEnabled,
+        isFuzzyAuto: effectiveAutomatic,
         rubricComponentId: effectiveComp?.id,
         rubricComponentName: effectiveComp?.name,
         gradeWeightPercent: effectiveComp?.weightPercent,
@@ -521,6 +542,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
 
                         TaskTagSelectorSection(
                           selectedTags: _selectedTagLabels,
+                          teamCodeOrId: widget.teamCode,
                           onTagsChanged: (next) =>
                               setState(() => _selectedTagLabels = next),
                         ),

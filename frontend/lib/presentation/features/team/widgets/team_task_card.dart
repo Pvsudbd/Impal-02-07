@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/task_accordion_reveal.dart';
 import '../../../../core/widgets/task_card_tag_list.dart';
 import '../../../../core/widgets/task_swipe_reveal_action.dart';
-import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../models/team_member_model.dart';
 import '../models/team_task_model.dart';
 
@@ -526,7 +524,11 @@ class _TeamTaskCardState extends State<TeamTaskCard>
       ),
     );
 
-    if (widget.onToggleCompletion == null) {
+    final hasEditAction = widget.onEdit != null || widget.onTap != null;
+    final canComplete =
+        widget.onToggleCompletion != null && widget.isAssignedToCurrentUser;
+
+    if (!hasEditAction && !canComplete) {
       return cardContent;
     }
 
@@ -535,15 +537,10 @@ class _TeamTaskCardState extends State<TeamTaskCard>
       taskTitle: task.title,
       enabled: true,
       isCompleted: task.isDone,
-      isActionLocked: !widget.isAssignedToCurrentUser,
+      isActionLocked: false,
       enablePeekHint: widget.enablePeekHint,
       onEdit: widget.onEdit ?? widget.onTap,
-      onDone: widget.onToggleCompletion,
-      onLockedAttempt: () {
-        HapticFeedback.vibrate();
-        PopUpPemberitahuan.taskAccessDenied(context,
-            assignedTo: task.assignedTo);
-      },
+      onDone: canComplete ? widget.onToggleCompletion : null,
       child: cardContent,
     );
   }

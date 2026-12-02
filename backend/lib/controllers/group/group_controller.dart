@@ -86,11 +86,18 @@ class GroupController {
     if (raw is! List || raw.length > 20) return null;
     final tags = <String>[];
     for (final item in raw) {
-      if (item is! String) return null;
-      final trimmed = item.trim();
+      String rawLabel;
+      if (item is String) {
+        rawLabel = item;
+      } else if (item is Map) {
+        rawLabel = (item['label'] ?? item['name'] ?? '').toString();
+      } else {
+        return null;
+      }
+      final trimmed = rawLabel.trim();
       if (trimmed.isNotEmpty) {
         if (trimmed.length > 32) return null;
-        tags.add(trimmed);
+        if (!tags.contains(trimmed)) tags.add(trimmed);
       }
     }
     return tags;
