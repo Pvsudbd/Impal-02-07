@@ -6,6 +6,7 @@ import '../../../common_widgets/form_additional_details_section.dart';
 import '../../../common_widgets/impal_dropdown_field.dart';
 import '../../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
+import '../../schedule/pop_up_konfirmasi_delete.dart';
 import '../../smart_system/models/course_rubric_model.dart';
 import '../../smart_system/models/course_rubric_repository.dart';
 import '../models/team_repository.dart';
@@ -180,7 +181,7 @@ class _TeamSettingsBottomSheetState extends State<TeamSettingsBottomSheet> {
       PopUpPemberitahuan.teamWarning(
         context,
         title: 'Update Failed',
-        message: res['message']?.toString() ?? 'Could not update group info.',
+        message: res['message']?.toString() ?? 'Could not update team info.',
       );
       return;
     }
@@ -220,7 +221,7 @@ class _TeamSettingsBottomSheetState extends State<TeamSettingsBottomSheet> {
     Navigator.of(context).pop();
     PopUpPemberitahuan.show(
       context,
-      title: 'Group Settings Updated',
+      title: 'Team Settings Updated',
       message: 'Team settings have been saved.',
       icon: Icons.check_circle_rounded,
       iconBgColor: PopUpPemberitahuan.positiveColor,
@@ -245,42 +246,12 @@ class _TeamSettingsBottomSheetState extends State<TeamSettingsBottomSheet> {
     if (_isDangerSubmitting) return;
     FocusScope.of(context).unfocus();
     final isDisband = widget.isLeader;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.bgCard,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: Text(
-          isDisband ? 'Disband Group?' : 'Leave Group?',
-          style: const TextStyle(
-            color: AppColors.textWhite,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        content: Text(
-          isDisband
-              ? 'This will permanently delete "${_nameController.text.trim()}" along with its tasks, milestones, and meetings.'
-              : 'You will no longer have access to "${_nameController.text.trim()}" unless invited again.',
-          style: const TextStyle(color: AppColors.textMuted),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text(
-              'Cancel',
-              style: TextStyle(color: AppColors.textMuted),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFA6144),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(isDisband ? 'Disband' : 'Leave'),
-          ),
-        ],
-      ),
+    final confirmed = await PopUpKonfirmasiDelete.show(
+      context,
+      title: isDisband ? 'Disband Team?' : 'Leave Team?',
+      message: isDisband
+          ? 'This will permanently delete "${_nameController.text.trim()}" along with its tasks, milestones, and meetings.'
+          : 'You will no longer have access to "${_nameController.text.trim()}" unless invited again.',
     );
 
     if (confirmed != true || !mounted) return;
@@ -297,10 +268,10 @@ class _TeamSettingsBottomSheetState extends State<TeamSettingsBottomSheet> {
       Navigator.of(context).pop();
       PopUpPemberitahuan.show(
         context,
-        title: isDisband ? 'Group Disbanded' : 'Left Group',
+        title: isDisband ? 'Team Disbanded' : 'Left Team',
         message: isDisband
-            ? 'The group has been permanently deleted.'
-            : 'You have left the group.',
+            ? 'The team has been permanently deleted.'
+            : 'You have left the team.',
         icon: Icons.check_circle_rounded,
         iconBgColor: PopUpPemberitahuan.positiveColor,
       );
@@ -333,7 +304,7 @@ class _TeamSettingsBottomSheetState extends State<TeamSettingsBottomSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    'Group Settings',
+                    'Team Settings',
                     style: TextStyle(
                       color: AppColors.textWhite,
                       fontSize: context.rFont(18, min: 16, max: 21),
@@ -572,7 +543,7 @@ class _TeamSettingsBottomSheetState extends State<TeamSettingsBottomSheet> {
                                   fontFamily: 'Inter',
                                 ),
                                 decoration: _inputDecoration(
-                                  hint: 'Add group description...',
+                                  hint: 'Add team description...',
                                 ),
                               ),
                             ],

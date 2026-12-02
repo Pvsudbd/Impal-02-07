@@ -795,9 +795,8 @@ class TeamRepository {
 
     final targetId = resolveGroupTargetId(teamCodeOrId);
     try {
-      final res = await ApiClient.post(
+      final res = await ApiClient.delete(
         '/api/groups/${Uri.encodeComponent(targetId)}/leave',
-        {},
         token: token,
       );
       if (res['status'] == 'success') {

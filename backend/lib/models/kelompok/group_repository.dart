@@ -670,11 +670,12 @@ class GroupRepository {
     required String idUser,
   }) async {
     await Database.transaction((tx) async {
-      final role = await _requireMembership(idGroup, idUser, tx: tx);
+      final resolvedGroupId = await _resolveGroupId(idGroup, idUser, tx: tx);
+      final role = await _requireMembership(resolvedGroupId, idUser, tx: tx);
 
       final countRes = await tx.query(
         'SELECT COUNT(*) FROM group_member WHERE id_group = :idGroup',
-        {'idGroup': idGroup},
+        {'idGroup': resolvedGroupId},
       );
       final totalMembers =
           countRes.rows.isNotEmpty ? _toInt(countRes.rows.first.colAt(0)) : 0;
@@ -686,13 +687,13 @@ class GroupRepository {
       }
 
       if (totalMembers <= 1) {
-        await _disbandGroupTx(tx, idGroup);
+        await _disbandGroupTx(tx, resolvedGroupId);
         return;
       }
 
       await tx.query(
         'DELETE FROM group_member WHERE id_group = :idGroup AND id_user = :idUser',
-        {'idGroup': idGroup, 'idUser': idUser},
+        {'idGroup': resolvedGroupId, 'idUser': idUser},
       );
 
       await tx.query(
@@ -701,7 +702,7 @@ class GroupRepository {
         SET group_size = (SELECT COUNT(*) FROM group_member WHERE id_group = :idGroup)
         WHERE id_group = :idGroup
         ''',
-        {'idGroup': idGroup},
+        {'idGroup': resolvedGroupId},
       );
     });
   }

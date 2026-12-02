@@ -19,6 +19,7 @@ class TeamMembersSheet extends StatefulWidget {
   final String currentUserName;
   final List<TeamMemberModel> initialMembers;
   final ValueChanged<List<TeamMemberModel>>? onMembersChanged;
+  final VoidCallback? onGroupLeft;
   final ScrollController? scrollController;
   final ValueNotifier<bool>? coveredByChildNotifier;
 
@@ -28,6 +29,7 @@ class TeamMembersSheet extends StatefulWidget {
     required this.currentUserName,
     required this.initialMembers,
     this.onMembersChanged,
+    this.onGroupLeft,
     this.scrollController,
     this.coveredByChildNotifier,
   });
@@ -38,6 +40,7 @@ class TeamMembersSheet extends StatefulWidget {
     required String currentUserName,
     required List<TeamMemberModel> initialMembers,
     ValueChanged<List<TeamMemberModel>>? onMembersChanged,
+    VoidCallback? onGroupLeft,
   }) {
     if (context.isDesktop) {
       return showDialog<void>(
@@ -58,6 +61,7 @@ class TeamMembersSheet extends StatefulWidget {
                 currentUserName: currentUserName,
                 initialMembers: initialMembers,
                 onMembersChanged: onMembersChanged,
+                onGroupLeft: onGroupLeft,
               ),
             ),
           ),
@@ -85,6 +89,7 @@ class TeamMembersSheet extends StatefulWidget {
           currentUserName: currentUserName,
           initialMembers: initialMembers,
           onMembersChanged: onMembersChanged,
+          onGroupLeft: onGroupLeft,
           scrollController: scrollController,
           coveredByChildNotifier: coveredNotifier,
         ),
@@ -99,6 +104,7 @@ class TeamMembersSheet extends StatefulWidget {
 class _TeamMembersSheetState extends State<TeamMembersSheet> {
   late List<TeamMemberModel> _members;
   bool _isFetching = false;
+  bool _isLeaving = false;
 
   @override
   void initState() {
@@ -238,6 +244,42 @@ class _TeamMembersSheetState extends State<TeamMembersSheet> {
     );
   }
 
+  Future<void> _handleLeaveGroup() async {
+    if (_isLeaving) return;
+    final confirmed = await PopUpKonfirmasiDelete.show(
+      context,
+      title: 'Leave Team?',
+      message:
+          'You will no longer have access to this team unless invited again.',
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _isLeaving = true);
+
+    final res = await TeamRepository().leaveGroupApi(widget.teamLookupKey);
+    if (!mounted) return;
+    setState(() => _isLeaving = false);
+
+    if (res['status'] == 'success') {
+      Navigator.of(context).pop();
+      PopUpPemberitahuan.show(
+        context,
+        title: 'Left Team',
+        message: 'You have left the team.',
+        icon: Icons.check_circle_rounded,
+        iconBgColor: PopUpPemberitahuan.positiveColor,
+      );
+      widget.onGroupLeft?.call();
+    } else {
+      PopUpPemberitahuan.show(
+        context,
+        title: 'Leave Failed',
+        message: res['message']?.toString() ?? 'Could not leave team.',
+        icon: Icons.error_outline_rounded,
+        iconBgColor: PopUpPemberitahuan.negativeColor,
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final hasSwipeable = _members.any(_canSwipeMember);
@@ -298,6 +340,38 @@ class _TeamMembersSheetState extends State<TeamMembersSheet> {
             ),
           ),
         ),
+        if (_currentMember != null && !_currentMember!.isLeader) ...[
+          SizedBox(height: context.rSpacing(12)),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: OutlinedButton.icon(
+              key: const ValueKey('team_members_leave_group_btn'),
+              onPressed: _isLeaving ? null : _handleLeaveGroup,
+              icon: _isLeaving
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFFFA6144),
+                      ),
+                    )
+                  : const Icon(Icons.logout_rounded, size: 18),
+              label: const Text(
+                'Leave Team',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFFA6144),
+                side: const BorderSide(color: Color(0xFFFA6144)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -585,12 +659,12 @@ class _TeamMemberPermissionsSheetState
       ],
     ),
     _PermissionGroup(
-      title: 'Group Settings',
+      title: 'Team Settings',
       icon: Icons.tune_rounded,
       actions: [
         _PermissionAction(
           key: TeamPermissionKeys.groupSettings,
-          label: 'Edit Group Settings',
+          label: 'Edit Team Settings',
         ),
       ],
     ),

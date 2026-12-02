@@ -9,6 +9,7 @@ import '../../../core/widgets/desktop_slide_drawer_pane.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
 import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
+import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../auth/login_page.dart';
 import '../dashboard/home_page.dart';
@@ -712,8 +713,21 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
       return _buildStandaloneDesktopShell(context, workspaceWithDrawer);
     }
 
-    final dashboardScrollContent = HomeParallaxScroll(
-      scrollViewKey: const ValueKey('team_dashboard_scroll_view'),
+    final dashboardScrollContent = ImpalGooDropRefresh(
+      onRefresh: () async {
+        await Future.wait([
+          _syncTeamMembers(),
+          _teamTaskRepository.fetchMeetingsFromApi(
+            _teamLookupKey,
+            targetTeamName: _currentTeamName,
+          ),
+          _teamTaskRepository.fetchMilestonesFromApi(_teamLookupKey),
+          _teamTaskRepository.fetchTasksFromApi(_teamLookupKey),
+        ]);
+        if (mounted) setState(() {});
+      },
+      child: HomeParallaxScroll(
+        scrollViewKey: const ValueKey('team_dashboard_scroll_view'),
       parallaxLayerKey: const ValueKey('team_dashboard_schedule_parallax_layer'),
       foregroundSheetKey: const ValueKey('team_dashboard_foreground_sheet'),
       controller: _scrollController,
@@ -774,6 +788,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
           _buildTeamTaskSection(),
         ],
       ),
+    ),
     );
 
     // If embedded inside HomePage shell, return scroll content directly
@@ -1019,6 +1034,14 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
       onMembersChanged: (updated) {
         if (!mounted) return;
         setState(() => _teamMembers = updated);
+      },
+      onGroupLeft: () {
+        if (!mounted) return;
+        if (widget.onBack != null) {
+          widget.onBack!();
+        } else if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
       },
     );
   }
