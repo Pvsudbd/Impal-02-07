@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../common_widgets/impal_liquid_toggle.dart';
+import '../../../common_widgets/impal_section_header.dart';
 import '../models/user_profile_model.dart';
 import 'daily_briefing_settings_modal.dart';
 import 'deadline_alert_settings_modal.dart';
@@ -74,16 +75,7 @@ class ProfileSettingsGroup extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Section Header
-        Text(
-          'REMINDERS & SCHEDULE',
-          style: TextStyle(
-            color: AppColors.textMuted,
-            fontSize: context.rFont(11.5, min: 10, max: 13),
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
-          ),
-        ),
+        const ImpalSectionHeader(title: 'Reminders & Schedule'),
         SizedBox(height: context.rSpacing(10)),
 
         // Unified Card Container (Menyatu seperti AI Fuzzy & Account & Integration)

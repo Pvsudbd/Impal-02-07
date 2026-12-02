@@ -51,17 +51,17 @@ void main() {
       expect(find.text('ON-TIME'), findsOneWidget);
 
       // Check Settings and AI Fuzzy (including XAI and alert categories + Daily Morning Briefing)
-      expect(find.text('REMINDERS & SCHEDULE'), findsOneWidget);
+      expect(find.text('Reminders & Schedule'), findsOneWidget);
       expect(find.text('Task Deadlines'), findsOneWidget);
       expect(find.text('Schedule Alerts'), findsOneWidget);
       expect(find.text('Team Alerts'), findsOneWidget);
       expect(find.text('Daily Morning Briefing'), findsOneWidget);
-      expect(find.text('INTELLIGENT SYSTEM (AI FUZZY)'), findsOneWidget);
+      expect(find.text('Intelligent System (AI Fuzzy)'), findsOneWidget);
       expect(find.text('Fuzzy Inference Model'), findsOneWidget);
       expect(find.text('Score Explainability (XAI)'), findsOneWidget);
 
       // Check Account & Integration Section
-      expect(find.text('ACCOUNT & INTEGRATION'), findsOneWidget);
+      expect(find.text('Account & Integration'), findsOneWidget);
       expect(find.text('Change Password'), findsOneWidget);
       expect(find.text('Terms & Privacy Policy'), findsOneWidget);
 

@@ -534,7 +534,7 @@ class _DeadlineAlertSettingsModalState
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: AppColors.textMuted,
+                        color: AppColors.textWhite,
                         fontSize: context.rFont(13, min: 11, max: 15),
                         fontFamily: 'Inter',
                         fontWeight: FontWeight.w600,
@@ -735,7 +735,7 @@ class _DeadlineAlertSettingsModalState
               Text(
                 'Sound & Vibration Mode',
                 style: TextStyle(
-                  color: AppColors.textMuted,
+                  color: AppColors.textWhite,
                   fontSize: context.rFont(13, min: 11, max: 15),
                   fontFamily: 'Inter',
                   fontWeight: FontWeight.w600,

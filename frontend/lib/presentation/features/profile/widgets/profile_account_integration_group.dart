@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_section_header.dart';
 
 /// Grouped card displaying Account & Integration items:
 /// 1. Email (Address preview)
@@ -24,16 +25,7 @@ class ProfileAccountIntegrationGroup extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Section Header
-        Text(
-          'ACCOUNT & INTEGRATION',
-          style: TextStyle(
-            color: AppColors.textMuted,
-            fontSize: context.rFont(11.5, min: 10, max: 13),
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
-          ),
-        ),
+        const ImpalSectionHeader(title: 'Account & Integration'),
         SizedBox(height: context.rSpacing(10)),
 
         // Card Container

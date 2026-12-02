@@ -331,7 +331,7 @@ class _DailyBriefingSettingsModalState
               Text(
                 'Briefing Delivery Time',
                 style: TextStyle(
-                  color: AppColors.textMuted,
+                  color: AppColors.textWhite,
                   fontSize: context.rFont(13, min: 11, max: 15),
                   fontFamily: 'Inter',
                   fontWeight: FontWeight.w600,
@@ -443,7 +443,7 @@ class _DailyBriefingSettingsModalState
               Text(
                 'Notification Display Format',
                 style: TextStyle(
-                  color: AppColors.textMuted,
+                  color: AppColors.textWhite,
                   fontSize: context.rFont(13, min: 11, max: 15),
                   fontFamily: 'Inter',
                   fontWeight: FontWeight.w600,
@@ -473,7 +473,7 @@ class _DailyBriefingSettingsModalState
               Text(
                 'Included Briefing Topics',
                 style: TextStyle(
-                  color: AppColors.textMuted,
+                  color: AppColors.textWhite,
                   fontSize: context.rFont(13, min: 11, max: 15),
                   fontFamily: 'Inter',
                   fontWeight: FontWeight.w600,

@@ -47,7 +47,7 @@ class ProfileTextField extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            color: hasError ? AppColors.primary : AppColors.textMuted,
+            color: hasError ? AppColors.primary : AppColors.textWhite,
             fontSize: context.rFont(13, min: 11, max: 15),
             fontFamily: 'Inter',
             fontWeight: FontWeight.w600,

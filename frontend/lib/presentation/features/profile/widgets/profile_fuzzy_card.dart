@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../common_widgets/impal_liquid_toggle.dart';
+import '../../../common_widgets/impal_section_header.dart';
 
 /// Card showing Intelligent System status:
 /// 1. AI Fuzzy Mamdani Min-Max (Centroid Defuzzification) [Active badge]
@@ -26,16 +27,7 @@ class ProfileFuzzyCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Section Header
-        Text(
-          'INTELLIGENT SYSTEM (AI FUZZY)',
-          style: TextStyle(
-            color: AppColors.textMuted,
-            fontSize: context.rFont(11.5, min: 10, max: 13),
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
-          ),
-        ),
+        const ImpalSectionHeader(title: 'Intelligent System (AI Fuzzy)'),
         SizedBox(height: context.rSpacing(10)),
 
         // Card Container holding both items
