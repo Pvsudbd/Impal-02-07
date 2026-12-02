@@ -316,7 +316,9 @@ class ImpalScheduleCard extends StatelessWidget {
         onTap: () => _handleLaunchMeetingUrl(context, schedule.meetingUrl!),
         borderRadius: BorderRadius.circular(999),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
+          constraints: const BoxConstraints(minWidth: 62.0, maxWidth: 68.0),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 6.0, vertical: 2.5),
           decoration: BoxDecoration(
             color: const Color(0xFF10B981),
             borderRadius: BorderRadius.circular(999),
@@ -330,21 +332,22 @@ class ImpalScheduleCard extends StatelessWidget {
           ),
           child: const Row(
             mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(
                 Icons.videocam_rounded,
                 color: Colors.white,
-                size: 12.0,
+                size: 10.5,
               ),
-              SizedBox(width: 4.0),
+              SizedBox(width: 3.0),
               Text(
                 'Join Call',
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 10.0,
+                  fontSize: 9.0,
                   fontFamily: 'Inter',
                   fontWeight: FontWeight.w700,
-                  letterSpacing: 0.1,
+                  letterSpacing: 0.05,
                   height: 1.1,
                 ),
               ),

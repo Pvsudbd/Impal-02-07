@@ -32,6 +32,8 @@ class SchedulePage extends StatefulWidget {
   final bool isStandalone;
   final bool? showBackButton;
   final VoidCallback? onBackToHome;
+  final String? initialFocusScheduleId;
+  final String? initialFocusTitle;
 
   const SchedulePage({
     super.key,
@@ -39,6 +41,8 @@ class SchedulePage extends StatefulWidget {
     this.isStandalone = true,
     this.showBackButton,
     this.onBackToHome,
+    this.initialFocusScheduleId,
+    this.initialFocusTitle,
   });
 
   @override
@@ -77,6 +81,8 @@ class _SchedulePageState extends State<SchedulePage> {
           userName: widget.userName,
           showBackButton: effectiveShowBack,
           onBack: effectiveShowBack ? () => Navigator.of(context).maybePop() : null,
+          initialFocusScheduleId: widget.initialFocusScheduleId,
+          initialFocusTitle: widget.initialFocusTitle,
         ),
         Positioned(
           left: 0,
@@ -92,12 +98,10 @@ class _SchedulePageState extends State<SchedulePage> {
     );
 
     final wrappedContent = PopScope(
-      canPop: !canPop,
+      canPop: canPop,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (canPop) {
-          Navigator.of(context).maybePop();
-        } else if (_currentTab != 0) {
+        if (!canPop && _currentTab != 0) {
           _onTabSelected(0);
         }
       },
@@ -170,12 +174,16 @@ class ScheduleContentView extends StatefulWidget {
   final String userName;
   final bool showBackButton;
   final VoidCallback? onBack;
+  final String? initialFocusScheduleId;
+  final String? initialFocusTitle;
 
   const ScheduleContentView({
     super.key,
     this.userName = 'Jarvis',
     this.showBackButton = false,
     this.onBack,
+    this.initialFocusScheduleId,
+    this.initialFocusTitle,
   });
 
   @override
@@ -201,7 +209,28 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
   final ScrollController _scrollController = ScrollController();
   final FocusNode _searchFocusNode = FocusNode();
   final TextEditingController _searchController = TextEditingController();
+  final GlobalKey _focusScheduleKey = GlobalKey();
+  bool _didScrollToFocus = false;
   String _selectedFilter = 'All';
+
+  bool _isFocusSchedule(ScheduleModel s) {
+    final targetId = widget.initialFocusScheduleId?.trim();
+    if (targetId != null && targetId.isNotEmpty && s.id == targetId) {
+      return true;
+    }
+    final targetTitle = widget.initialFocusTitle?.trim().toLowerCase();
+    if (targetTitle != null && targetTitle.isNotEmpty) {
+      final st = s.title.trim().toLowerCase();
+      final sc = (s.course ?? '').trim().toLowerCase();
+      if (st == targetTitle ||
+          st.contains(targetTitle) ||
+          targetTitle.contains(st) ||
+          (sc.isNotEmpty && targetTitle.contains(sc))) {
+        return true;
+      }
+    }
+    return false;
+  }
   String? _selectedCategory;
   String _searchQuery = '';
   bool _isSearchExpanded = false;
@@ -637,10 +666,37 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           ),
         ),
         for (int i = 0; i < group.items.length; i++)
-          Padding(
-            padding: EdgeInsets.only(bottom: i == group.items.length - 1 ? 0 : 10),
-            child: TaskSwipeRevealAction(
-              key: ValueKey('schedule_swipe_${group.items[i].id}'),
+          Builder(
+            builder: (context) {
+              final isFocus = _isFocusSchedule(group.items[i]);
+              if (isFocus && !_didScrollToFocus) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted || _didScrollToFocus) return;
+                  final ctx = _focusScheduleKey.currentContext;
+                  if (ctx != null && _scrollController.hasClients) {
+                    _didScrollToFocus = true;
+                    final box = ctx.findRenderObject() as RenderBox?;
+                    if (box != null) {
+                      final pos = box.localToGlobal(Offset.zero);
+                      final target =
+                          (_scrollController.offset + pos.dy - 140.0).clamp(
+                        0.0,
+                        _scrollController.position.maxScrollExtent,
+                      );
+                      _scrollController.animateTo(
+                        target,
+                        duration: const Duration(milliseconds: 350),
+                        curve: Curves.easeOutCubic,
+                      );
+                    }
+                  }
+                });
+              }
+              return Padding(
+                key: isFocus ? _focusScheduleKey : null,
+                padding: EdgeInsets.only(bottom: i == group.items.length - 1 ? 0 : 10),
+                child: TaskSwipeRevealAction(
+                  key: ValueKey('schedule_swipe_${group.items[i].id}'),
               taskTitle: group.items[i].title,
               enabled: true,
               immediateDoneAction: true,
@@ -690,6 +746,8 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                 },
               ),
             ),
+          );
+            },
           ),
       ],
     );

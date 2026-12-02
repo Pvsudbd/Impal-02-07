@@ -57,10 +57,10 @@ void main() {
       expect(find.text('3 New'), findsOneWidget);
       expect(find.text('Mark Read'), findsOneWidget);
 
-      // Verify Scheduler Banner
+      // Verify Scheduler Banner is removed
       expect(
         find.textContaining('Background Scheduler Active'),
-        findsOneWidget,
+        findsNothing,
       );
 
       // Verify Filter chips
@@ -206,12 +206,12 @@ void main() {
         expect(popoverRect.top, greaterThanOrEqualTo(bellRect.bottom));
         expect(popoverRect.right, greaterThan(1000.0));
 
-        // Full notification content + scrollable container present
+        // Full notification content + scrollable container present (banner removed)
         expect(find.text('Notifications'), findsOneWidget);
         expect(find.text('3 New'), findsOneWidget);
         expect(
           find.textContaining('Background Scheduler Active'),
-          findsOneWidget,
+          findsNothing,
         );
         expect(find.byType(Scrollbar), findsOneWidget);
 

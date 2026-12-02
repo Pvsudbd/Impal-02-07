@@ -41,7 +41,7 @@ class HomeScheduleSection extends StatelessWidget {
                 s.date.day == now.day;
           }).toList();
 
-          rawItems = todayList.isNotEmpty ? todayList : repoSchedules;
+          rawItems = todayList;
         } else {
           rawItems = [];
         }
@@ -74,7 +74,9 @@ class HomeScheduleSection extends StatelessWidget {
                 (availableWidth - horizontalPadding * 2).clamp(0.0, double.infinity);
 
             Widget scheduleContent;
-            if (sortedItems.isEmpty && fallbackSchedules.isNotEmpty) {
+            if (repoSchedules.isEmpty &&
+                sortedItems.isEmpty &&
+                fallbackSchedules.isNotEmpty) {
               final isHorizontal = fallbackSchedules.length > 1;
               final effectiveWidth = isFullBleed
                   ? contentWidth

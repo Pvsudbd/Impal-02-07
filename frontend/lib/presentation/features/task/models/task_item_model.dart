@@ -20,15 +20,24 @@ enum TaskPriorityLevel {
   Color get badgeBg {
     switch (this) {
       case TaskPriorityLevel.high:
-        return const Color(0xFFFF7D65);
+        return const Color(0xFFFF5E4D);
       case TaskPriorityLevel.medium:
-        return const Color(0xFF786FA6);
+        return const Color(0xFFFBBF24);
       case TaskPriorityLevel.low:
-        return const Color(0xFF63CDDA);
+        return const Color(0xFF6EE7B7);
     }
   }
 
-  Color get badgeText => Colors.white;
+  Color get badgeText {
+    switch (this) {
+      case TaskPriorityLevel.high:
+        return Colors.white;
+      case TaskPriorityLevel.medium:
+        return const Color(0xFF1F2937);
+      case TaskPriorityLevel.low:
+        return const Color(0xFF064E3B);
+    }
+  }
 
   static TaskPriorityLevel fromString(String value) {
     final lower = value.trim().toLowerCase();
@@ -179,6 +188,37 @@ class TaskItemModel {
   }
 
   /// Formats a DateTime into standardized UI format (e.g. 'Sat 11 Oct 2026, 23: 59 WIB').
+  /// Computes remaining time badge and color from [deadline] vs [now].
+  static ({String label, Color bgColor, Color textColor}) computeDueBadge(
+    DateTime deadline, {
+    DateTime? now,
+  }) {
+    final ref = now ?? DateTime.now();
+    final diff = deadline.difference(ref);
+    if (diff.isNegative) {
+      return (
+        label: 'Overdue',
+        bgColor: const Color(0xFFFF7D65),
+        textColor: Colors.white,
+      );
+    }
+    final totalMinutes = diff.inMinutes;
+    final String label;
+    if (totalMinutes < 60) {
+      label = '${totalMinutes > 0 ? totalMinutes : 1}m';
+    } else if (diff.inHours < 24) {
+      label = '${diff.inHours}h';
+    } else {
+      label = '${diff.inDays}d';
+    }
+    final isUrgent = diff.inHours <= 12;
+    return (
+      label: label,
+      bgColor: isUrgent ? const Color(0xFFFF7D65) : const Color(0xFF5B93FF),
+      textColor: Colors.white,
+    );
+  }
+
   static String formatDeadlineDateTime(DateTime dt) {
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     const months = [
@@ -209,29 +249,16 @@ class TaskItemModel {
     final isAutomaticWeight = json['is_fuzzy_auto'] != false && json['is_fuzzy_auto'] != 0;
     final priority = TaskPriorityLevel.fromString(json['priority']?.toString() ?? 'medium');
 
-    final now = DateTime.now();
-    final isPastDeadline = dt.isBefore(now);
-
-    String durationBadge;
-    Color durationBadgeColor;
-    if (isPastDeadline) {
-      durationBadge = 'Overdue';
-      durationBadgeColor = const Color(0xFFFF7D65);
-    } else {
-      final diffHours = dt.difference(now).inHours;
-      if (diffHours < 24) {
-        durationBadge = '${diffHours > 0 ? diffHours : 1}h';
-      } else {
-        final daysDiff = dt.difference(now).inDays;
-        durationBadge = '${daysDiff}d';
-      }
-      durationBadgeColor = const Color(0xFF5B93FF);
-    }
+    final computedDue = computeDueBadge(dt);
+    final isPastDeadline = computedDue.label == 'Overdue';
+    final durationBadge = computedDue.label;
+    final durationBadgeColor = computedDue.bgColor;
 
     final tags = <TaskTagModel>[
       TaskTagModel(
         label: isPastDeadline ? 'Overdue' : 'Task',
-        backgroundColor: isPastDeadline ? const Color(0xFFFF7D65) : priority.badgeBg,
+        backgroundColor:
+            isPastDeadline ? const Color(0xFFFF7D65) : const Color(0xFF5B93FF),
         textColor: Colors.white,
       ),
       if (course.isNotEmpty)
@@ -389,11 +416,16 @@ class TaskItemModel {
     );
   }
 
-  /// Helper comparator to sort tasks by nearest deadline first.
+  /// Helper comparator to sort tasks by priority (High -> Medium -> Low)
+  /// and then by nearest deadline first.
   static int compareTaskDeadlines(TaskItemModel a, TaskItemModel b) {
+    final priorityCmp = a.priority.index.compareTo(b.priority.index);
+    if (priorityCmp != 0) return priorityCmp;
+
     int getHours(String badge, TaskPriorityLevel p) {
       final clean = badge.trim().toLowerCase();
       if (clean == 'overdue') return -1;
+      if (clean.endsWith('m')) return 0;
       if (clean.endsWith('h')) {
         return int.tryParse(clean.replaceAll('h', '')) ?? 24;
       }
@@ -417,10 +449,7 @@ class TaskItemModel {
       return aHours.compareTo(bHours);
     }
 
-    final dateCmp = a.deadlineDate.compareTo(b.deadlineDate);
-    if (dateCmp != 0) return dateCmp;
-
-    return a.priority.index.compareTo(b.priority.index);
+    return a.deadlineDate.compareTo(b.deadlineDate);
   }
 
   /// Default mock tasks reflecting the exact Figma design screenshots.

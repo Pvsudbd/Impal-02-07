@@ -3,11 +3,15 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
+import '../../profile/models/user_profile_model.dart';
+import '../../schedule/schedule_page.dart';
 import '../../smart_system/detail_card_smart_priority.dart';
 import '../../smart_system/models/smart_priority_model.dart';
 import '../../smart_system/models/smart_priority_repository.dart';
+import '../../task/task_page.dart';
+import '../../team/dashboard_team_page.dart';
+import '../../team/team_list_page.dart';
 import '../models/notification_model.dart';
-import 'notification_banner.dart';
 import 'notification_card.dart';
 import 'notification_filter_bar.dart';
 
@@ -46,8 +50,6 @@ class NotificationFeedBody extends StatelessWidget {
       physics: const BouncingScrollPhysics(),
       padding: listPadding,
       children: [
-        const NotificationBanner(),
-        SizedBox(height: context.rSpacing(16)),
         if (filtered.isEmpty)
           Padding(
             padding: EdgeInsets.symmetric(vertical: context.rSpacing(40)),
@@ -165,11 +167,11 @@ class NotificationFeedBody extends StatelessWidget {
 
 /// Shared action dispatcher for notification cards on both Mobile (bottom sheet)
 /// and Desktop (centered dialog).
-void handleNotificationAction(
+Future<void> handleNotificationAction(
   BuildContext context,
   NotificationModel notif, {
   required bool isDesktop,
-}) {
+}) async {
   switch (notif.actionType) {
     case NotificationActionType.aiReason:
       if (!SmartPriorityRepository.instance.isScoreExplainabilityActive) {
@@ -231,14 +233,87 @@ void handleNotificationAction(
       }
       break;
     case NotificationActionType.viewTask:
+      final userName = UserProfileRepository().profile.fullName;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => TaskPage(
+            userName: userName,
+            isStandalone: !isDesktop,
+            initialFocusTaskId: notif.targetId,
+            initialFocusTitle: notif.title,
+          ),
+        ),
+      );
+      break;
     case NotificationActionType.classroom:
+      final userName = UserProfileRepository().profile.fullName;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SchedulePage(
+            userName: userName,
+            isStandalone: true,
+            showBackButton: true,
+            initialFocusScheduleId: notif.targetId,
+            initialFocusTitle: notif.title,
+          ),
+        ),
+      );
+      break;
     case NotificationActionType.openTeam:
-      PopUpPemberitahuan.show(
-        context,
-        title: notif.categoryLabel,
-        message: 'Redirecting to ${notif.title}...',
-        icon: notif.icon,
-        iconBgColor: notif.accentColor,
+      final userName = UserProfileRepository().profile.fullName;
+      if (TeamRepository().teams.isEmpty) {
+        await TeamRepository().fetchTeamsFromApi();
+      }
+      if (!context.mounted) return;
+      final teams = TeamRepository().teams;
+      final targetId = notif.targetId?.trim();
+      final catLower = notif.categoryLabel.trim().toLowerCase();
+      final titleLower = notif.title.trim().toLowerCase();
+      final descLower = notif.description.trim().toLowerCase();
+      TeamModel? matchedTeam;
+      for (final t in teams) {
+        if (targetId != null &&
+            targetId.isNotEmpty &&
+            (t.id == targetId || t.inviteCode == targetId)) {
+          matchedTeam = t;
+          break;
+        }
+        final tName = t.name.trim().toLowerCase();
+        if (tName.isNotEmpty &&
+            (catLower.contains(tName) ||
+                tName.contains(catLower) ||
+                titleLower.contains(tName) ||
+                descLower.contains(tName))) {
+          matchedTeam = t;
+          break;
+        }
+      }
+      final fallbackTeamName = notif.categoryLabel.trim().isNotEmpty
+          ? notif.categoryLabel.trim()
+          : 'Team';
+      final teamName = matchedTeam?.name ?? fallbackTeamName;
+      final teamId = matchedTeam?.id ?? (targetId ?? fallbackTeamName);
+      final teamCode = (matchedTeam?.inviteCode != null &&
+              matchedTeam!.inviteCode!.isNotEmpty)
+          ? matchedTeam.inviteCode!
+          : (matchedTeam?.id ?? (targetId ?? '7X29'));
+      final memberColors = matchedTeam?.memberColors ??
+          const [
+            Color(0xFFF3A683),
+            Color(0xFF786FA6),
+            Color(0xFF63CDDA),
+          ];
+
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => DashboardTeamPage(
+            userName: userName,
+            teamName: teamName,
+            teamId: teamId,
+            teamCode: teamCode,
+            memberColors: memberColors,
+          ),
+        ),
       );
       break;
   }

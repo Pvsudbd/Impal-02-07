@@ -61,21 +61,11 @@ class TeamTaskModel {
     this.tags = const [],
   });
 
-  /// Remaining time until deadline badge (e.g. '12h', '18h', '2d').
+  /// Remaining time until deadline badge (e.g. '5h', '18h', '2d', 'Overdue').
   String get effectiveDueBadge {
-    if (dueBadge != null && dueBadge!.trim().isNotEmpty) {
-      return dueBadge!.trim();
-    }
     if (deadline != null) {
       final now = DateTime.now();
-      final target = DateTime(
-        deadline!.year,
-        deadline!.month,
-        deadline!.day,
-        23,
-        59,
-      );
-      final difference = target.difference(now);
+      final difference = deadline!.difference(now);
       if (difference.isNegative) {
         return 'Overdue';
       }
@@ -85,7 +75,11 @@ class TeamTaskModel {
       if (difference.inHours > 0) {
         return '${difference.inHours}h';
       }
-      return '<1h';
+      final mins = difference.inMinutes;
+      return '${mins > 0 ? mins : 1}m';
+    }
+    if (dueBadge != null && dueBadge!.trim().isNotEmpty) {
+      return dueBadge!.trim();
     }
     switch (priority) {
       case TaskPriority.high:

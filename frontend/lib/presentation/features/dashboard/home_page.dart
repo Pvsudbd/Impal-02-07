@@ -137,7 +137,7 @@ class _HomePageState extends State<HomePage> {
       userName: widget.userName,
       userId: _currentUserId,
       teams: TeamRepository().teams,
-    );
+    )..sort(TaskItemModel.compareTaskDeadlines);
     setState(() {
       _tasks = merged.map(TaskItem.fromTaskItemModel).toList();
     });

@@ -40,12 +40,16 @@ class TaskPage extends StatelessWidget {
   final String userName;
   final String userInitials;
   final bool isStandalone;
+  final String? initialFocusTaskId;
+  final String? initialFocusTitle;
 
   const TaskPage({
     super.key,
     this.userName = 'Jarvis',
     this.userInitials = 'JS',
     this.isStandalone = false,
+    this.initialFocusTaskId,
+    this.initialFocusTitle,
   });
 
   @override
@@ -65,6 +69,8 @@ class TaskPage extends StatelessWidget {
               userName: userName,
               userInitials: userInitials,
               showBackButton: false,
+              initialFocusTaskId: initialFocusTaskId,
+              initialFocusTitle: initialFocusTitle,
             ),
             Positioned(
               left: 0,
@@ -106,6 +112,8 @@ class TaskContentView extends StatefulWidget {
   final String userInitials;
   final bool showBackButton;
   final VoidCallback? onBack;
+  final String? initialFocusTaskId;
+  final String? initialFocusTitle;
 
   const TaskContentView({
     super.key,
@@ -113,6 +121,8 @@ class TaskContentView extends StatefulWidget {
     this.userInitials = 'JS',
     this.showBackButton = false,
     this.onBack,
+    this.initialFocusTaskId,
+    this.initialFocusTitle,
   });
 
   @override
@@ -123,6 +133,27 @@ class _TaskContentViewState extends State<TaskContentView> {
   final TaskRepository _repository = TaskRepository();
   final TeamTaskRepository _teamTaskRepository = TeamTaskRepository();
   final ScrollController _scrollController = ScrollController();
+  final GlobalKey _focusTaskKey = GlobalKey();
+  bool _didScrollToFocus = false;
+
+  bool _isFocusTask(TaskItemModel task) {
+    final targetId = widget.initialFocusTaskId?.trim();
+    if (targetId != null && targetId.isNotEmpty) {
+      if (task.id == targetId || task.id == 'team_task_$targetId') {
+        return true;
+      }
+    }
+    final targetTitle = widget.initialFocusTitle?.trim().toLowerCase();
+    if (targetTitle != null && targetTitle.isNotEmpty) {
+      final t = task.title.trim().toLowerCase();
+      if (t == targetTitle ||
+          t.contains(targetTitle) ||
+          targetTitle.contains(t)) {
+        return true;
+      }
+    }
+    return false;
+  }
   final FocusNode _searchFocusNode = FocusNode();
   final TextEditingController _searchController = TextEditingController();
   String? _currentUserId;
@@ -137,6 +168,9 @@ class _TaskContentViewState extends State<TaskContentView> {
   @override
   void initState() {
     super.initState();
+    if (widget.initialFocusTaskId != null || widget.initialFocusTitle != null) {
+      _selectedFilter = 'All';
+    }
     _repository.init();
     TaskTagRepository().init();
     _repository.fetchTasksFromApi();
@@ -681,18 +715,51 @@ class _TaskContentViewState extends State<TaskContentView> {
             else ...[
               if (activeTasks.isNotEmpty)
                 for (int i = 0; i < activeTasks.length; i++)
-                  RepaintBoundary(
-                    child: TaskExpandableCard(
-                      key: ValueKey('task_card_${activeTasks[i].id}'),
-                      task: activeTasks[i],
-                      isLast: i == activeTasks.length - 1,
-                      enablePeekHint: i == 0,
-                      onEdit: _canEditTaskItem(activeTasks[i])
-                          ? () => _openEditTask(activeTasks[i])
-                          : null,
-                      onToggleCompletion: () =>
-                          _toggleTaskCompletion(activeTasks[i]),
-                    ),
+                  Builder(
+                    builder: (context) {
+                      final isFocus = _isFocusTask(activeTasks[i]);
+                      if (isFocus && !_didScrollToFocus) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!mounted || _didScrollToFocus) return;
+                          final ctx = _focusTaskKey.currentContext;
+                          if (ctx != null && _scrollController.hasClients) {
+                            _didScrollToFocus = true;
+                            final box = ctx.findRenderObject() as RenderBox?;
+                            if (box != null) {
+                              final pos = box.localToGlobal(Offset.zero);
+                              final target = (_scrollController.offset +
+                                      pos.dy -
+                                      140.0)
+                                  .clamp(
+                                0.0,
+                                _scrollController.position.maxScrollExtent,
+                              );
+                              _scrollController.animateTo(
+                                target,
+                                duration: const Duration(milliseconds: 350),
+                                curve: Curves.easeOutCubic,
+                              );
+                            }
+                          }
+                        });
+                      }
+                      return RepaintBoundary(
+                        child: TaskExpandableCard(
+                          key: isFocus
+                              ? _focusTaskKey
+                              : ValueKey('task_card_${activeTasks[i].id}'),
+                          task: activeTasks[i],
+                          isInitiallyExpanded: isFocus,
+                          isLast: i == activeTasks.length - 1,
+                          enablePeekHint: i == 0,
+                          onEdit: _canEditTaskItem(activeTasks[i])
+                              ? () => _openEditTask(activeTasks[i])
+                              : null,
+                          onToggleCompletion: () =>
+                              _toggleTaskCompletion(activeTasks[i]),
+                        ),
+                      );
+                    },
                   )
               else
                 Padding(
