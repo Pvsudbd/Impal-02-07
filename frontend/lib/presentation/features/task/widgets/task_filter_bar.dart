@@ -16,11 +16,13 @@ class TaskFilterBar extends StatefulWidget {
 
   final String selectedFilter;
   final ValueChanged<String> onFilterSelected;
+  final List<String> filters;
 
   const TaskFilterBar({
     super.key,
     required this.selectedFilter,
     required this.onFilterSelected,
+    this.filters = defaultFilters,
   });
 
   static const List<String> defaultFilters = [
@@ -50,7 +52,7 @@ class _TaskFilterBarState extends State<TaskFilterBar>
 
   int _resolveIndex(String filter) {
     final normalized = filter.trim().toLowerCase();
-    final idx = TaskFilterBar.defaultFilters.indexWhere(
+    final idx = widget.filters.indexWhere(
       (f) => f.toLowerCase() == normalized,
     );
     return idx >= 0 ? idx : 0;
@@ -134,7 +136,7 @@ class _TaskFilterBarState extends State<TaskFilterBar>
   @override
   Widget build(BuildContext context) {
     final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final count = TaskFilterBar.defaultFilters.length;
+    final count = widget.filters.length;
     const double innerRadius = _railOuterRadius - _railPadding;
     const double railHeight = TaskFilterBar.standardHeight;
 
@@ -197,7 +199,7 @@ class _TaskFilterBarState extends State<TaskFilterBar>
                         ),
                       Row(
                         children: List.generate(count, (index) {
-                          final filter = TaskFilterBar.defaultFilters[index];
+                          final filter = widget.filters[index];
                           final segLeft = index * segmentWidth;
                           final segRight = (index + 1) * segmentWidth;
                           final double overlap = segmentWidth > 0

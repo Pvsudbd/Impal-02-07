@@ -91,4 +91,91 @@ void main() {
       expect(find.text('Tech Seminar External'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'ScheduleContentView shows Today at top in All, Weekly projections in Weekly, and past items in Past',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repo = ScheduleRepository();
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final yesterday = today.subtract(const Duration(days: 1));
+      final tomorrow = today.add(const Duration(days: 1));
+      final lastWeekSameDay = today.subtract(const Duration(days: 7));
+
+      repo.schedulesNotifier.value = [
+        ScheduleModel(
+          id: 'past-1',
+          title: 'Old One-Off Event',
+          date: yesterday,
+          timeStart: '09:00',
+          timeEnd: '10:00',
+          type: 'external',
+        ),
+        ScheduleModel(
+          id: 'today-1',
+          title: 'Today Standup',
+          date: today,
+          timeStart: '10:00',
+          timeEnd: '11:00',
+          type: 'meeting',
+        ),
+        ScheduleModel(
+          id: 'future-1',
+          title: 'Tomorrow Workshop',
+          date: tomorrow,
+          timeStart: '14:00',
+          timeEnd: '15:00',
+          type: 'external',
+        ),
+        ScheduleModel(
+          id: 'weekly-1',
+          title: 'Weekly Algorithm Class',
+          date: lastWeekSameDay,
+          timeStart: '08:00',
+          timeEnd: '10:00',
+          type: 'lecture',
+          repeat: true,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: ScheduleContentView(userName: 'Jarvis'),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+
+      // All tab: Today at top, Tomorrow below, Weekly projected onto Today, Past hidden
+      expect(find.text('Today Standup'), findsOneWidget);
+      expect(find.text('Weekly Algorithm Class'), findsWidgets);
+      expect(find.text('Tomorrow Workshop'), findsOneWidget);
+      expect(find.text('Old One-Off Event'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Today Standup')).dy <
+            tester.getTopLeft(find.text('Tomorrow Workshop')).dy,
+        isTrue,
+      );
+
+      // Switch to Weekly tab
+      await tester.tap(find.text('Weekly'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Weekly Algorithm Class'), findsOneWidget);
+      expect(find.text('Today Standup'), findsNothing);
+      expect(find.text('Old One-Off Event'), findsNothing);
+
+      // Switch to Past tab
+      await tester.tap(find.text('Past'));
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Old One-Off Event'), findsOneWidget);
+      expect(find.text('Today Standup'), findsNothing);
+      expect(find.text('Weekly Algorithm Class'), findsNothing);
+    },
+  );
 }

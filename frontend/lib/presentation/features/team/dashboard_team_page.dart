@@ -1291,9 +1291,9 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
         LayoutBuilder(
           builder: (context, constraints) => IconExpandSearchToolbar(
             maxWidth: constraints.maxWidth,
-            height: 36,
-            collapsedSize: 36,
-            expandedHeight: 40,
+            height: _isTaskSearchExpanded ? 36 : 26,
+            collapsedSize: 26,
+            expandedHeight: 36,
             isExpanded: _isTaskSearchExpanded,
             focusNode: _taskSearchFocusNode,
             controller: _taskSearchController,
@@ -1313,22 +1313,28 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
               });
             },
             onQueryChanged: (q) => setState(() => _taskSearchQuery = q),
-            leadingToolbar: Text(
-              'Team Task',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: AppColors.textWhite,
-                fontSize: context.rFont(18, min: 16, max: 20),
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
-                height: 1.25,
+            leadingToolbar: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 26),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Team Task',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.textWhite,
+                    fontSize: context.rFont(18, min: 16, max: 20),
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    height: 1.25,
+                  ),
+                ),
               ),
             ),
           ),
         ),
-        SizedBox(height: context.rSpacing(10)),
+        const SizedBox(height: 10),
         TagFilterStrip(
           selectedTags: _selectedTags,
           onSelectedTagsChanged: (tags) {

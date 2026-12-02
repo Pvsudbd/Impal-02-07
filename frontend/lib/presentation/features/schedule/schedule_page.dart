@@ -5,7 +5,6 @@ import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
 import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/impal_schedule_card.dart';
-import '../../common_widgets/impal_section_header.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../dashboard/home_page.dart';
 import '../dashboard/widgets/home_parallax_scroll.dart';
@@ -201,12 +200,10 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
   final ScrollController _scrollController = ScrollController();
   final FocusNode _searchFocusNode = FocusNode();
   final TextEditingController _searchController = TextEditingController();
-  final GlobalKey _todayTargetKey = GlobalKey();
   String _selectedFilter = 'All';
   String? _selectedCategory;
   String _searchQuery = '';
   bool _isSearchExpanded = false;
-  bool _didInitialScroll = false;
 
   @override
   void initState() {
@@ -222,25 +219,21 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
     super.dispose();
   }
 
-  void _scrollToTodayOrOngoing() {
-    if (!mounted || !_scrollController.hasClients) return;
-    final ctx = _todayTargetKey.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(
-        ctx,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
+  ScheduleModel _resolveMasterSchedule(ScheduleModel item) {
+    for (final s in _repo.schedulesNotifier.value) {
+      if (s.id == item.id) return s;
     }
+    return item;
   }
 
   void _openEditSchedule(ScheduleModel item) async {
+    final master = _resolveMasterSchedule(item);
     if (context.isDesktop) {
-      await DesktopScheduleModal.show(context, schedule: item);
+      await DesktopScheduleModal.show(context, schedule: master);
       return;
     }
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => ScheduleFormPage(schedule: item)),
+      MaterialPageRoute(builder: (_) => ScheduleFormPage(schedule: master)),
     );
   }
 
@@ -303,27 +296,52 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
     return 'meeting';
   }
 
-  List<ScheduleModel> _filterByTimeRange(List<ScheduleModel> list) {
+  DateTime _nextWeeklyDate(DateTime anchorDate, DateTime fromDay) {
+    final anchor = DateTime(anchorDate.year, anchorDate.month, anchorDate.day);
+    if (!anchor.isBefore(fromDay)) return anchor;
+    final diffDays = fromDay.difference(anchor).inDays;
+    final weeks = (diffDays + 6) ~/ 7;
+    return anchor.add(Duration(days: weeks * 7));
+  }
+
+  List<ScheduleModel> _scopeSchedulesByTab(List<ScheduleModel> list) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
-    if (_selectedFilter == 'Today') {
+    if (_selectedFilter == 'Weekly') {
+      final weekly = <ScheduleModel>[];
+      for (final s in list) {
+        if (!s.repeat) continue;
+        final nextDate = _nextWeeklyDate(s.date, today);
+        weekly.add(s.copyWith(date: nextDate));
+      }
+      return weekly;
+    }
+
+    if (_selectedFilter == 'Past') {
       return list.where((s) {
+        if (s.repeat) return false;
         final d = DateTime(s.date.year, s.date.month, s.date.day);
-        return d.isAtSameMomentAs(today);
-      }).toList();
-    } else if (_selectedFilter == 'Week') {
-      final endOfWeek = today.add(const Duration(days: 7));
-      return list.where((s) {
-        final d = DateTime(s.date.year, s.date.month, s.date.day);
-        return !d.isBefore(today) && d.isBefore(endOfWeek);
-      }).toList();
-    } else if (_selectedFilter == 'Month') {
-      return list.where((s) {
-        return s.date.month == now.month && s.date.year == now.year;
+        return d.isBefore(today);
       }).toList();
     }
-    return list;
+
+    // 'All': Today at top + upcoming dates ascending.
+    // Non-repeating past schedules live in 'Past'; repeating schedules project
+    // across the current & next 3 weeks so they stay visible on Today/upcoming.
+    final active = <ScheduleModel>[];
+    for (final s in list) {
+      final d = DateTime(s.date.year, s.date.month, s.date.day);
+      if (s.repeat) {
+        final nextDate = _nextWeeklyDate(d, today);
+        for (int w = 0; w < 4; w++) {
+          active.add(s.copyWith(date: nextDate.add(Duration(days: w * 7))));
+        }
+      } else if (!d.isBefore(today)) {
+        active.add(s);
+      }
+    }
+    return active;
   }
 
   List<ScheduleModel> _filterSchedules(List<ScheduleModel> timeScopedList) {
@@ -352,7 +370,10 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
     return filtered;
   }
 
-  List<_ScheduleDateGroup> _groupByDate(List<ScheduleModel> list) {
+  List<_ScheduleDateGroup> _groupByDate(
+    List<ScheduleModel> list, {
+    bool descendingDates = false,
+  }) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
@@ -370,7 +391,8 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
       dateMap[d]!.add(item);
     }
 
-    final sortedDates = dateMap.keys.toList()..sort((a, b) => a.compareTo(b));
+    final sortedDates = dateMap.keys.toList()
+      ..sort((a, b) => descendingDates ? b.compareTo(a) : a.compareTo(b));
 
     final groups = <_ScheduleDateGroup>[];
     for (final d in sortedDates) {
@@ -379,8 +401,8 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
       items.sort((a, b) {
         int statusWeight(String s) {
           final st = s.toLowerCase();
-          if (st == 'overdue' || st == 'completed') return 0;
-          if (st == 'ongoing') return 1;
+          if (st == 'ongoing') return 0;
+          if (st == 'upcoming') return 1;
           return 2;
         }
 
@@ -422,7 +444,7 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
     return ValueListenableBuilder<List<ScheduleModel>>(
       valueListenable: _repo.schedulesNotifier,
       builder: (context, allSchedules, _) {
-        final timeScopedList = _filterByTimeRange(allSchedules);
+        final timeScopedList = _scopeSchedulesByTab(allSchedules);
         int lectureCount = 0;
         int meetingCount = 0;
         int externalCount = 0;
@@ -440,29 +462,10 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           }
         }
         final filteredList = _filterSchedules(timeScopedList);
-        final groups = _groupByDate(filteredList);
-
-        String? todayOngoingId;
-        bool hasTodayGroup = false;
-        for (final group in groups) {
-          if (group.isToday) {
-            hasTodayGroup = true;
-            for (final item in group.items) {
-              if (item.status.toLowerCase() == 'ongoing') {
-                todayOngoingId = item.id;
-                break;
-              }
-            }
-            break;
-          }
-        }
-
-        if (!_didInitialScroll) {
-          _didInitialScroll = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            _scrollToTodayOrOngoing();
-          });
-        }
+        final groups = _groupByDate(
+          filteredList,
+          descendingDates: _selectedFilter == 'Past',
+        );
 
         return ImpalGooDropRefresh(
           onRefresh: () async {
@@ -525,9 +528,9 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                 LayoutBuilder(
                   builder: (context, constraints) => IconExpandSearchToolbar(
                     maxWidth: constraints.maxWidth,
-                    height: 36,
-                    collapsedSize: 36,
-                    expandedHeight: 40,
+                    height: _isSearchExpanded ? 36 : 26,
+                    collapsedSize: 26,
+                    expandedHeight: 36,
                     isExpanded: _isSearchExpanded,
                     focusNode: _searchFocusNode,
                     controller: _searchController,
@@ -551,10 +554,28 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                       });
                     },
                     onQueryChanged: (q) => setState(() => _searchQuery = q),
-                    leadingToolbar: const ImpalSectionHeader(title: 'Schedule'),
+                    leadingToolbar: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 26),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Schedule',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.textWhite,
+                            fontSize: context.rFont(18, min: 16, max: 20),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 10),
                 if (groups.isEmpty)
                   if (_searchQuery.trim().isNotEmpty)
                     _buildSearchEmptyState()
@@ -564,13 +585,9 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                   ...groups.asMap().entries.map((indexedEntry) {
                     final index = indexedEntry.key;
                     final group = indexedEntry.value;
-                    final shouldAttachHeaderKey =
-                        group.isToday && todayOngoingId == null && hasTodayGroup;
                     return _buildScheduleGroup(
                       group,
                       isFirstGroup: index == 0,
-                      todayOngoingId: todayOngoingId,
-                      attachTodayHeaderKey: shouldAttachHeaderKey,
                     );
                   }),
                 KeyboardBottomSpacer(minHeight: context.rSpacing(96)),
@@ -585,11 +602,8 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
   Widget _buildScheduleGroup(
     _ScheduleDateGroup group, {
     bool isFirstGroup = false,
-    String? todayOngoingId,
-    bool attachTodayHeaderKey = false,
   }) {
     return Column(
-      key: attachTodayHeaderKey ? _todayTargetKey : null,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
@@ -625,11 +639,10 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           ImpalScheduleCard(
             schedule: group.items[i],
             isLast: i == group.items.length - 1,
-            targetKey: (group.items[i].id == todayOngoingId) ? _todayTargetKey : null,
             onEdit: () => _openEditSchedule(group.items[i]),
-            onDelete: () => _deleteSchedule(group.items[i]),
+            onDelete: () => _deleteSchedule(_resolveMasterSchedule(group.items[i])),
             onToggleAlert: () {
-              final item = group.items[i];
+              final item = _resolveMasterSchedule(group.items[i]);
               final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
               ScheduleRepository().updateSchedule(updated);
               final typeStr = item.type.toLowerCase();

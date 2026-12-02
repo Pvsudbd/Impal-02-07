@@ -87,6 +87,9 @@ class ImpalScheduleCard extends StatelessWidget {
               minHeight: (enforceStandardHeight ?? isHorizontal)
                   ? standardHorizontalCardHeight
                   : 0.0,
+              maxHeight: (enforceStandardHeight ?? isHorizontal)
+                  ? standardHorizontalCardHeight
+                  : double.infinity,
             ),
             child: IntrinsicHeight(
               child: Row(
@@ -98,10 +101,15 @@ class ImpalScheduleCard extends StatelessWidget {
                     color: stripeColor,
                   ),
                   const SizedBox(width: 9.0),
-                  // 2. Card Content (Padding top:15, bottom:15, right:18, gap:9.0)
+                  // 2. Card Content (Padding top:13/15, bottom:13/15, right:18)
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(0, 15, 18, 15),
+                      padding: EdgeInsets.fromLTRB(
+                        0,
+                        (enforceStandardHeight ?? isHorizontal) ? 13 : 15,
+                        18,
+                        (enforceStandardHeight ?? isHorizontal) ? 13 : 15,
+                      ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
@@ -151,10 +159,14 @@ class ImpalScheduleCard extends StatelessWidget {
                           ],
                         ),
 
-                        // Row 2: Location & Class info (9.0dp gap)
+                        // Row 2: Location & Class info (7.5dp/9.0dp gap)
                         if (schedule.location != null &&
                             schedule.location!.trim().isNotEmpty) ...[
-                          const SizedBox(height: 9.0),
+                          SizedBox(
+                            height: (enforceStandardHeight ?? isHorizontal)
+                                ? 7.5
+                                : 9.0,
+                          ),
                           Text(
                             schedule.location!.trim(),
                             maxLines: 1,
@@ -170,7 +182,11 @@ class ImpalScheduleCard extends StatelessWidget {
                           ),
                         ],
 
-                        const SizedBox(height: 9.0),
+                        SizedBox(
+                          height: (enforceStandardHeight ?? isHorizontal)
+                              ? 7.5
+                              : 9.0,
+                        ),
 
                         // Row 3: Time Info & Quick Actions
                         Row(
@@ -298,7 +314,7 @@ class ImpalScheduleCard extends StatelessWidget {
         onTap: () => _handleLaunchMeetingUrl(context, schedule.meetingUrl!),
         borderRadius: BorderRadius.circular(999),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 3.5),
+          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 2.0),
           decoration: BoxDecoration(
             color: const Color(0xFF10B981),
             borderRadius: BorderRadius.circular(999),
@@ -316,7 +332,7 @@ class ImpalScheduleCard extends StatelessWidget {
               Icon(
                 Icons.videocam_rounded,
                 color: Colors.white,
-                size: 13.0,
+                size: 12.0,
               ),
               SizedBox(width: 4.0),
               Text(
@@ -327,6 +343,7 @@ class ImpalScheduleCard extends StatelessWidget {
                   fontFamily: 'Inter',
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.1,
+                  height: 1.1,
                 ),
               ),
             ],
