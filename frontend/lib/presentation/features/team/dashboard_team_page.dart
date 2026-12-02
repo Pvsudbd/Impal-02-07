@@ -112,7 +112,6 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
   final GlobalKey _desktopFirstActiveMilestoneKey = GlobalKey();
   bool _hasAutoScrolled = false;
   Timer? _autoScrollTimer;
-  Timer? _permissionSyncTimer;
   bool _isSyncingMembers = false;
   late String _currentTeamName;
   String _currentTeamDescription = '';
@@ -160,10 +159,6 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
       fallbackUserName: widget.userName,
     );
     _syncTeamMembers();
-    _permissionSyncTimer = Timer.periodic(
-      const Duration(seconds: 5),
-      (_) => _syncTeamMembers(),
-    );
     _triggerAutoScroll();
   }
 
@@ -253,7 +248,6 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
   @override
   void dispose() {
     _autoScrollTimer?.cancel();
-    _permissionSyncTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _teamTaskRepository.permissionErrorNotifier
         .removeListener(_onPermissionError);
