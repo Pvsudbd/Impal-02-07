@@ -3,6 +3,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../notifikasi/widgets/notification_bell_button.dart';
 import '../../profile/profile_page.dart';
+import '../models/team_member_model.dart';
 
 /// Top header and team info bar for the team dashboard screen.
 class TeamDashboardHeader extends StatelessWidget {
@@ -10,6 +11,7 @@ class TeamDashboardHeader extends StatelessWidget {
   final String teamName;
   final String teamCode;
   final List<Color> memberColors;
+  final List<TeamMemberModel> members;
   final bool showBackButton;
   final VoidCallback? onBack;
   final VoidCallback? onMembersTap;
@@ -21,6 +23,7 @@ class TeamDashboardHeader extends StatelessWidget {
     required this.teamName,
     required this.teamCode,
     required this.memberColors,
+    this.members = const [],
     this.showBackButton = true,
     this.onBack,
     this.onMembersTap,
@@ -42,10 +45,11 @@ class TeamDashboardHeader extends StatelessWidget {
     const double avatarSize = 22;
     const double avatarStep = 16;
     const int maxVisibleAvatars = 5;
-    final visibleCount = memberColors.length > maxVisibleAvatars
+    final totalMembers = members.isNotEmpty ? members.length : memberColors.length;
+    final visibleCount = totalMembers > maxVisibleAvatars
         ? maxVisibleAvatars
-        : memberColors.length;
-    final extraCount = memberColors.length - visibleCount;
+        : totalMembers;
+    final extraCount = totalMembers - visibleCount;
     final avatarsWidth = visibleCount == 0
         ? 0.0
         : avatarSize + (visibleCount - 1) * avatarStep;
@@ -169,7 +173,12 @@ class TeamDashboardHeader extends StatelessWidget {
                                               Positioned(
                                                 left: i * avatarStep,
                                                 child: _buildAvatarCircle(
-                                                  memberColors[i],
+                                                  i < members.length
+                                                      ? members[i].avatarColor
+                                                      : memberColors[i],
+                                                  initials: i < members.length
+                                                      ? members[i].initials
+                                                      : null,
                                                   size: avatarSize,
                                                 ),
                                               ),
@@ -242,7 +251,11 @@ class TeamDashboardHeader extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatarCircle(Color bgColor, {double size = 22}) {
+  Widget _buildAvatarCircle(
+    Color bgColor, {
+    String? initials,
+    double size = 22,
+  }) {
     return Container(
       width: size,
       height: size,
@@ -255,11 +268,22 @@ class TeamDashboardHeader extends StatelessWidget {
         ),
       ),
       child: Center(
-        child: Icon(
-          Icons.person,
-          size: size * 0.60,
-          color: Colors.white.withValues(alpha: 0.95),
-        ),
+        child: initials != null && initials.isNotEmpty
+            ? Text(
+                initials,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: size * 0.38,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w800,
+                  height: 1.0,
+                ),
+              )
+            : Icon(
+                Icons.person,
+                size: size * 0.60,
+                color: Colors.white.withValues(alpha: 0.95),
+              ),
       ),
     );
   }

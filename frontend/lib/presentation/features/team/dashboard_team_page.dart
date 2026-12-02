@@ -384,7 +384,6 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
       showTeamMeetingOption: false,
     );
     if (result != null && mounted) {
-      PopUpPemberitahuan.meetingCreated(context);
       _teamTaskRepository.fetchMeetingsFromApi(_teamLookupKey, targetTeamName: widget.teamName);
     }
   }
@@ -403,7 +402,6 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
       canDelete: _hasPermission(TeamPermissionKeys.meetingsDelete),
     );
     if (result != null && mounted) {
-      PopUpPemberitahuan.meetingUpdated(context);
       _teamTaskRepository.fetchMeetingsFromApi(_teamLookupKey, targetTeamName: widget.teamName);
     }
   }
@@ -738,6 +736,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
         userName: widget.userName,
         teamName: _currentTeamName,
         teamCode: widget.teamCode,
+        members: _teamMembers,
         memberColors: _teamMembers.length > 1
             ? _teamMembers.map((m) => m.avatarColor).toList()
             : (widget.memberColors.length > 1

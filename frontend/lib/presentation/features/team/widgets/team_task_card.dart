@@ -4,6 +4,7 @@ import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/task_accordion_reveal.dart';
 import '../../../../core/widgets/task_card_tag_list.dart';
 import '../../../../core/widgets/task_swipe_reveal_action.dart';
+import '../../task/models/task_item_model.dart';
 import '../models/team_member_model.dart';
 import '../models/team_task_model.dart';
 
@@ -82,9 +83,9 @@ class _TeamTaskCardState extends State<TeamTaskCard>
       if (matched != null) {
         members.add(matched);
       } else {
-        final color = i < colors.length
+        final color = i < colors.length && i == 0
             ? colors[i]
-            : (i == 0 ? widget.task.assigneeColor : const Color(0xFF63CDDA));
+            : TeamMemberModel.distinctColorFor(name, index: i);
         members.add(TeamMemberModel(id: 'member_$i', name: name, avatarColor: color));
       }
     }
@@ -108,10 +109,15 @@ class _TeamTaskCardState extends State<TeamTaskCard>
         ),
       ),
       child: Center(
-        child: Icon(
-          Icons.person_rounded,
-          size: 16,
-          color: isDone ? const Color(0xFF8E95A5) : Colors.white,
+        child: Text(
+          member.initials,
+          style: TextStyle(
+            color: isDone ? const Color(0xFF8E95A5) : Colors.white,
+            fontSize: 9.5,
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w800,
+            height: 1.0,
+          ),
         ),
       ),
     );
@@ -419,6 +425,28 @@ class _TeamTaskCardState extends State<TeamTaskCard>
                           height: 1.35,
                         ),
                       ),
+                      if (task.deadline != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          'Deadline',
+                          style: TextStyle(
+                            color: AppColors.textWhite,
+                            fontSize: context.rFont(11.5, min: 10.5, max: 13),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          TaskItemModel.formatDeadlineDateTime(task.deadline!),
+                          style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: context.rFont(12, min: 11, max: 13.5),
+                            fontFamily: 'Inter',
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                       if (task.rubricComponentName != null &&
                           task.rubricComponentName!.trim().isNotEmpty) ...[
                         const SizedBox(height: 10),

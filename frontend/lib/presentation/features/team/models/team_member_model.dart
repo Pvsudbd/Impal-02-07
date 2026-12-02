@@ -109,6 +109,42 @@ class TeamMemberModel {
 
   bool hasPermission(String key) => isLeader || (permissions[key] ?? false);
 
+  /// 2-letter uppercase initials derived from [name] (e.g. 'Yoga Perkasa' -> 'YP').
+  String get initials {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return 'MB';
+    final parts = trimmed.split(RegExp(r'\s+'));
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    return trimmed.substring(0, trimmed.length >= 2 ? 2 : 1).toUpperCase();
+  }
+
+  static const List<Color> distinctPalette = [
+    Color(0xFF63CDDA),
+    Color(0xFF786FA6),
+    Color(0xFFF3A683),
+    Color(0xFFE77F67),
+    Color(0xFF778BEB),
+    Color(0xFF10B981),
+    Color(0xFFFBBF24),
+    Color(0xFFEC4899),
+  ];
+
+  /// Returns a distinct, deterministic avatar background color for [seed] or [index].
+  static Color distinctColorFor(String seed, {int? index}) {
+    if (index != null && index >= 0) {
+      return distinctPalette[index % distinctPalette.length];
+    }
+    final clean = seed.trim().toLowerCase();
+    if (clean.isEmpty) return distinctPalette[0];
+    var hash = 0;
+    for (final code in clean.codeUnits) {
+      hash = (hash * 31 + code) & 0x7fffffff;
+    }
+    return distinctPalette[hash % distinctPalette.length];
+  }
+
   TeamMemberModel copyWith({
     String? id,
     String? memberId,

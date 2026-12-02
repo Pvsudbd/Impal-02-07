@@ -350,11 +350,16 @@ class _AssigneeDropdownState extends State<AssigneeDropdown>
                             width: 1.5,
                           ),
                         ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.person_rounded,
-                            size: 14,
-                            color: Colors.white,
+                        child: Center(
+                          child: Text(
+                            member.initials,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9.5,
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w800,
+                              height: 1.0,
+                            ),
                           ),
                         ),
                       ),

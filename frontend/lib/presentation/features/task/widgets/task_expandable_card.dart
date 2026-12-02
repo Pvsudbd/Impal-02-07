@@ -7,6 +7,9 @@ import '../../../../core/widgets/task_card_tag_list.dart';
 import '../../../../core/widgets/task_card_title.dart';
 import '../../../../core/widgets/task_swipe_reveal_action.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
+import '../../profile/models/user_profile_model.dart';
+import '../../team/models/team_member_model.dart';
+import '../../team/models/team_repository.dart';
 import '../models/task_item_model.dart';
 
 /// Expandable Task Card based directly on the signature HomeTaskCard design.
@@ -54,6 +57,25 @@ class _TaskExpandableCardState extends State<TaskExpandableCard>
   void dispose() {
     disposeAccordion();
     super.dispose();
+  }
+
+  bool _shouldShowDeleteRestrictionNotice(TaskItemModel task) {
+    if (!task.isTeamTask || task.warningNotice.trim().isEmpty) return false;
+    final team = TeamRepository().resolveTeamForTask(
+      teamName: task.effectiveTeamName,
+      course: task.course,
+      title: task.title,
+    );
+    if (team == null) return false;
+    final profile = UserProfileRepository().profile;
+    final canDelete = TeamRepository().hasTeamPermission(
+      team,
+      TeamPermissionKeys.tasksDelete,
+      userName: profile.fullName,
+      email: profile.email,
+      fullName: profile.fullName,
+    );
+    return !canDelete;
   }
 
   @override
@@ -243,34 +265,35 @@ class _TaskExpandableCardState extends State<TaskExpandableCard>
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Section 1: Group Member
-                        Text(
-                          'Group Member',
-                          style: TextStyle(
-                            color: AppColors.textWhite,
-                            fontSize: context.rFont(12, min: 11, max: 14),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.20,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        for (final member in task.groupMembers)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 2),
-                            child: Text(
-                              '• $member',
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: context.rFont(13, min: 11, max: 15),
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w400,
-                                height: 1.25,
-                              ),
+                        // Section 1: Group Member (only when members exist)
+                        if (task.groupMembers.isNotEmpty) ...[
+                          Text(
+                            'Group Member',
+                            style: TextStyle(
+                              color: AppColors.textWhite,
+                              fontSize: context.rFont(12, min: 11, max: 14),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.20,
                             ),
                           ),
-
-                        const SizedBox(height: 12),
+                          const SizedBox(height: 6),
+                          for (final member in task.groupMembers)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 2),
+                              child: Text(
+                                '• $member',
+                                style: TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: context.rFont(13, min: 11, max: 15),
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w400,
+                                  height: 1.25,
+                                ),
+                              ),
+                            ),
+                          const SizedBox(height: 12),
+                        ],
 
                         // Section 2: Course (Only visible for college tasks)
                         if (task.isCollegeTask && task.course.trim().isNotEmpty) ...[
@@ -292,6 +315,59 @@ class _TaskExpandableCardState extends State<TaskExpandableCard>
                               fontFamily: 'Inter',
                               fontWeight: FontWeight.w400,
                               height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+
+                        // Section 2b: Grading Rubric Component (if linked)
+                        if (task.isCollegeTask &&
+                            task.rubricComponentName != null &&
+                            task.rubricComponentName!.trim().isNotEmpty) ...[
+                          Text(
+                            'Rubric Component',
+                            style: TextStyle(
+                              color: AppColors.textWhite,
+                              fontSize: context.rFont(12, min: 11, max: 14),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${task.rubricComponentName}'
+                            '${task.gradeWeightPercent != null ? ' (${task.gradeWeightPercent}%)' : ''}',
+                            style: TextStyle(
+                              color: const Color(0xFF6EE7B7),
+                              fontSize: context.rFont(13, min: 11, max: 15),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+
+                        // Section 2c: Notes / Description (if populated)
+                        if (task.notes.trim().isNotEmpty) ...[
+                          Text(
+                            'Notes',
+                            style: TextStyle(
+                              color: AppColors.textWhite,
+                              fontSize: context.rFont(12, min: 11, max: 14),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            task.notes.trim(),
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: context.rFont(12.5, min: 11, max: 14.5),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w400,
+                              height: 1.35,
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -362,19 +438,20 @@ class _TaskExpandableCardState extends State<TaskExpandableCard>
                           ],
                         ),
 
-                        const SizedBox(height: 12),
-
-                        // Section 5: Notice / Warning
-                        Text(
-                          task.warningNotice,
-                          style: TextStyle(
-                            color: const Color(0xFFEB6161),
-                            fontSize: context.rFont(12.5, min: 11, max: 14),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w400,
-                            height: 1.2,
+                        // Section 5: Notice / Warning (only for team tasks user cannot delete)
+                        if (_shouldShowDeleteRestrictionNotice(task)) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            task.warningNotice,
+                            style: TextStyle(
+                              color: const Color(0xFFEB6161),
+                              fontSize: context.rFont(12.5, min: 11, max: 14),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w400,
+                              height: 1.2,
+                            ),
                           ),
-                        ),
+                        ],
 
                         if (widget.onEdit != null) ...[
                           const SizedBox(height: 14),

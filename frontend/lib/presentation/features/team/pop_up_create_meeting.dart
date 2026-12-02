@@ -154,6 +154,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   late bool _repeatWeekly;
   late bool _isAlertEnabled;
   bool _showAdditionalDetails = false;
+  bool _isSubmitting = false;
 
   bool get isEdit => widget.existingSchedule != null;
 
@@ -303,6 +304,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   }
 
   Future<void> _handleSave() async {
+    if (_isSubmitting) return;
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       PopUpPemberitahuan.teamWarning(
@@ -349,13 +351,18 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
     }
     final meetingUrlVal = ScheduleModel.normalizeMeetingUrl(rawMeetingUrl);
 
+    setState(() => _isSubmitting = true);
+
     final conflicts = _currentConflicts;
     if (conflicts.isNotEmpty) {
       final proceed = await PopUpScheduleConflictDialog.show(
         context,
         conflicts: conflicts,
       );
-      if (proceed != true || !mounted) return;
+      if (proceed != true || !mounted) {
+        if (mounted) setState(() => _isSubmitting = false);
+        return;
+      }
     }
 
     if (isEdit) {
@@ -867,16 +874,32 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        onPressed: _handleSave,
-                        child: Text(
-                          isEdit ? 'Save Changes' : 'Create Meeting',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.15,
-                          ),
+                        onPressed: _isSubmitting ? null : _handleSave,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (_isSubmitting) ...[
+                              const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Text(
+                              isEdit ? 'Save Changes' : 'Create Meeting',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.15,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

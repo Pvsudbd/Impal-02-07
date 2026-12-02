@@ -401,9 +401,7 @@ class _TeamMembersSheetState extends State<TeamMembersSheet> {
             radius: 18,
             backgroundColor: member.avatarColor,
             child: Text(
-              member.name.isNotEmpty
-                  ? member.name.substring(0, 1).toUpperCase()
-                  : 'M',
+              member.initials,
               style: TextStyle(
                 color: Colors.white,
                 fontSize: context.rFont(14, min: 12, max: 16),
@@ -783,9 +781,7 @@ class _TeamMemberPermissionsSheetState
               radius: 16,
               backgroundColor: member.avatarColor,
               child: Text(
-                member.name.isNotEmpty
-                    ? member.name.substring(0, 1).toUpperCase()
-                    : 'M',
+                member.initials,
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: context.rFont(13, min: 11.5, max: 15),

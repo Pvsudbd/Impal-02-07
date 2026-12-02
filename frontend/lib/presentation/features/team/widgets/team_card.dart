@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../models/team_member_model.dart';
 import '../models/team_model.dart';
+import '../models/team_repository.dart';
 
 /// Card component representing a single team/kelompok in the list.
 class TeamCard extends StatelessWidget {
@@ -58,7 +60,7 @@ class TeamCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              _buildAvatarStack(team.memberColors),
+              _buildAvatarStack(team),
             ],
           ),
         ),
@@ -66,40 +68,65 @@ class TeamCard extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatarStack(List<Color> colors) {
+  Widget _buildAvatarStack(TeamModel team) {
     const double size = 24.0;
     const double overlap = 16.0;
-    final displayColors = colors.take(5).toList();
-    final extraCount = colors.length - displayColors.length;
+    final repo = TeamRepository();
+    final cachedMembers = repo.getCachedMembers(repo.lookupKeyForTeam(team));
+    final hasCachedMembers = cachedMembers.isNotEmpty;
+    final totalCount =
+        hasCachedMembers ? cachedMembers.length : team.memberColors.length;
+    final visibleCount = totalCount > 5 ? 5 : totalCount;
+    final extraCount = totalCount - visibleCount;
+
+    if (visibleCount == 0) return const SizedBox.shrink();
 
     return SizedBox(
       height: size,
       width: size +
-          (displayColors.length - 1 + (extraCount > 0 ? 1 : 0)) * overlap,
+          (visibleCount - 1 + (extraCount > 0 ? 1 : 0)) * overlap,
       child: Stack(
         children: [
-          for (int i = 0; i < displayColors.length; i++)
+          for (int i = 0; i < visibleCount; i++)
             Positioned(
               left: i * overlap,
               child: Container(
                 width: size,
                 height: size,
                 decoration: BoxDecoration(
-                  color: displayColors[i],
+                  color: hasCachedMembers
+                      ? (i < TeamMemberModel.distinctPalette.length
+                          ? cachedMembers[i].avatarColor
+                          : TeamMemberModel.distinctColorFor(
+                              cachedMembers[i].name,
+                              index: i,
+                            ))
+                      : team.memberColors[i],
                   shape: BoxShape.circle,
                   border: Border.all(color: AppColors.bgCard, width: 2),
                 ),
                 alignment: Alignment.center,
-                child: const Icon(
-                  Icons.person_rounded,
-                  size: 13,
-                  color: Colors.white,
-                ),
+                child: hasCachedMembers
+                    ? Text(
+                        cachedMembers[i].initials,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 8.5,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w800,
+                          height: 1.0,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.person_rounded,
+                        size: 13,
+                        color: Colors.white,
+                      ),
               ),
             ),
           if (extraCount > 0)
             Positioned(
-              left: displayColors.length * overlap,
+              left: visibleCount * overlap,
               child: Container(
                 width: size,
                 height: size,

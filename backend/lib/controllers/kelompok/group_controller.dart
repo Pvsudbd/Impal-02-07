@@ -950,14 +950,43 @@ class GroupController {
         }
       }
 
-      if (updates.isNotEmpty) {
+      final existingMeeting = await Database.query(
+        'SELECT id_meeting FROM meeting_schedule WHERE id_meeting::text = @id LIMIT 1',
+        {'id': idMeeting},
+      );
+
+      if (existingMeeting.rows.isNotEmpty) {
+        updates.add('id_group = @idGroup');
         final sql = '''
           UPDATE meeting_schedule
           SET ${updates.join(', ')}
-          WHERE id_meeting::text = @idMeeting AND (id_group::text = @idGroup OR id_group::text = @rawGroup)
+          WHERE id_meeting::text = @idMeeting
         ''';
-        params['rawGroup'] = idGroup;
         await Database.query(sql, params);
+      } else {
+        final rawUrl = (body['meeting_url'] ?? body['meetingUrl'])?.toString().trim();
+        final meetingUrlVal = (rawUrl == null || rawUrl.isEmpty)
+            ? null
+            : (rawUrl.length > 255 ? rawUrl.substring(0, 255) : rawUrl);
+        await Database.query(
+          '''
+          INSERT INTO meeting_schedule (id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, created_at)
+          VALUES (@idMeeting, @idGroup, @title, @description, @startTime::timestamp, @location, @meetingUrl, CURRENT_TIMESTAMP)
+          ''',
+          {
+            'idMeeting': idMeeting,
+            'idGroup': realIdGroup,
+            'title': (title != null && title.isNotEmpty) ? title : 'Team Meeting',
+            'description': description ?? '',
+            'startTime': (startTime != null && startTime.isNotEmpty)
+                ? startTime
+                : DateTime.now().toIso8601String(),
+            'location': (platformLocation != null && platformLocation.isNotEmpty)
+                ? platformLocation
+                : 'Online / Google Meet',
+            'meetingUrl': meetingUrlVal,
+          },
+        );
       }
 
       return Response.ok(

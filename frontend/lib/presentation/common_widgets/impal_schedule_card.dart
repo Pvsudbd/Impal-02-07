@@ -170,7 +170,10 @@ class ImpalScheduleCard extends StatelessWidget {
                                 : 9.0,
                           ),
                           Text(
-                            schedule.location!.trim(),
+                            (schedule.location!.trim().toLowerCase().startsWith('http://') ||
+                                    schedule.location!.trim().toLowerCase().startsWith('https://'))
+                                ? 'Online / Google Meet'
+                                : schedule.location!.trim(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

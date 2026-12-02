@@ -228,27 +228,55 @@ class TeamTaskRepository with ChangeNotifier {
               (row['description'] ?? row['notes'])?.toString() ?? '';
           final rawTime =
               (row['start_time'] ?? row['date'])?.toString() ?? '';
-          final parsedDate = DateTime.tryParse(rawTime) ?? DateTime.now();
-          final loc = (row['platform_location'] ?? row['location'])?.toString() ??
-              'Online / Google Meet';
-
-          final timeStart =
-              '${parsedDate.hour.toString().padLeft(2, '0')}:${parsedDate.minute.toString().padLeft(2, '0')}';
-          final endDt = parsedDate.add(const Duration(hours: 1));
-          final timeEnd =
-              '${endDt.hour.toString().padLeft(2, '0')}:${endDt.minute.toString().padLeft(2, '0')}';
-
-          final rawMeetingUrl =
-              (row['meetingUrl'] ?? row['meeting_url'] ?? '').toString().trim();
-          final isUrlLocation = loc.toLowerCase().startsWith('http://') ||
-              loc.toLowerCase().startsWith('https://');
-          final resolvedMeetingUrl = rawMeetingUrl.isNotEmpty
-              ? rawMeetingUrl
-              : (isUrlLocation ? loc : null);
+          final rawParsed = DateTime.tryParse(rawTime) ?? DateTime.now();
+          final parsedDate = rawParsed.isUtc ? rawParsed.toLocal() : rawParsed;
+          final rawLoc = (row['platform_location'] ?? row['location'])
+                  ?.toString()
+                  .trim() ??
+              '';
 
           final existingCached = (_teamMeetings[teamCode.trim()] ?? [])
               .where((m) => m.id == idMeeting)
               .firstOrNull;
+          final matchingSchedule = ScheduleRepository()
+              .schedulesNotifier
+              .value
+              .where((s) => s.id == idMeeting)
+              .firstOrNull;
+
+          final isUrlLocation = rawLoc.toLowerCase().startsWith('http://') ||
+              rawLoc.toLowerCase().startsWith('https://');
+          final cachedNonUrlLoc = [
+            existingCached?.location,
+            matchingSchedule?.location,
+          ]
+              .whereType<String>()
+              .map((l) => l.trim())
+              .where((l) =>
+                  l.isNotEmpty &&
+                  !l.toLowerCase().startsWith('http://') &&
+                  !l.toLowerCase().startsWith('https://'))
+              .firstOrNull;
+          final loc = (rawLoc.isNotEmpty && !isUrlLocation)
+              ? rawLoc
+              : (cachedNonUrlLoc ?? 'Online / Google Meet');
+
+          final timeStart =
+              '${parsedDate.hour.toString().padLeft(2, '0')}:${parsedDate.minute.toString().padLeft(2, '0')}';
+          final endDt = parsedDate.add(const Duration(hours: 2));
+          final fallbackTimeEnd =
+              '${endDt.hour.toString().padLeft(2, '0')}:${endDt.minute.toString().padLeft(2, '0')}';
+          final timeEnd = (matchingSchedule?.timeEnd.isNotEmpty == true)
+              ? matchingSchedule!.timeEnd
+              : ((existingCached?.timeEnd.isNotEmpty == true)
+                  ? existingCached!.timeEnd
+                  : fallbackTimeEnd);
+
+          final rawMeetingUrl =
+              (row['meetingUrl'] ?? row['meeting_url'] ?? '').toString().trim();
+          final resolvedMeetingUrl = rawMeetingUrl.isNotEmpty
+              ? rawMeetingUrl
+              : (isUrlLocation ? rawLoc : null);
           final serverHasAlert = row.containsKey('isAlertEnabled') ||
               row.containsKey('is_alert_enabled');
           final resolvedAlert = serverHasAlert
@@ -264,6 +292,11 @@ class TeamTaskRepository with ChangeNotifier {
               id: idMeeting,
               title: title,
               type: 'Meeting',
+              status: ScheduleModel.calculateStatus(
+                date: parsedDate,
+                timeStart: timeStart,
+                timeEnd: timeEnd,
+              ),
               teamName: resolvedTeam,
               location: loc,
               meetingUrl: resolvedMeetingUrl,
@@ -323,10 +356,9 @@ class TeamTaskRepository with ChangeNotifier {
           'meeting_title': meeting.title,
           'description': meeting.notes ?? '',
           'start_time': startDt.toIso8601String(),
-          'platform_location': meeting.meetingUrl ??
-              (meeting.location?.trim().isNotEmpty == true
-                  ? meeting.location!.trim()
-                  : 'Online / Google Meet'),
+          'platform_location': meeting.location?.trim().isNotEmpty == true
+              ? meeting.location!.trim()
+              : 'Online / Google Meet',
           'meeting_url': meeting.meetingUrl ?? '',
           'meetingUrl': meeting.meetingUrl ?? '',
           'is_alert_enabled': meeting.isAlertEnabled,
@@ -369,23 +401,29 @@ class TeamTaskRepository with ChangeNotifier {
         matchedTeam.name.trim(),
     };
 
-    // Update any cached list that either matches a candidate key or already holds this meeting ID.
+    // Update matching team caches and remove from non-matching team caches.
     var updatedAny = false;
     for (final entry in _teamMeetings.entries.toList()) {
       final list = List<ScheduleModel>.from(entry.value);
       final idx = list.indexWhere((m) => m.id == meeting.id);
-      if (idx != -1) {
-        list[idx] = meeting;
+      if (candidateKeys.contains(entry.key)) {
+        if (idx != -1) {
+          list[idx] = meeting;
+        } else {
+          list.insert(0, meeting);
+        }
         _teamMeetings[entry.key] = list;
         updatedAny = true;
-      } else if (candidateKeys.contains(entry.key)) {
-        list.insert(0, meeting);
+      } else if (idx != -1) {
+        list.removeAt(idx);
         _teamMeetings[entry.key] = list;
-        updatedAny = true;
       }
     }
-    if (!updatedAny && cleanCode.isNotEmpty) {
-      _teamMeetings[cleanCode] = [meeting];
+    if (!updatedAny) {
+      final targetKey = matchedTeam?.id ?? cleanCode;
+      if (targetKey.isNotEmpty) {
+        _teamMeetings[targetKey] = [meeting];
+      }
     }
     notifyListeners();
 
@@ -402,10 +440,9 @@ class TeamTaskRepository with ChangeNotifier {
           'meeting_title': meeting.title,
           'description': meeting.notes ?? '',
           'start_time': startDt.toIso8601String(),
-          'platform_location': meeting.meetingUrl ??
-              (meeting.location?.trim().isNotEmpty == true
-                  ? meeting.location!.trim()
-                  : 'Online / Google Meet'),
+          'platform_location': meeting.location?.trim().isNotEmpty == true
+              ? meeting.location!.trim()
+              : 'Online / Google Meet',
           'meeting_url': meeting.meetingUrl ?? '',
           'meetingUrl': meeting.meetingUrl ?? '',
           'is_alert_enabled': meeting.isAlertEnabled,

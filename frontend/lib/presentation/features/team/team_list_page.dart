@@ -51,7 +51,10 @@ class _TeamListPageState extends State<TeamListPage> {
   void initState() {
     super.initState();
     ScheduleRepository().init();
-    TeamRepository().fetchTeamsFromApi().then((_) {
+    TeamRepository().fetchTeamsFromApi().then((_) async {
+      await TeamRepository().preloadAllTeamMembers(
+        fallbackUserName: widget.userName,
+      );
       if (mounted) setState(() {});
     });
   }
@@ -191,7 +194,10 @@ class _TeamListContentViewState extends State<TeamListContentView> {
     super.initState();
     ScheduleRepository().init();
     TeamRepository().teamsNotifier.addListener(_onTeamsChanged);
-    TeamRepository().fetchTeamsFromApi().then((_) {
+    TeamRepository().fetchTeamsFromApi().then((_) async {
+      await TeamRepository().preloadAllTeamMembers(
+        fallbackUserName: widget.userName,
+      );
       if (mounted) setState(() {});
     });
   }
@@ -246,20 +252,14 @@ class _TeamListContentViewState extends State<TeamListContentView> {
   }
 
   void _openEditSchedule(ScheduleModel schedule) async {
-    final result = await PopUpCreateMeeting.showEdit(
+    await PopUpCreateMeeting.showEdit(
       context,
       schedule: schedule,
     );
-    if (result != null && mounted) {
-      PopUpPemberitahuan.meetingUpdated(context);
-    }
   }
 
   void _openAddTeamSchedule() async {
-    final result = await PopUpCreateMeeting.show(context);
-    if (result != null && mounted) {
-      PopUpPemberitahuan.meetingCreated(context);
-    }
+    await PopUpCreateMeeting.show(context);
   }
 
   List<TeamModel> get _teams => TeamRepository().teams;
