@@ -19,6 +19,16 @@ class TaskSwipeRevealAction extends StatefulWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onDone;
   final VoidCallback? onLockedAttempt;
+  final String? editLabel;
+  final IconData? editIcon;
+  final Color? editBackgroundColor;
+  final Color? editForegroundColor;
+  final String? doneLabel;
+  final IconData? doneIcon;
+  final Color? doneBackgroundColor;
+  final Color? doneForegroundColor;
+  final bool immediateDoneAction;
+  final double borderRadius;
 
   const TaskSwipeRevealAction({
     super.key,
@@ -32,6 +42,16 @@ class TaskSwipeRevealAction extends StatefulWidget {
     this.onEdit,
     this.onDone,
     this.onLockedAttempt,
+    this.editLabel,
+    this.editIcon,
+    this.editBackgroundColor,
+    this.editForegroundColor,
+    this.doneLabel,
+    this.doneIcon,
+    this.doneBackgroundColor,
+    this.doneForegroundColor,
+    this.immediateDoneAction = false,
+    this.borderRadius = 16.0,
   });
 
   @override
@@ -332,7 +352,7 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
       return;
     }
 
-    if (widget.isCompleted) {
+    if (widget.isCompleted || widget.immediateDoneAction) {
       HapticFeedback.lightImpact();
       _closeActions();
       widget.onDone?.call();
@@ -471,24 +491,27 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
 
   _ActionColors _resolveActionColors() {
     const baseTraySurface = Color(0xFF232833);
-    final editBg = Color.alphaBlend(
-      const Color(0xFF5B93FF).withValues(alpha: 0.16),
-      baseTraySurface,
-    );
-    const editFg = Color(0xFF70A5FF);
+    final editBg = widget.editBackgroundColor ??
+        Color.alphaBlend(
+          const Color(0xFF5B93FF).withValues(alpha: 0.16),
+          baseTraySurface,
+        );
+    final editFg = widget.editForegroundColor ?? const Color(0xFF70A5FF);
 
-    final doneBg = widget.isCompleted
-        ? Color.alphaBlend(
-            const Color(0xFF5B93FF).withValues(alpha: 0.18),
-            baseTraySurface,
-          )
-        : Color.alphaBlend(
-            const Color(0xFF22C55E).withValues(alpha: 0.18),
-            baseTraySurface,
-          );
-    final doneFg = widget.isCompleted
-        ? const Color(0xFF60A5FA)
-        : const Color(0xFF22C55E);
+    final doneBg = widget.doneBackgroundColor ??
+        (widget.isCompleted
+            ? Color.alphaBlend(
+                const Color(0xFF5B93FF).withValues(alpha: 0.18),
+                baseTraySurface,
+              )
+            : Color.alphaBlend(
+                const Color(0xFF22C55E).withValues(alpha: 0.18),
+                baseTraySurface,
+              ));
+    final doneFg = widget.doneForegroundColor ??
+        (widget.isCompleted
+            ? const Color(0xFF60A5FA)
+            : const Color(0xFF22C55E));
 
     return _ActionColors(
       editBg: editBg,
@@ -507,7 +530,7 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
       margin: widget.margin,
       decoration: BoxDecoration(
         color: _hasEditAction ? colors.editBg : colors.doneBg,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(widget.borderRadius),
         border: Border.all(
           color: AppColors.borderSubtle.withValues(alpha: 0.65),
           width: 0.8,
@@ -527,8 +550,8 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
                 leftUnderlapPadding: _cardUnderlap,
                 backgroundColor: colors.editBg,
                 foregroundColor: colors.editFg,
-                icon: Icons.edit_rounded,
-                label: 'Edit',
+                icon: widget.editIcon ?? Icons.edit_rounded,
+                label: widget.editLabel ?? 'Edit',
                 onTap: _handleEditTap,
               ),
             if (_hasEditAction && _hasDoneAction)
@@ -547,10 +570,12 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
                 leftUnderlapPadding: _hasEditAction ? 0.0 : _cardUnderlap,
                 backgroundColor: colors.doneBg,
                 foregroundColor: colors.doneFg,
-                icon: widget.isCompleted
-                    ? Icons.refresh_rounded
-                    : Icons.check_circle_rounded,
-                label: widget.isCompleted ? 'Reopen' : 'Done',
+                icon: widget.doneIcon ??
+                    (widget.isCompleted
+                        ? Icons.refresh_rounded
+                        : Icons.check_circle_rounded),
+                label: widget.doneLabel ??
+                    (widget.isCompleted ? 'Reopen' : 'Done'),
                 onTap: _handleDoneOrReopenTap,
               ),
           ],

@@ -64,6 +64,24 @@ class GroupRoutes {
       )(req),
     );
 
+    router.delete(
+      '/<idGroup>/members/<idMember>',
+      (Request req, String idGroup, String idMember) => authPipeline.addHandler(
+        (Request r) => v2_group.GroupController.kickMember(r, idGroup, idMember),
+      )(req),
+    );
+
+    router.put(
+      '/<idGroup>/members/<idMember>/permissions',
+      (Request req, String idGroup, String idMember) => authPipeline.addHandler(
+        (Request r) => v2_group.GroupController.updateMemberPermissions(
+          r,
+          idGroup,
+          idMember,
+        ),
+      )(req),
+    );
+
     // ─── RAPAT KELOMPOK (/api/groups/<idGroup>/meetings) ─────────────────────
     router.get(
       '/<idGroup>/meetings',

@@ -288,6 +288,79 @@ class GroupController {
     }
   }
 
+  // DELETE /api/groups/<idGroup>/members/<idMember>
+  static Future<Response> kickMember(
+    Request req,
+    String idGroup,
+    String idMember,
+  ) async {
+    try {
+      final idUser = _getUserId(req);
+      if (idUser == null) return _unauthorized();
+
+      await GroupRepository.kickMember(
+        idGroup: idGroup,
+        idUser: idUser,
+        targetMemberId: idMember,
+      );
+      return Response.ok(
+        jsonEncode({
+          'status': 'success',
+          'message': 'Anggota berhasil dikeluarkan dari kelompok.',
+        }),
+        headers: _jsonHeaders,
+      );
+    } catch (e, stack) {
+      return _mapError(e, stack, 'kickMember');
+    }
+  }
+
+  // PUT /api/groups/<idGroup>/members/<idMember>/permissions
+  static Future<Response> updateMemberPermissions(
+    Request req,
+    String idGroup,
+    String idMember,
+  ) async {
+    try {
+      final idUser = _getUserId(req);
+      if (idUser == null) return _unauthorized();
+
+      final body = await _readJsonObject(req);
+      final rawPerms = body['permissions'] is Map ? body['permissions'] as Map : body;
+      final parsed = <String, bool>{};
+      for (final key in GroupRepository.permissionKeys) {
+        if (rawPerms.containsKey(key)) {
+          final v = rawPerms[key];
+          parsed[key] = v == true || v?.toString().toLowerCase() == 'true' || v == 1;
+        }
+      }
+
+      if (parsed.isEmpty) {
+        return _badRequest(
+          'Minimal satu permission (${GroupRepository.permissionKeys.join(', ')}) harus dikirim.',
+        );
+      }
+
+      final updated = await GroupRepository.updateMemberPermissions(
+        idGroup: idGroup,
+        idUser: idUser,
+        targetMemberId: idMember,
+        permissions: parsed,
+      );
+
+      return Response.ok(
+        jsonEncode({
+          'status': 'success',
+          'message': 'Permission anggota berhasil diperbarui.',
+          'data': updated,
+        }),
+        headers: _jsonHeaders,
+      );
+    } catch (e, stack) {
+      return _mapError(e, stack, 'updateMemberPermissions');
+    }
+  }
+
   // ─── MILESTONES ───────────────────────────────────────────────────────────
 
   static Future<Response> listMilestones(Request req, String idGroup) async {

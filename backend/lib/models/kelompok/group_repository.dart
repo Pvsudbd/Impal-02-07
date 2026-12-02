@@ -38,6 +38,81 @@ class GroupRepository {
   static const _uuid = Uuid();
   static const _codeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+  static const List<String> permissionKeys = [
+    'tasks_create',
+    'tasks_edit',
+    'tasks_delete',
+    'tasks_assign',
+    'milestones_create',
+    'milestones_edit',
+    'milestones_delete',
+    'meetings_create',
+    'meetings_edit',
+    'meetings_delete',
+    'members_kick',
+    'members_permissions',
+  ];
+
+  static Map<String, bool> defaultPermissionsForRole(String role) {
+    final isLeader = role.trim().toUpperCase() == 'LEADER';
+    return {
+      'tasks_create': true,
+      'tasks_edit': true,
+      'tasks_delete': true,
+      'tasks_assign': true,
+      'milestones_create': true,
+      'milestones_edit': true,
+      'milestones_delete': true,
+      'meetings_create': true,
+      'meetings_edit': true,
+      'meetings_delete': true,
+      'members_kick': isLeader,
+      'members_permissions': isLeader,
+    };
+  }
+
+  static bool _toBoolPerm(dynamic v) =>
+      v == true || v?.toString().toLowerCase() == 'true' || v == 1;
+
+  static Map<String, bool> normalizePermissions(dynamic raw, String role) {
+    if (role.trim().toUpperCase() == 'LEADER') {
+      return defaultPermissionsForRole('LEADER');
+    }
+    final defaults = defaultPermissionsForRole('MEMBER');
+    Map<String, dynamic>? parsed;
+    if (raw is Map<String, dynamic>) {
+      parsed = raw;
+    } else if (raw is Map) {
+      parsed = Map<String, dynamic>.from(raw);
+    } else if (raw is String && raw.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          parsed = Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {}
+    }
+    if (parsed == null) return defaults;
+
+    String? legacyKeyFor(String key) {
+      if (key.startsWith('tasks_')) return 'manage_tasks';
+      if (key.startsWith('milestones_')) return 'manage_milestones';
+      if (key.startsWith('meetings_')) return 'manage_meetings';
+      if (key.startsWith('members_')) return 'manage_members';
+      return null;
+    }
+
+    return {
+      for (final key in permissionKeys)
+        key: parsed.containsKey(key)
+            ? _toBoolPerm(parsed[key])
+            : (legacyKeyFor(key) != null &&
+                    parsed.containsKey(legacyKeyFor(key)!))
+                ? _toBoolPerm(parsed[legacyKeyFor(key)!])
+                : (defaults[key] ?? false),
+    };
+  }
+
   static DateTime _parseDate(dynamic val) {
     if (val == null) return DateTime.now();
     if (val is DateTime) return val;
@@ -111,6 +186,65 @@ class GroupRepository {
 
     return (memberRes.rows.first.assoc()['role']?.toString() ?? 'MEMBER')
         .toUpperCase();
+  }
+
+  static bool _permissionsColumnAvailable = false;
+
+  static Future<bool> _supportsPermissionsColumn({DbTransaction? tx}) async {
+    if (_permissionsColumnAvailable) return true;
+    Future<dynamic> run(String sql, Map<String, dynamic> params) =>
+        tx != null ? tx.query(sql, params) : Database.query(sql, params);
+    final res = await run(
+      '''
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'group_member'
+        AND column_name = 'permissions'
+      LIMIT 1
+      ''',
+      {},
+    );
+    if (res.rows.isNotEmpty) {
+      _permissionsColumnAvailable = true;
+    }
+    return _permissionsColumnAvailable;
+  }
+
+  static Future<Map<String, bool>> _getMemberPermissions(
+    String idGroup,
+    String idUser, {
+    DbTransaction? tx,
+  }) async {
+    Future<dynamic> run(String sql, Map<String, dynamic> params) =>
+        tx != null ? tx.query(sql, params) : Database.query(sql, params);
+
+    final hasPerms = await _supportsPermissionsColumn(tx: tx);
+    final res = await run(
+      hasPerms
+          ? 'SELECT role, permissions FROM group_member WHERE id_group = :idGroup AND id_user = :idUser LIMIT 1'
+          : 'SELECT role FROM group_member WHERE id_group = :idGroup AND id_user = :idUser LIMIT 1',
+      {'idGroup': idGroup, 'idUser': idUser},
+    );
+    if (res.rows.isEmpty) {
+      throw GroupForbiddenException('Anda bukan anggota kelompok ini.');
+    }
+    final row = res.rows.first.assoc();
+    final role = (row['role']?.toString() ?? 'MEMBER').toUpperCase();
+    return normalizePermissions(hasPerms ? row['permissions'] : null, role);
+  }
+
+  static Future<void> _requirePermission(
+    String idGroup,
+    String idUser,
+    String permissionKey, {
+    DbTransaction? tx,
+  }) async {
+    final perms = await _getMemberPermissions(idGroup, idUser, tx: tx);
+    if (perms[permissionKey] != true) {
+      throw GroupForbiddenException(
+        'Anda tidak memiliki izin ($permissionKey) untuk melakukan aksi ini.',
+      );
+    }
   }
 
   static Future<void> _ensureMemberInGroup(
@@ -217,8 +351,17 @@ class GroupRepository {
     }
     final g = groupRes.rows.first.assoc();
 
+    final hasPerms = await _supportsPermissionsColumn();
     final membersRes = await Database.query(
+      hasPerms
+          ? '''
+      SELECT gm.id_member, gm.id_user, gm.role, gm.permissions, gm.joined_at, u.name, u.email
+      FROM group_member gm
+      LEFT JOIN users u ON gm.id_user = u.id_user
+      WHERE gm.id_group = :idGroup
+      ORDER BY CASE UPPER(gm.role) WHEN 'LEADER' THEN 0 ELSE 1 END, gm.joined_at ASC
       '''
+          : '''
       SELECT gm.id_member, gm.id_user, gm.role, gm.joined_at, u.name, u.email
       FROM group_member gm
       LEFT JOIN users u ON gm.id_user = u.id_user
@@ -230,12 +373,17 @@ class GroupRepository {
 
     final members = membersRes.rows.map((r) {
       final m = r.assoc();
+      final memberRole = (m['role']?.toString() ?? 'MEMBER').toUpperCase();
       return {
         'idMember': m['id_member']?.toString() ?? '',
         'idUser': m['id_user']?.toString() ?? '',
         'name': m['name']?.toString() ?? '',
         'email': m['email']?.toString() ?? '',
-        'role': (m['role']?.toString() ?? 'MEMBER').toUpperCase(),
+        'role': memberRole,
+        'permissions': normalizePermissions(
+          hasPerms ? m['permissions'] : null,
+          memberRole,
+        ),
         'joinedAt': _parseIso(m['joined_at']),
       };
     }).toList();
@@ -286,17 +434,33 @@ class GroupRepository {
         },
       );
 
-      await tx.query(
-        '''
-        INSERT INTO group_member (id_member, id_group, id_user, role, joined_at)
-        VALUES (:idMember, :idGroup, :idUser, 'LEADER', NOW())
-        ''',
-        {
-          'idMember': idMember,
-          'idGroup': idGroup,
-          'idUser': idLeader,
-        },
-      );
+      final hasPerms = await _supportsPermissionsColumn(tx: tx);
+      if (hasPerms) {
+        await tx.query(
+          '''
+          INSERT INTO group_member (id_member, id_group, id_user, role, permissions, joined_at)
+          VALUES (:idMember, :idGroup, :idUser, 'LEADER', CAST(:permissions AS jsonb), NOW())
+          ''',
+          {
+            'idMember': idMember,
+            'idGroup': idGroup,
+            'idUser': idLeader,
+            'permissions': jsonEncode(defaultPermissionsForRole('LEADER')),
+          },
+        );
+      } else {
+        await tx.query(
+          '''
+          INSERT INTO group_member (id_member, id_group, id_user, role, joined_at)
+          VALUES (:idMember, :idGroup, :idUser, 'LEADER', NOW())
+          ''',
+          {
+            'idMember': idMember,
+            'idGroup': idGroup,
+            'idUser': idLeader,
+          },
+        );
+      }
     });
 
     return getDetail(idGroup, idLeader);
@@ -363,17 +527,33 @@ class GroupRepository {
         );
       }
 
-      await tx.query(
-        '''
-        INSERT INTO group_member (id_member, id_group, id_user, role, joined_at)
-        VALUES (:idMember, :idGroup, :idUser, 'MEMBER', NOW())
-        ''',
-        {
-          'idMember': _uuid.v4(),
-          'idGroup': idGroup,
-          'idUser': idUser,
-        },
-      );
+      final hasPerms = await _supportsPermissionsColumn(tx: tx);
+      if (hasPerms) {
+        await tx.query(
+          '''
+          INSERT INTO group_member (id_member, id_group, id_user, role, permissions, joined_at)
+          VALUES (:idMember, :idGroup, :idUser, 'MEMBER', CAST(:permissions AS jsonb), NOW())
+          ''',
+          {
+            'idMember': _uuid.v4(),
+            'idGroup': idGroup,
+            'idUser': idUser,
+            'permissions': jsonEncode(defaultPermissionsForRole('MEMBER')),
+          },
+        );
+      } else {
+        await tx.query(
+          '''
+          INSERT INTO group_member (id_member, id_group, id_user, role, joined_at)
+          VALUES (:idMember, :idGroup, :idUser, 'MEMBER', NOW())
+          ''',
+          {
+            'idMember': _uuid.v4(),
+            'idGroup': idGroup,
+            'idUser': idUser,
+          },
+        );
+      }
 
       await tx.query(
         '''
@@ -427,6 +607,167 @@ class GroupRepository {
         {'idGroup': idGroup},
       );
     });
+  }
+
+  static Future<void> kickMember({
+    required String idGroup,
+    required String idUser,
+    required String targetMemberId,
+  }) async {
+    await Database.transaction((tx) async {
+      await _requireMembership(idGroup, idUser, tx: tx);
+      await _requirePermission(idGroup, idUser, 'members_kick', tx: tx);
+
+      final hasPerms = await _supportsPermissionsColumn(tx: tx);
+      if (!hasPerms) {
+        throw GroupConflictException(
+          'Kolom permissions belum tersedia di database. Jalankan migrasi 004_add_group_member_permissions.sql terlebih dahulu.',
+        );
+      }
+
+      final targetRes = await tx.query(
+        '''
+        SELECT id_member, id_user, role
+        FROM group_member
+        WHERE id_group = :idGroup
+          AND (id_member = :target OR id_user = :target)
+        LIMIT 1
+        ''',
+        {'idGroup': idGroup, 'target': targetMemberId},
+      );
+      if (targetRes.rows.isEmpty) {
+        throw GroupNotFoundException('Anggota tidak ditemukan pada kelompok ini.');
+      }
+
+      final target = targetRes.rows.first.assoc();
+      final targetUserId = target['id_user']?.toString() ?? '';
+      final targetRole = (target['role']?.toString() ?? 'MEMBER').toUpperCase();
+      final actualMemberId = target['id_member']?.toString() ?? '';
+
+      if (targetUserId == idUser) {
+        throw GroupBadRequestException(
+          'Gunakan fitur keluar kelompok untuk mengeluarkan diri sendiri.',
+        );
+      }
+      if (targetRole == 'LEADER') {
+        throw GroupForbiddenException('Ketua kelompok tidak dapat dikeluarkan.');
+      }
+
+      if (targetUserId.isNotEmpty) {
+        await tx.query(
+          '''
+          UPDATE group_sub_task
+          SET id_assigned_to = NULL
+          WHERE id_assigned_to = :targetUserId
+            AND id_group_task IN (
+              SELECT id_group_task FROM group_task WHERE id_group = :idGroup
+            )
+          ''',
+          {'idGroup': idGroup, 'targetUserId': targetUserId},
+        );
+        await tx.query(
+          '''
+          UPDATE group_task
+          SET id_assigned_to = NULL
+          WHERE id_group = :idGroup AND id_assigned_to = :targetUserId
+          ''',
+          {'idGroup': idGroup, 'targetUserId': targetUserId},
+        );
+      }
+
+      await tx.query(
+        'DELETE FROM group_member WHERE id_group = :idGroup AND id_member = :idMember',
+        {'idGroup': idGroup, 'idMember': actualMemberId},
+      );
+
+      await tx.query(
+        '''
+        UPDATE "groups"
+        SET group_size = (SELECT COUNT(*) FROM group_member WHERE id_group = :idGroup)
+        WHERE id_group = :idGroup
+        ''',
+        {'idGroup': idGroup},
+      );
+    });
+  }
+
+  static Future<Map<String, dynamic>> updateMemberPermissions({
+    required String idGroup,
+    required String idUser,
+    required String targetMemberId,
+    required Map<String, bool> permissions,
+  }) async {
+    late Map<String, dynamic> updatedMember;
+
+    await Database.transaction((tx) async {
+      await _requireMembership(idGroup, idUser, tx: tx);
+      await _requirePermission(idGroup, idUser, 'members_permissions', tx: tx);
+
+      final hasPerms = await _supportsPermissionsColumn(tx: tx);
+      if (!hasPerms) {
+        throw GroupConflictException(
+          'Kolom permissions belum tersedia di database. Jalankan migrasi 004_add_group_member_permissions.sql terlebih dahulu.',
+        );
+      }
+
+      final targetRes = await tx.query(
+        '''
+        SELECT gm.id_member, gm.id_user, gm.role, gm.permissions, gm.joined_at, u.name, u.email
+        FROM group_member gm
+        LEFT JOIN users u ON gm.id_user = u.id_user
+        WHERE gm.id_group = :idGroup
+          AND (gm.id_member = :target OR gm.id_user = :target)
+        LIMIT 1
+        ''',
+        {'idGroup': idGroup, 'target': targetMemberId},
+      );
+      if (targetRes.rows.isEmpty) {
+        throw GroupNotFoundException('Anggota tidak ditemukan pada kelompok ini.');
+      }
+
+      final target = targetRes.rows.first.assoc();
+      final targetRole = (target['role']?.toString() ?? 'MEMBER').toUpperCase();
+      final actualMemberId = target['id_member']?.toString() ?? '';
+
+      if (targetRole == 'LEADER') {
+        throw GroupForbiddenException(
+          'Permission Ketua kelompok tidak dapat diubah.',
+        );
+      }
+
+      final currentPerms = normalizePermissions(target['permissions'], targetRole);
+      final merged = <String, bool>{
+        for (final key in permissionKeys)
+          key: permissions.containsKey(key)
+              ? (permissions[key] ?? false)
+              : (currentPerms[key] ?? false),
+      };
+
+      await tx.query(
+        '''
+        UPDATE group_member
+        SET permissions = CAST(:permissions AS jsonb)
+        WHERE id_group = :idGroup AND id_member = :idMember
+        ''',
+        {
+          'idGroup': idGroup,
+          'idMember': actualMemberId,
+          'permissions': jsonEncode(merged),
+        },
+      );
+
+      updatedMember = {
+        'idMember': actualMemberId,
+        'idUser': target['id_user']?.toString() ?? '',
+        'name': target['name']?.toString() ?? '',
+        'email': target['email']?.toString() ?? '',
+        'role': targetRole,
+        'permissions': merged,
+        'joinedAt': _parseIso(target['joined_at']),
+      };
+    });
+
+    return updatedMember;
   }
 
   static Future<void> _disbandGroupTx(DbTransaction tx, String idGroup) async {

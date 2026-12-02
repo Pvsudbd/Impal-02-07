@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../common_widgets/impal_liquid_toggle.dart';
+import '../../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../models/user_profile_model.dart';
 import 'desktop/desktop_alert_settings_modal.dart';
@@ -18,12 +19,14 @@ class DeadlineAlertSettingsModal extends StatefulWidget {
     required List<String> timings,
     required AlertSoundVibrationMode mode,
   })? onSave;
+  final ScrollController? scrollController;
 
   const DeadlineAlertSettingsModal({
     super.key,
     required this.profile,
     this.category = AlertCategoryType.taskDeadline,
     this.onSave,
+    this.scrollController,
   });
 
   static Future<void> show(
@@ -46,14 +49,17 @@ class DeadlineAlertSettingsModal extends StatefulWidget {
       return;
     }
 
-    await showModalBottomSheet<void>(
+    await showImpalModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) => DeadlineAlertSettingsModal(
+      initialChildSize: 0.78,
+      maxChildSize: 0.92,
+      snapSizes: const [0.50, 0.78, 0.92],
+      backgroundColor: AppColors.bgPrimary,
+      builder: (ctx, scrollController) => DeadlineAlertSettingsModal(
         profile: profile,
         category: category,
         onSave: onSave,
+        scrollController: scrollController,
       ),
     );
   }
@@ -292,30 +298,9 @@ class _DeadlineAlertSettingsModalState
   Widget build(BuildContext context) {
     final current = _currentState;
 
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.88,
-      ),
-      // Background matched identically to ProfilePage background (#282D37)
-      decoration: const BoxDecoration(
-        color: AppColors.bgPrimary,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Drag Handle
-          Center(
-            child: Container(
-              margin: const EdgeInsets.only(top: 12, bottom: 8),
-              width: 44,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFF434A59),
-                borderRadius: BorderRadius.circular(999),
-              ),
-            ),
-          ),
+    return Column(
+      mainAxisSize: MainAxisSize.max,
+      children: [
 
           // Header
           Padding(
@@ -415,8 +400,9 @@ class _DeadlineAlertSettingsModalState
           ),
 
           // Scrollable Body
-          Flexible(
+          Expanded(
             child: SingleChildScrollView(
+              controller: widget.scrollController,
               physics: const BouncingScrollPhysics(),
               padding: EdgeInsets.symmetric(
                 horizontal: context.rSpacing(20),
@@ -796,7 +782,6 @@ class _DeadlineAlertSettingsModalState
             ),
           ),
         ],
-      ),
     );
   }
 

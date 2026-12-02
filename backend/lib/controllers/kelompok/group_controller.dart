@@ -3,6 +3,7 @@ import 'package:shelf/shelf.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../config/db.dart';
+import '../../models/kelompok/group_repository.dart';
 
 /// Controller untuk mengelola Kelompok (Groups), Anggota Tim, Rapat, dan Tugas Kelompok.
 ///
@@ -622,9 +623,14 @@ class GroupController {
             final rawRole = gmRow['role']?.toString().toUpperCase() ?? 'MEMBER';
             final isGroupLeader = (idLeader != null && uid == idLeader) || rawRole == 'LEADER';
             final rawJoinedAt = gmRow['joined_at'] ?? gmRow['joined_date'];
+            final memberRole = isGroupLeader ? 'LEADER' : 'MEMBER';
             memberList.add({
               'id_member': gmRow['id_member']?.toString() ?? 'mem_$uid',
-              'role': isGroupLeader ? 'LEADER' : 'MEMBER',
+              'role': memberRole,
+              'permissions': GroupRepository.normalizePermissions(
+                gmRow['permissions'],
+                memberRole,
+              ),
               'joined_at': rawJoinedAt is DateTime ? rawJoinedAt.toIso8601String() : rawJoinedAt?.toString(),
               'id_user': uRow?['id_user']?.toString() ?? uid,
               'name': uRow?['name']?.toString() ?? uid,

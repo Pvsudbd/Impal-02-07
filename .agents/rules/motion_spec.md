@@ -52,3 +52,9 @@ AnimatedScale(
 )
 ```
 Teks label tombol **tetap dipertahankan** di samping spinner saat loading untuk mencegah layout shift.
+
+---
+
+## 5. Bottom Sheet Motion (`Drag-to-Close` & `Snap Points`)
+
+Seluruh modal bottom sheet mobile wajib menggunakan `showImpalModalBottomSheet` yang menggabungkan `DragToClose` (flick `> 500 px/s` atau tarik melewati ambang bawah) dan `SnapPoints` (detent fraksi tinggi layar dengan `Curves.easeOutCubic`, `240 ms`, serta `Duration.zero` untuk *reduced motion*). Detail lengkap lihat [bottom_sheet_rules.md](./bottom_sheet_rules.md).

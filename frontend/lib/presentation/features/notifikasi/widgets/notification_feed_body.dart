@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../smart_system/detail_card_smart_priority.dart';
 import '../../smart_system/models/smart_priority_model.dart';
@@ -192,13 +193,16 @@ void handleNotificationAction(
       } else if (topItem != null) {
         DetailCardSmartPriority.show(context, item: topItem);
       } else {
-        showModalBottomSheet<void>(
+        showImpalModalBottomSheet<void>(
           context: context,
-          backgroundColor: Colors.transparent,
-          isScrollControlled: true,
-          builder: (ctx) => const _MobileBottomSheetShell(
-            accentColor: Color(0xFF10B981),
-            child: _XaiExplainabilityContent(topItem: null),
+          initialChildSize: 0.56,
+          maxChildSize: 0.88,
+          snapSizes: const [0.45, 0.70, 0.88],
+          backgroundColor: AppColors.bgPrimary,
+          builder: (ctx, scrollController) => _MobileBottomSheetShell(
+            accentColor: const Color(0xFF10B981),
+            scrollController: scrollController,
+            child: const _XaiExplainabilityContent(topItem: null),
           ),
         );
       }
@@ -212,12 +216,16 @@ void handleNotificationAction(
           child: const _SessionDetailsContent(),
         );
       } else {
-        showModalBottomSheet<void>(
+        showImpalModalBottomSheet<void>(
           context: context,
-          backgroundColor: Colors.transparent,
-          builder: (ctx) => const _MobileBottomSheetShell(
-            accentColor: Color(0xFF64748B),
-            child: _SessionDetailsContent(),
+          initialChildSize: 0.44,
+          maxChildSize: 0.72,
+          snapSizes: const [0.40, 0.64],
+          backgroundColor: AppColors.bgPrimary,
+          builder: (ctx, scrollController) => _MobileBottomSheetShell(
+            accentColor: const Color(0xFF64748B),
+            scrollController: scrollController,
+            child: const _SessionDetailsContent(),
           ),
         );
       }
@@ -272,41 +280,31 @@ void _showDesktopCenteredDialog(
 
 class _MobileBottomSheetShell extends StatelessWidget {
   final Color accentColor;
+  final ScrollController? scrollController;
   final Widget child;
 
   const _MobileBottomSheetShell({
     required this.accentColor,
+    this.scrollController,
     required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.all(context.rSpacing(20)),
+      padding: EdgeInsets.fromLTRB(
+        context.rSpacing(20),
+        context.rSpacing(4),
+        context.rSpacing(20),
+        context.rSpacing(20),
+      ),
       decoration: BoxDecoration(
         color: AppColors.bgPrimary,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         border: Border(top: BorderSide(color: accentColor, width: 2)),
       ),
       child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.textMuted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-            ),
-            SizedBox(height: context.rSpacing(16)),
-            child,
-          ],
-        ),
+        controller: scrollController,
+        child: child,
       ),
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import 'models/user_profile_model.dart';
 import 'widgets/profile_text_field.dart';
@@ -126,15 +127,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   void _showChangePhotoModal() {
-    showModalBottomSheet(
+    showImpalModalBottomSheet<void>(
       context: context,
+      initialChildSize: 0.36,
+      maxChildSize: 0.56,
+      snapSizes: const [0.36, 0.54],
       backgroundColor: AppColors.bgCard,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      builder: (ctx, scrollController) => SafeArea(
+        child: SingleChildScrollView(
+          controller: scrollController,
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,

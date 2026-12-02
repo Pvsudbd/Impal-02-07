@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/page_transitions.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../auth/forgot_password_page.dart';
 import '../auth/login_page.dart';
@@ -90,17 +91,20 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _showChangePasswordModal(BuildContext context) {
-    showModalBottomSheet(
+    showImpalModalBottomSheet<void>(
       context: context,
+      initialChildSize: 0.38,
+      maxChildSize: 0.58,
+      snapSizes: const [0.38, 0.56],
       backgroundColor: AppColors.bgCard,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.rSpacing(20),
-            vertical: context.rSpacing(20),
+      builder: (ctx, scrollController) => SafeArea(
+        child: SingleChildScrollView(
+          controller: scrollController,
+          padding: EdgeInsets.fromLTRB(
+            context.rSpacing(20),
+            context.rSpacing(4),
+            context.rSpacing(20),
+            context.rSpacing(20),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,

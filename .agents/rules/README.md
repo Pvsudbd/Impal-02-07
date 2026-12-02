@@ -17,6 +17,7 @@ Direktori ini adalah **pusat standarisasi modular (*single source of truth*)** u
 | [navbar_rules.md](./navbar_rules.md) | Bilah Navigasi Bawah (*Bottom Navigation Bar*), Active Indicator Coral Pill, & Translasi ke Desktop Navigation Rail. |
 | [design_tokens.md](./design_tokens.md) | Palet Hex Presisi Dark Mode (`#252932`, `#323846`, `#FA6144`), Layered Shadows, dan Concentric Border Radius. |
 | [motion_spec.md](./motion_spec.md) | Protokol Animasi 60 FPS, Durasi 150–350 ms, Shimmer Skeleton Loader, dan Kepatuhan *Reduced Motion*. |
+| [bottom_sheet_rules.md](./bottom_sheet_rules.md) | Standar Motion Bottom Sheet (`Drag-to-Close` & `Snap Points`) via `showImpalModalBottomSheet` untuk seluruh modal bottom sheet mobile. |
 | [security_hardening_rules.md](./security_hardening_rules.md) | Standar Keamanan OWASP Mobile Top 10, Zero Insecure Storage (`flutter_secure_storage`), Anti-SQL Injection, & Proteksi Token. |
 | [figcraft_canvas_rules.md](./figcraft_canvas_rules.md) | Inisiasi Day-0 Design System (9 Pilar), Gerbang Persetujuan Skill Desain, & Sinkronisasi Tiga Arah (Figma $\leftrightarrow$ Flutter). |
 | [desktop_form_modal_rules.md](./desktop_form_modal_rules.md) | Paritas Wording & Header Mobile pada Modal Formulir Desktop (`Title Case` non-ALL-CAPS, tanpa subjudul ekstra di bawah judul, `Time Duration`/`Repeat Weekly`, `[✕]` tanpa `Cancel` redundan, & border fokus oranye). |

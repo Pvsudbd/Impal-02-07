@@ -151,17 +151,27 @@ class TeamRepository {
               final m = rawMembers[i] as Map<String, dynamic>;
               final name = (m['name'] ?? 'Member').toString();
               final id =
-                  (m['id_user'] ?? m['id_member'] ?? 'member_$i').toString();
+                  (m['id_user'] ?? m['idUser'] ?? m['id_member'] ?? m['idMember'] ?? 'member_$i')
+                      .toString();
+              final memberId =
+                  (m['id_member'] ?? m['idMember'])?.toString();
               final rawRole = (m['role'] ?? 'Member').toString();
-              final role = rawRole.toLowerCase().contains('lead') ? 'Team Leader' : 'Member';
+              final isLeader = rawRole.toLowerCase().contains('lead');
+              final role = isLeader ? 'Team Leader' : 'Member';
               final email = (m['email'] ?? '').toString();
+              final perms = TeamPermissionKeys.normalize(
+                m['permissions'],
+                isLeader: isLeader,
+              );
               members.add(
                 TeamMemberModel(
                   id: id,
+                  memberId: memberId,
                   name: name,
                   avatarColor: palette[i % palette.length],
                   role: role,
                   email: email,
+                  permissions: perms,
                 ),
               );
             }
@@ -215,9 +225,116 @@ class TeamRepository {
         avatarColor: const Color(0xFFF3A683),
         role: isLeader ? 'Team Leader' : 'Member',
         email: '$fallbackName@student.telkomuniversity.ac.id'.toLowerCase().replaceAll(' ', '.'),
+        permissions: isLeader
+            ? TeamPermissionKeys.defaultLeader
+            : TeamPermissionKeys.defaultMember,
       ),
     ];
     return fallbackList;
+  }
+
+  String _resolveTargetGroupId(String teamCodeOrId) {
+    final cleanInput = teamCodeOrId.trim().toLowerCase();
+    final matchedTeam = _teams
+        .where(
+          (t) =>
+              t.id.toLowerCase() == cleanInput ||
+              (t.inviteCode != null &&
+                  t.inviteCode!.trim().toLowerCase() == cleanInput) ||
+              t.name.trim().toLowerCase() == cleanInput,
+        )
+        .firstOrNull;
+    return matchedTeam?.id ?? teamCodeOrId.trim();
+  }
+
+  Future<bool> kickMember({
+    required String teamCodeOrId,
+    required TeamMemberModel member,
+  }) async {
+    final targetGroupId = _resolveTargetGroupId(teamCodeOrId);
+    final memberKey =
+        (member.memberId != null && member.memberId!.isNotEmpty)
+            ? member.memberId!
+            : member.id;
+    final token = await _getToken();
+    if (token != null && token.isNotEmpty) {
+      try {
+        final encodedGroup = Uri.encodeComponent(targetGroupId);
+        final encodedMember = Uri.encodeComponent(memberKey);
+        final res = await ApiClient.delete(
+          '/api/groups/$encodedGroup/members/$encodedMember',
+          token: token,
+        );
+        if (res['status'] != 'success') {
+          return false;
+        }
+      } catch (e) {
+        debugPrint('[TEAM_REPO] kickMember error: $e');
+        return false;
+      }
+    }
+
+    for (final key in _cachedMembers.keys.toList()) {
+      final list = _cachedMembers[key];
+      if (list == null) continue;
+      final updated = list
+          .where((m) => m.id != member.id && m.memberId != member.memberId)
+          .toList();
+      if (updated.length != list.length) {
+        _cachedMembers[key] = updated;
+      }
+    }
+    return true;
+  }
+
+  Future<TeamMemberModel?> updateMemberPermissions({
+    required String teamCodeOrId,
+    required TeamMemberModel member,
+    required Map<String, bool> permissions,
+  }) async {
+    final targetGroupId = _resolveTargetGroupId(teamCodeOrId);
+    final memberKey =
+        (member.memberId != null && member.memberId!.isNotEmpty)
+            ? member.memberId!
+            : member.id;
+    final normalized = Map<String, bool>.from(permissions);
+    final token = await _getToken();
+    if (token != null && token.isNotEmpty) {
+      try {
+        final encodedGroup = Uri.encodeComponent(targetGroupId);
+        final encodedMember = Uri.encodeComponent(memberKey);
+        final res = await ApiClient.put(
+          '/api/groups/$encodedGroup/members/$encodedMember/permissions',
+          {'permissions': normalized},
+          token: token,
+        );
+        if (res['status'] != 'success') {
+          return null;
+        }
+      } catch (e) {
+        debugPrint('[TEAM_REPO] updateMemberPermissions error: $e');
+        return null;
+      }
+    }
+
+    final updatedMember = member.copyWith(permissions: normalized);
+    for (final key in _cachedMembers.keys.toList()) {
+      final list = _cachedMembers[key];
+      if (list == null) continue;
+      bool changed = false;
+      final updatedList = list.map((m) {
+        if (m.id == member.id ||
+            (member.memberId != null && m.memberId == member.memberId)) {
+          changed = true;
+          return updatedMember;
+        }
+        return m;
+      }).toList();
+      if (changed) {
+        _cachedMembers[key] = updatedList;
+      }
+    }
+    return updatedMember;
   }
 
   /// Mengambil anggota grup dari cache memori secara sinkron

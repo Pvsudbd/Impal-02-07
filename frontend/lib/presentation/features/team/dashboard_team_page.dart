@@ -28,6 +28,7 @@ import 'widgets/desktop/desktop_team_meeting_modal.dart';
 import 'widgets/desktop/desktop_team_task_modal.dart';
 import 'widgets/pop_up_create_milestone.dart';
 import 'widgets/team_dashboard_header.dart';
+import 'widgets/team_members_sheet.dart';
 import 'widgets/team_milestones_section.dart';
 import 'widgets/team_schedule_section.dart';
 import 'widgets/team_task_card.dart';
@@ -770,263 +771,22 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   void _showTeamMembersModal() {
-    List<TeamMemberModel> currentModalMembers = _teamMembers.isNotEmpty
+    final currentModalMembers = _teamMembers.isNotEmpty
         ? _teamMembers
         : TeamRepository().getCachedMembers(
             _teamLookupKey,
             fallbackUserName: widget.userName,
           );
 
-    List<Map<String, dynamic>> mapMembers(List<TeamMemberModel> rawList) {
-      if (rawList.isNotEmpty) {
-        return rawList.map((m) => {
-          'name': m.name,
-          'role': m.role.toLowerCase() == 'leader'
-              ? 'Team Leader'
-              : (m.role.isNotEmpty ? m.role : 'Member'),
-          'color': m.avatarColor,
-          'email': m.email.isNotEmpty
-              ? m.email
-              : '${m.name.toLowerCase().replaceAll(' ', '.')}@student.telkomuniversity.ac.id',
-        }).toList();
-      }
-      return [
-        {
-          'name': widget.userName.isNotEmpty ? widget.userName : 'You',
-          'role': 'Team Leader',
-          'color': const Color(0xFFF3A683),
-          'email':
-              '${widget.userName.toLowerCase().replaceAll(' ', '.')}@student.telkomuniversity.ac.id',
-        },
-      ];
-    }
-
-    Widget buildMemberList(List<Map<String, dynamic>> members) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final m in members) ...[
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFF323846),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF3B4150), width: 0.5),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: m['color'] as Color,
-                    child: Text(
-                      (m['name'] as String).substring(0, 1).toUpperCase(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          m['name'] as String,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          m['email'] as String,
-                          style: const TextStyle(
-                            color: Color(0xFF8E95A5),
-                            fontSize: 11,
-                            fontFamily: 'Inter',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: (m['role'] as String).contains('Leader')
-                          ? const Color(0xFFFF7D65).withValues(alpha: 0.15)
-                          : const Color(0xFF5B93FF).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      m['role'] as String,
-                      style: TextStyle(
-                        color: (m['role'] as String).contains('Leader')
-                            ? const Color(0xFFFF7D65)
-                            : const Color(0xFF5B93FF),
-                        fontSize: 10,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      );
-    }
-
-    void triggerFetch(void Function(void Function()) setModalState) {
-      TeamRepository()
-          .fetchGroupMembers(_teamLookupKey, fallbackUserName: widget.userName)
-          .then((fresh) {
-        if (fresh.isNotEmpty) {
-          if (mounted) {
-            setState(() => _teamMembers = fresh);
-          }
-          setModalState(() {
-            currentModalMembers = fresh;
-          });
-        }
-      });
-    }
-
-    if (currentModalMembers.length <= 1) {
-      TeamRepository()
-          .fetchGroupMembers(_teamLookupKey, fallbackUserName: widget.userName)
-          .then((fresh) {
-        if (mounted && fresh.isNotEmpty) {
-          setState(() => _teamMembers = fresh);
-        }
-      });
-    }
-
-    if (context.isDesktop) {
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setModalState) {
-            if (currentModalMembers.length <= 1) {
-              triggerFetch(setModalState);
-            }
-            final members = mapMembers(currentModalMembers);
-            return Dialog(
-              key: const ValueKey('desktop_team_members_dialog'),
-              backgroundColor: AppColors.bgDialog,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: AppColors.borderSubtle, width: 1),
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460, maxHeight: 580),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Team Members (${members.length})',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          IconButton(
-                            key: const ValueKey('desktop_team_members_close_btn'),
-                            icon: const Icon(
-                              Icons.close_rounded,
-                              color: Colors.white70,
-                              size: 20,
-                            ),
-                            onPressed: () => Navigator.of(ctx).pop(),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Flexible(
-                        child: SingleChildScrollView(child: buildMemberList(members)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        ),
-      );
-      return;
-    }
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          if (currentModalMembers.length <= 1) {
-            triggerFetch(setModalState);
-          }
-          final members = mapMembers(currentModalMembers);
-          return Container(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-            decoration: const BoxDecoration(
-              color: Color(0xFF282D37),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF434A59),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Team Members (${members.length})',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
-                      onPressed: () => Navigator.of(ctx).pop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                buildMemberList(members),
-              ],
-            ),
-          );
-        },
-      ),
+    TeamMembersSheet.show(
+      context,
+      teamLookupKey: _teamLookupKey,
+      currentUserName: widget.userName,
+      initialMembers: currentModalMembers,
+      onMembersChanged: (updated) {
+        if (!mounted) return;
+        setState(() => _teamMembers = updated);
+      },
     );
   }
 
