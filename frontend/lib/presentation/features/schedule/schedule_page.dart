@@ -8,6 +8,7 @@ import '../../common_widgets/impal_schedule_card.dart';
 import '../../common_widgets/impal_section_header.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../dashboard/home_page.dart';
+import '../dashboard/widgets/home_parallax_scroll.dart';
 import '../profile/models/user_profile_model.dart';
 import '../team/models/team_repository.dart';
 import '../team/models/team_task_repository.dart';
@@ -19,6 +20,7 @@ import 'widgets/desktop/desktop_schedule_modal.dart';
 import 'widgets/schedule_empty_state.dart';
 import 'widgets/schedule_filter_bar.dart';
 import 'widgets/schedule_header.dart';
+import 'widgets/schedule_overview_summary.dart';
 
 /// Aliases for backwards compatibility
 typedef JadwalKuliah = SchedulePage;
@@ -201,6 +203,7 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey _todayTargetKey = GlobalKey();
   String _selectedFilter = 'All';
+  String? _selectedCategory;
   String _searchQuery = '';
   bool _isSearchExpanded = false;
   bool _didInitialScroll = false;
@@ -289,28 +292,47 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
     }
   }
 
-  List<ScheduleModel> _filterSchedules(List<ScheduleModel> list) {
+  String _classifyScheduleType(ScheduleModel s) {
+    final typeStr = s.type.toLowerCase();
+    if (typeStr.contains('lecture') || typeStr.contains('class')) {
+      return 'lecture';
+    }
+    if (typeStr.contains('external')) {
+      return 'external';
+    }
+    return 'meeting';
+  }
+
+  List<ScheduleModel> _filterByTimeRange(List<ScheduleModel> list) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
-    List<ScheduleModel> filtered;
     if (_selectedFilter == 'Today') {
-      filtered = list.where((s) {
+      return list.where((s) {
         final d = DateTime(s.date.year, s.date.month, s.date.day);
         return d.isAtSameMomentAs(today);
       }).toList();
     } else if (_selectedFilter == 'Week') {
       final endOfWeek = today.add(const Duration(days: 7));
-      filtered = list.where((s) {
+      return list.where((s) {
         final d = DateTime(s.date.year, s.date.month, s.date.day);
         return !d.isBefore(today) && d.isBefore(endOfWeek);
       }).toList();
     } else if (_selectedFilter == 'Month') {
-      filtered = list.where((s) {
+      return list.where((s) {
         return s.date.month == now.month && s.date.year == now.year;
       }).toList();
-    } else {
-      filtered = list;
+    }
+    return list;
+  }
+
+  List<ScheduleModel> _filterSchedules(List<ScheduleModel> timeScopedList) {
+    var filtered = timeScopedList;
+
+    if (_selectedCategory != null) {
+      filtered = filtered
+          .where((s) => _classifyScheduleType(s) == _selectedCategory)
+          .toList();
     }
 
     if (_searchQuery.trim().isNotEmpty) {
@@ -400,7 +422,24 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
     return ValueListenableBuilder<List<ScheduleModel>>(
       valueListenable: _repo.schedulesNotifier,
       builder: (context, allSchedules, _) {
-        final filteredList = _filterSchedules(allSchedules);
+        final timeScopedList = _filterByTimeRange(allSchedules);
+        int lectureCount = 0;
+        int meetingCount = 0;
+        int externalCount = 0;
+        for (final s in timeScopedList) {
+          switch (_classifyScheduleType(s)) {
+            case 'lecture':
+              lectureCount++;
+              break;
+            case 'external':
+              externalCount++;
+              break;
+            default:
+              meetingCount++;
+              break;
+          }
+        }
+        final filteredList = _filterSchedules(timeScopedList);
         final groups = _groupByDate(filteredList);
 
         String? todayOngoingId;
@@ -440,94 +479,104 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
               setState(() {});
             }
           },
-          child: CustomScrollView(
-            controller: _scrollController,
+          child: HomeParallaxScroll(
+            scrollViewKey: const ValueKey('schedule_page_scroll'),
+            parallaxLayerKey: const ValueKey('schedule_overview_parallax_layer'),
+            foregroundSheetKey: const ValueKey('schedule_list_foreground_sheet'),
+            foregroundPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
             physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  // 1. Unified Schedule Header
-                  ScheduleHeader(
-                    userName: widget.userName,
-                    subtitle: 'Schedule',
-                    showBackButton: widget.showBackButton,
-                    onBack: widget.onBack,
+            controller: _scrollController,
+            header: ScheduleHeader(
+              userName: widget.userName,
+              subtitle: 'Schedule',
+              showBackButton: widget.showBackButton,
+              onBack: widget.onBack,
+            ),
+            scheduleSection: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ScheduleOverviewSummary(
+                    lectureCount: lectureCount,
+                    meetingCount: meetingCount,
+                    externalCount: externalCount,
+                    selectedCategory: _selectedCategory,
+                    onCategorySelected: (cat) =>
+                        setState(() => _selectedCategory = cat),
                   ),
-                  const SizedBox(height: 16),
-
-                  // 2. Standardized Section Heading ('Schedule') + IconExpand Search Toolbar
-                  LayoutBuilder(
-                    builder: (context, constraints) => IconExpandSearchToolbar(
-                      maxWidth: constraints.maxWidth,
-                      height: 36,
-                      collapsedSize: 36,
-                      expandedHeight: 40,
-                      isExpanded: _isSearchExpanded,
-                      focusNode: _searchFocusNode,
-                      controller: _searchController,
-                      hintText: 'Search schedule by title, course, location...',
-                      expandButtonKey:
-                          const ValueKey('schedule_search_expand_btn'),
-                      expandedBoxKey:
-                          const ValueKey('schedule_toolbar_search_expanded'),
-                      textFieldKey: const ValueKey('schedule_search_bar'),
-                      clearButtonKey:
-                          const ValueKey('schedule_search_clear_btn'),
-                      collapseButtonKey:
-                          const ValueKey('schedule_search_collapse_btn'),
-                      onExpand: () => setState(() => _isSearchExpanded = true),
-                      onCollapse: () {
-                        _searchFocusNode.unfocus();
-                        _searchController.clear();
-                        setState(() {
-                          _searchQuery = '';
-                          _isSearchExpanded = false;
-                        });
-                      },
-                      onQueryChanged: (q) => setState(() => _searchQuery = q),
-                      leadingToolbar: const ImpalSectionHeader(title: 'Schedule'),
-                    ),
+                  const SizedBox(
+                    height: ScheduleOverviewSummary.filterBarSpacing,
                   ),
-                  SizedBox(height: context.rSpacing(10)),
-
-                  // 3. Segmented Filter Pill Bar (All, Today, Week, Month)
                   ScheduleFilterBar(
                     selectedFilter: _selectedFilter,
                     onFilterChanged: (f) {
                       setState(() => _selectedFilter = f);
                     },
                   ),
-                  const SizedBox(height: 16),
-
-                  // 4. Schedule Items List / Empty State
-                  if (groups.isEmpty)
-                    if (_searchQuery.trim().isNotEmpty)
-                      _buildSearchEmptyState()
-                    else
-                      const ScheduleEmptyState()
-                  else
-                    ...groups.asMap().entries.map((indexedEntry) {
-                      final index = indexedEntry.key;
-                      final group = indexedEntry.value;
-                      final shouldAttachHeaderKey =
-                          group.isToday && todayOngoingId == null && hasTodayGroup;
-                      return _buildScheduleGroup(
-                        group,
-                        isFirstGroup: index == 0,
-                        todayOngoingId: todayOngoingId,
-                        attachTodayHeaderKey: shouldAttachHeaderKey,
-                      );
-                    }),
-                ]),
+                ],
               ),
             ),
-            SliverToBoxAdapter(
-              child: KeyboardBottomSpacer(minHeight: context.rSpacing(96)),
+            ongoingSection: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) => IconExpandSearchToolbar(
+                    maxWidth: constraints.maxWidth,
+                    height: 36,
+                    collapsedSize: 36,
+                    expandedHeight: 40,
+                    isExpanded: _isSearchExpanded,
+                    focusNode: _searchFocusNode,
+                    controller: _searchController,
+                    hintText: 'Search schedule by title, course, location...',
+                    expandButtonKey:
+                        const ValueKey('schedule_search_expand_btn'),
+                    expandedBoxKey:
+                        const ValueKey('schedule_toolbar_search_expanded'),
+                    textFieldKey: const ValueKey('schedule_search_bar'),
+                    clearButtonKey:
+                        const ValueKey('schedule_search_clear_btn'),
+                    collapseButtonKey:
+                        const ValueKey('schedule_search_collapse_btn'),
+                    onExpand: () => setState(() => _isSearchExpanded = true),
+                    onCollapse: () {
+                      _searchFocusNode.unfocus();
+                      _searchController.clear();
+                      setState(() {
+                        _searchQuery = '';
+                        _isSearchExpanded = false;
+                      });
+                    },
+                    onQueryChanged: (q) => setState(() => _searchQuery = q),
+                    leadingToolbar: const ImpalSectionHeader(title: 'Schedule'),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                if (groups.isEmpty)
+                  if (_searchQuery.trim().isNotEmpty)
+                    _buildSearchEmptyState()
+                  else
+                    const ScheduleEmptyState()
+                else
+                  ...groups.asMap().entries.map((indexedEntry) {
+                    final index = indexedEntry.key;
+                    final group = indexedEntry.value;
+                    final shouldAttachHeaderKey =
+                        group.isToday && todayOngoingId == null && hasTodayGroup;
+                    return _buildScheduleGroup(
+                      group,
+                      isFirstGroup: index == 0,
+                      todayOngoingId: todayOngoingId,
+                      attachTodayHeaderKey: shouldAttachHeaderKey,
+                    );
+                  }),
+                KeyboardBottomSpacer(minHeight: context.rSpacing(96)),
+              ],
             ),
-          ],
-        ),
+          ),
         );
       },
     );
