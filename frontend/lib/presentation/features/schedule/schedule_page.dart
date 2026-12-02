@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
+import '../../../core/widgets/task_swipe_reveal_action.dart';
 import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
 import '../../common_widgets/impal_goo_drop_refresh.dart';
@@ -636,40 +637,59 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           ),
         ),
         for (int i = 0; i < group.items.length; i++)
-          ImpalScheduleCard(
-            schedule: group.items[i],
-            isLast: i == group.items.length - 1,
-            onEdit: () => _openEditSchedule(group.items[i]),
-            onDelete: () => _deleteSchedule(_resolveMasterSchedule(group.items[i])),
-            onToggleAlert: () {
-              final item = _resolveMasterSchedule(group.items[i]);
-              final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
-              ScheduleRepository().updateSchedule(updated);
-              final typeStr = item.type.toLowerCase();
-              final isClass = typeStr.contains('lecture') || typeStr.contains('class');
-              final isExternal = typeStr.contains('external');
-              final categoryConfig = isClass
-                  ? UserProfileRepository().profile.lectureScheduleAlerts
-                  : (isExternal
-                      ? UserProfileRepository().profile.externalScheduleAlerts
-                      : UserProfileRepository().profile.teamMeetingAlerts);
-              final categoryName = isClass
-                  ? 'Lecture Schedule'
-                  : (isExternal ? 'External Schedule' : 'Team Meeting');
-              PopUpPemberitahuan.show(
-                context,
-                title: updated.isAlertEnabled ? '$categoryName Alert Active' : '$categoryName Alert Muted',
-                message: updated.isAlertEnabled
-                    ? 'Alerts active for this schedule (Following Profile: ${categoryConfig.summary}).'
-                    : 'Alerts muted for this schedule.',
-                icon: updated.isAlertEnabled
-                    ? Icons.notifications_active_rounded
-                    : Icons.notifications_off_outlined,
-                iconBgColor: updated.isAlertEnabled
-                    ? PopUpPemberitahuan.positiveColor
-                    : PopUpPemberitahuan.neutralColor,
-              );
-            },
+          Padding(
+            padding: EdgeInsets.only(bottom: i == group.items.length - 1 ? 0 : 10),
+            child: TaskSwipeRevealAction(
+              key: ValueKey('schedule_swipe_${group.items[i].id}'),
+              taskTitle: group.items[i].title,
+              enabled: true,
+              immediateDoneAction: true,
+              margin: EdgeInsets.zero,
+              onEdit: () => _openEditSchedule(group.items[i]),
+              onDone: () => _deleteSchedule(_resolveMasterSchedule(group.items[i])),
+              doneLabel: 'Delete',
+              doneIcon: Icons.delete_outline_rounded,
+              doneBackgroundColor: Color.alphaBlend(
+                const Color(0xFFFA6144).withValues(alpha: 0.18),
+                const Color(0xFF232833),
+              ),
+              doneForegroundColor: const Color(0xFFFA6144),
+              borderRadius: 12.0,
+              child: ImpalScheduleCard(
+                schedule: group.items[i],
+                isLast: true,
+                disableCardTap: true,
+                onToggleAlert: () {
+                  final item = _resolveMasterSchedule(group.items[i]);
+                  final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
+                  ScheduleRepository().updateSchedule(updated);
+                  final typeStr = item.type.toLowerCase();
+                  final isClass = typeStr.contains('lecture') || typeStr.contains('class');
+                  final isExternal = typeStr.contains('external');
+                  final categoryConfig = isClass
+                      ? UserProfileRepository().profile.lectureScheduleAlerts
+                      : (isExternal
+                          ? UserProfileRepository().profile.externalScheduleAlerts
+                          : UserProfileRepository().profile.teamMeetingAlerts);
+                  final categoryName = isClass
+                      ? 'Lecture Schedule'
+                      : (isExternal ? 'External Schedule' : 'Team Meeting');
+                  PopUpPemberitahuan.show(
+                    context,
+                    title: updated.isAlertEnabled ? '$categoryName Alert Active' : '$categoryName Alert Muted',
+                    message: updated.isAlertEnabled
+                        ? 'Alerts active for this schedule (Following Profile: ${categoryConfig.summary}).'
+                        : 'Alerts muted for this schedule.',
+                    icon: updated.isAlertEnabled
+                        ? Icons.notifications_active_rounded
+                        : Icons.notifications_off_outlined,
+                    iconBgColor: updated.isAlertEnabled
+                        ? PopUpPemberitahuan.positiveColor
+                        : PopUpPemberitahuan.neutralColor,
+                  );
+                },
+              ),
+            ),
           ),
       ],
     );

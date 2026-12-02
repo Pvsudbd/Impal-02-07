@@ -9,24 +9,26 @@ class SmartPriorityTaskCard extends StatelessWidget {
   final VoidCallback onTap;
   final bool isExpanded;
   final bool showExpandChevron;
+  final bool isLast;
 
   const SmartPriorityTaskCard({
     super.key,
     required this.item,
     required this.onTap,
     this.isExpanded = false,
-    this.showExpandChevron = false,
+    this.showExpandChevron = true,
+    this.isLast = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final disableMotion = MediaQuery.disableAnimationsOf(context);
     final animDuration =
-        disableMotion ? Duration.zero : const Duration(milliseconds: 220);
+        disableMotion ? Duration.zero : const Duration(milliseconds: 240);
 
     return Container(
       width: double.infinity,
-      margin: EdgeInsets.only(bottom: context.rSpacing(12)),
+      margin: EdgeInsets.only(bottom: isLast ? 0 : 10),
       decoration: BoxDecoration(
         color: AppColors.bgCard,
         borderRadius: BorderRadius.circular(14),
@@ -35,7 +37,10 @@ class SmartPriorityTaskCard extends StatelessWidget {
                 color: item.levelColor.withValues(alpha: 0.55),
                 width: 1.2,
               )
-            : null,
+            : Border.all(
+                color: Colors.white.withValues(alpha: 0.04),
+                width: 1,
+              ),
         boxShadow: const [
           BoxShadow(
             color: Color(0x22000000),
@@ -57,107 +62,101 @@ class SmartPriorityTaskCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Top Row: Rank Category Label + Crisp Score, Level Badge & Expand Chevron
+                // Single Top Row: #Rank + Task Title | Score % + Priority Pill + Chevron
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Flexible(
+                    Text(
+                      '#${item.rank}',
+                      style: TextStyle(
+                        color: item.levelColor,
+                        fontSize: context.rFont(13.5, min: 12, max: 15),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    SizedBox(width: context.rSpacing(8)),
+                    Expanded(
                       child: Text(
-                        item.rankLabel,
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: const Color(0xFF94A3B8),
-                          fontSize: context.rFont(11.5, min: 10, max: 13),
+                          color: Colors.white,
+                          fontSize: context.rFont(14.5, min: 13, max: 16),
                           fontFamily: 'Inter',
                           fontWeight: FontWeight.w700,
-                          letterSpacing: 0.4,
+                          height: 1.25,
                         ),
                       ),
                     ),
                     SizedBox(width: context.rSpacing(8)),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Text(
-                          item.score.toStringAsFixed(1),
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: context.rFont(20, min: 18, max: 24),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.5,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        SizedBox(width: context.rSpacing(6)),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6.5,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: item.levelColor,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            item.levelLabel,
-                            style: TextStyle(
-                              color: item.levelTextColor,
-                              fontSize: context.rFont(9.5, min: 8.5, max: 11),
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        if (showExpandChevron) ...[
-                          SizedBox(width: context.rSpacing(4)),
-                          AnimatedRotation(
-                            turns: isExpanded ? 0.5 : 0.0,
-                            duration: animDuration,
-                            curve: Curves.easeInOut,
-                            child: Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              size: context.rIcon(18),
-                              color: AppColors.textMuted,
-                            ),
-                          ),
-                        ],
-                      ],
+                    Text(
+                      '${item.score.toStringAsFixed(0)}%',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: context.rFont(14.5, min: 13, max: 16),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
+                    SizedBox(width: context.rSpacing(6)),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: item.levelColor,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        item.levelLabel,
+                        style: TextStyle(
+                          color: item.levelTextColor,
+                          fontSize: context.rFont(9.5, min: 8.5, max: 11),
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (showExpandChevron) ...[
+                      SizedBox(width: context.rSpacing(4)),
+                      AnimatedRotation(
+                        turns: isExpanded ? 0.5 : 0.0,
+                        duration: animDuration,
+                        curve: Curves.easeOutCubic,
+                        child: Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: context.rIcon(18),
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
 
-                SizedBox(height: context.rSpacing(8)),
-
-                // Task Title
-                Text(
-                  item.title,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: context.rFont(15, min: 13.5, max: 17),
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                    height: 1.3,
-                  ),
-                ),
-
-                SizedBox(height: context.rSpacing(12)),
+                SizedBox(height: context.rSpacing(10)),
 
                 // Sub-box: Parameters (Time Left & Course Weight)
                 Container(
                   width: double.infinity,
                   padding: EdgeInsets.symmetric(
                     horizontal: context.rSpacing(12),
-                    vertical: context.rSpacing(10),
+                    vertical: context.rSpacing(9),
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.bgPrimary,
+                    color: const Color(0xFF2B303D),
                     borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.05),
+                      width: 1,
+                    ),
                   ),
                   child: Row(
                     children: [
-                      // Time Left Column
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,25 +174,27 @@ class SmartPriorityTaskCard extends StatelessWidget {
                             SizedBox(height: context.rSpacing(2)),
                             Text(
                               item.timeLeftText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: Colors.white,
+                                color: const Color(0xFFE2E8F0),
                                 fontSize: context.rFont(12, min: 10.5, max: 13.5),
                                 fontFamily: 'Inter',
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
-
                       Container(
                         width: 1,
-                        height: 28,
-                        color: AppColors.borderSubtle,
+                        height: 26,
+                        color: Colors.white.withValues(alpha: 0.07),
                       ),
                       SizedBox(width: context.rSpacing(12)),
-
-                      // Course Weight Column
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -211,11 +212,16 @@ class SmartPriorityTaskCard extends StatelessWidget {
                             SizedBox(height: context.rSpacing(2)),
                             Text(
                               item.courseWeightText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: Colors.white,
+                                color: const Color(0xFFE2E8F0),
                                 fontSize: context.rFont(12, min: 10.5, max: 13.5),
                                 fontFamily: 'Inter',
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ],
@@ -225,10 +231,10 @@ class SmartPriorityTaskCard extends StatelessWidget {
                   ),
                 ),
 
-                // Inline Expandable XAI Dropdown Details (Mobile Accordion)
+                // Inline Expandable XAI Accordion (One-at-a-Time)
                 AnimatedSize(
                   duration: animDuration,
-                  curve: Curves.easeInOut,
+                  curve: Curves.easeOutCubic,
                   alignment: Alignment.topCenter,
                   child: isExpanded
                       ? Column(
@@ -236,12 +242,12 @@ class SmartPriorityTaskCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            SizedBox(height: context.rSpacing(14)),
-                            const Divider(
-                              color: AppColors.borderSubtle,
+                            SizedBox(height: context.rSpacing(12)),
+                            Divider(
+                              color: Colors.white.withValues(alpha: 0.08),
                               height: 1,
                             ),
-                            SizedBox(height: context.rSpacing(14)),
+                            SizedBox(height: context.rSpacing(12)),
                             SmartPriorityExplainabilityDetails(item: item),
                           ],
                         )

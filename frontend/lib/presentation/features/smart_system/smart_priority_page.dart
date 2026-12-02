@@ -10,7 +10,8 @@ import '../dashboard/widgets/home_header.dart';
 import '../dashboard/widgets/home_parallax_scroll.dart';
 import '../task/models/task_repository.dart';
 import '../task/widgets/task_filter_bar.dart';
-import 'detail_card_smart_priority.dart';
+import '../team/models/team_repository.dart';
+import '../team/models/team_task_repository.dart';
 import 'models/course_rubric_repository.dart';
 import 'models/smart_priority_model.dart';
 import 'models/smart_priority_repository.dart';
@@ -47,6 +48,7 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
   SmartPriorityLevel? _selectedFilter;
   late int _activeTab;
   bool _isCoursesOverviewSelected = false;
+  String? _expandedItemId;
   String _searchQuery = '';
   bool _isSearchExpanded = false;
 
@@ -57,6 +59,16 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
     _rubricRepo.init();
     _repo.addListener(_onRepoChanged);
     _rubricRepo.addListener(_onRepoChanged);
+    TaskRepository().fetchTasksFromApi();
+    _rubricRepo.fetchCoursesFromApi();
+    TeamTaskRepository().resolveCurrentUserId().then((id) {
+      _repo.setCurrentUserId(id);
+    });
+    TeamRepository().fetchTeamsFromApi().then((_) {
+      if (TeamRepository().teams.isNotEmpty) {
+        TeamTaskRepository().syncTeamsTasksIfNeeded(TeamRepository().teams);
+      }
+    });
   }
 
   @override
@@ -105,7 +117,9 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
       );
       return;
     }
-    DetailCardSmartPriority.show(context, item: item);
+    setState(() {
+      _expandedItemId = _expandedItemId == item.id ? null : item.id;
+    });
   }
 
   List<SmartPriorityModel> _applySearch(List<SmartPriorityModel> items) {
@@ -391,13 +405,15 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
                   ),
                 )
               else
-                ...filteredItems.map(
-                  (item) => SmartPriorityTaskCard(
-                    key: ValueKey(item.id),
-                    item: item,
-                    onTap: () => _onTaskCardTap(item),
+                for (int i = 0; i < filteredItems.length; i++)
+                  SmartPriorityTaskCard(
+                    key: ValueKey(filteredItems[i].id),
+                    item: filteredItems[i],
+                    isExpanded: _expandedItemId == filteredItems[i].id,
+                    showExpandChevron: true,
+                    isLast: i == filteredItems.length - 1,
+                    onTap: () => _onTaskCardTap(filteredItems[i]),
                   ),
-                ),
             ],
             KeyboardBottomSpacer(minHeight: context.rSpacing(96)),
           ],

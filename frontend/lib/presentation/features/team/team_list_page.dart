@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
+import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
 import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
@@ -180,6 +181,11 @@ class TeamListContentView extends StatefulWidget {
 }
 
 class _TeamListContentViewState extends State<TeamListContentView> {
+  String _searchQuery = '';
+  bool _isSearchExpanded = false;
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+
   @override
   void initState() {
     super.initState();
@@ -217,6 +223,8 @@ class _TeamListContentViewState extends State<TeamListContentView> {
 
   @override
   void dispose() {
+    _searchController.dispose();
+    _searchFocusNode.dispose();
     TeamRepository().teamsNotifier.removeListener(_onTeamsChanged);
     super.dispose();
   }
@@ -277,6 +285,7 @@ class _TeamListContentViewState extends State<TeamListContentView> {
         scrollViewKey: const ValueKey('team_list_scroll_view'),
         parallaxLayerKey: const ValueKey('team_schedule_parallax_layer'),
         foregroundSheetKey: const ValueKey('team_list_foreground_sheet'),
+        foregroundPadding: const EdgeInsets.fromLTRB(20, 7.5, 20, 0),
         physics: const AlwaysScrollableScrollPhysics(),
         header: TeamHeader(
           userName: widget.userName,
@@ -298,29 +307,74 @@ class _TeamListContentViewState extends State<TeamListContentView> {
   }
 
   Widget _buildTeamsSection() {
+    final filteredTeams = _searchQuery.trim().isEmpty
+        ? _teams
+        : _teams
+            .where(
+              (team) => IconExpandSearchToolbar.matchesQuery(
+                query: _searchQuery,
+                title: team.name,
+                leadingField: team.membersLabel,
+                substringFields: [
+                  if (team.inviteCode != null) team.inviteCode!,
+                  if (team.description != null) team.description!,
+                ],
+              ),
+            )
+            .toList();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 26),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Team',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: AppColors.textWhite,
-                fontSize: context.rFont(18, min: 16, max: 20),
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
-                height: 1.25,
+        LayoutBuilder(
+          builder: (context, constraints) => IconExpandSearchToolbar(
+            maxWidth: constraints.maxWidth,
+            height: 36,
+            collapsedSize: 36,
+            expandedHeight: 40,
+            isExpanded: _isSearchExpanded,
+            focusNode: _searchFocusNode,
+            controller: _searchController,
+            hintText: 'Search teams...',
+            expandButtonKey: const ValueKey('team_list_search_expand_btn'),
+            expandedBoxKey:
+                const ValueKey('team_list_toolbar_search_expanded'),
+            textFieldKey: const ValueKey('team_list_search_bar'),
+            clearButtonKey: const ValueKey('team_list_search_clear_btn'),
+            collapseButtonKey:
+                const ValueKey('team_list_search_collapse_btn'),
+            onExpand: () => setState(() => _isSearchExpanded = true),
+            onCollapse: () {
+              _searchFocusNode.unfocus();
+              _searchController.clear();
+              setState(() {
+                _searchQuery = '';
+                _isSearchExpanded = false;
+              });
+            },
+            onQueryChanged: (q) => setState(() => _searchQuery = q),
+            leadingToolbar: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 26),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Team',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.textWhite,
+                    fontSize: context.rFont(18, min: 16, max: 20),
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    height: 1.25,
+                  ),
+                ),
               ),
             ),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 5.5),
 
         if (_teams.isEmpty)
           Container(
@@ -373,32 +427,64 @@ class _TeamListContentViewState extends State<TeamListContentView> {
               ],
             ),
           )
+        else if (filteredTeams.isEmpty)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+            decoration: BoxDecoration(
+              color: AppColors.bgCard,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: AppColors.borderSubtle,
+                width: 1,
+              ),
+            ),
+            child: Column(
+              children: [
+                Icon(
+                  Icons.search_off_rounded,
+                  size: 32,
+                  color: AppColors.textMuted.withValues(alpha: 0.7),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'No teams match "$_searchQuery".',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 13,
+                    fontFamily: 'Inter',
+                  ),
+                ),
+              ],
+            ),
+          )
         else
-          for (int i = 0; i < _teams.length; i++) ...[
+          for (int i = 0; i < filteredTeams.length; i++) ...[
             TeamCard(
-              team: _teams[i],
+              team: filteredTeams[i],
               onTap: () {
                 if (widget.onTeamSelected != null) {
-                  widget.onTeamSelected!(_teams[i]);
+                  widget.onTeamSelected!(filteredTeams[i]);
                 } else {
                   Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => DashboardTeamPage(
                         userName: widget.userName,
-                        teamName: _teams[i].name,
-                        teamId: _teams[i].id,
-                        teamCode: (_teams[i].inviteCode != null &&
-                                _teams[i].inviteCode!.isNotEmpty)
-                            ? _teams[i].inviteCode!
-                            : _teams[i].id,
-                        memberColors: _teams[i].memberColors,
+                        teamName: filteredTeams[i].name,
+                        teamId: filteredTeams[i].id,
+                        teamCode: (filteredTeams[i].inviteCode != null &&
+                                filteredTeams[i].inviteCode!.isNotEmpty)
+                            ? filteredTeams[i].inviteCode!
+                            : filteredTeams[i].id,
+                        memberColors: filteredTeams[i].memberColors,
                       ),
                     ),
                   );
                 }
               },
             ),
-            if (i < _teams.length - 1) const SizedBox(height: 10),
+            if (i < filteredTeams.length - 1) const SizedBox(height: 10),
           ],
       ],
     );

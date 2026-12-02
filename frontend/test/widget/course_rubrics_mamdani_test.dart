@@ -201,7 +201,7 @@ void main() {
     );
 
     testWidgets(
-      'Mobile SmartPriorityPage opens DetailCardSmartPriority bottom sheet on card tap',
+      'Mobile SmartPriorityPage toggles inline XAI accordion one at a time on card tap',
       (tester) async {
         setViewport(tester, const Size(390, 844));
 
@@ -213,23 +213,22 @@ void main() {
         await tester.pumpAndSettle();
 
         final firstCard = find.byType(SmartPriorityTaskCard).first;
-        expect(find.byType(DetailCardSmartPriority), findsNothing);
+        final secondCard = find.byType(SmartPriorityTaskCard).at(1);
+        expect(find.byType(SmartPriorityExplainabilityDetails), findsNothing);
 
         await tester.ensureVisible(firstCard);
         await tester.tap(firstCard);
         await tester.pumpAndSettle();
 
-        expect(find.byType(DetailCardSmartPriority), findsOneWidget);
+        expect(find.byType(SmartPriorityExplainabilityDetails), findsOneWidget);
         expect(find.text('1. INPUT PARAMETER FUZZIFICATION'), findsOneWidget);
         expect(find.text('2. CENTROID DEFUZZIFICATION'), findsOneWidget);
 
-        final closeFinder = find.text('Close');
-        await tester.ensureVisible(closeFinder);
-        await tester.pumpAndSettle();
-        await tester.tap(closeFinder);
+        await tester.ensureVisible(secondCard);
+        await tester.tap(secondCard);
         await tester.pumpAndSettle();
 
-        expect(find.byType(DetailCardSmartPriority), findsNothing);
+        expect(find.byType(SmartPriorityExplainabilityDetails), findsOneWidget);
       },
     );
 

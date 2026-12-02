@@ -28,6 +28,7 @@ class ImpalScheduleCard extends StatelessWidget {
   final String? customTimeText;
   final double horizontalSpacing;
   final bool? enforceStandardHeight;
+  final bool disableCardTap;
 
   const ImpalScheduleCard({
     super.key,
@@ -43,6 +44,7 @@ class ImpalScheduleCard extends StatelessWidget {
     this.customTimeText,
     this.horizontalSpacing = 12.0,
     this.enforceStandardHeight,
+    this.disableCardTap = false,
   });
 
   @override
@@ -80,7 +82,7 @@ class ImpalScheduleCard extends StatelessWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: onTap ?? onEdit,
+          onTap: disableCardTap ? null : (onTap ?? onEdit),
           borderRadius: BorderRadius.circular(12),
           child: ConstrainedBox(
             constraints: BoxConstraints(
