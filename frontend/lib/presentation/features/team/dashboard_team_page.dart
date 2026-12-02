@@ -90,6 +90,8 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
   Future<void> openCreateTask() => _openCreateTaskPage();
 
   Future<void> openCreateMeeting() => _openCreateMeeting();
+
+  Future<void> openCreateMilestone() => _openCreateMilestone();
   final int _currentTab = 2; // Team tab active by default
   final TeamTaskRepository _teamTaskRepository = TeamTaskRepository();
   final ScrollController _scrollController = ScrollController();
@@ -810,6 +812,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
             onTabSelected: _onTabSelected,
             onTeamDashboardAddTaskTap: _openCreateTaskPage,
             onTeamDashboardCreateMeetingTap: _openCreateMeeting,
+            onTeamDashboardCreateMilestoneTap: _openCreateMilestone,
           ),
         ),
       ],

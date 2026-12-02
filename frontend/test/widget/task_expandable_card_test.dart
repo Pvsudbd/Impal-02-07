@@ -228,6 +228,10 @@ void main() {
   testWidgets(
     'CreateTaskPage, EditTaskPage, and DesktopPersonalTaskModal use pick-only course chips with no course text input',
     (tester) async {
+      tester.view.physicalSize = const Size(1080, 2400);
+      tester.view.devicePixelRatio = 2.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       SharedPreferences.setMockInitialValues({});
       TaskItemModel? createdTask;
       TaskItemModel? updatedTask;
@@ -304,6 +308,24 @@ void main() {
       await tester.ensureVisible(aiCourseChip);
       await tester.pumpAndSettle();
       await tester.tap(aiCourseChip);
+      await tester.pumpAndSettle();
+
+      // Date and time start empty on create; pick both before submitting.
+      expect(find.text('Select date...'), findsOneWidget);
+      expect(find.text('Select time...'), findsOneWidget);
+      final dateTile = find.byKey(const ValueKey('deadline_date_picker_tile'));
+      await tester.ensureVisible(dateTile);
+      await tester.pumpAndSettle();
+      await tester.tap(dateTile);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      final timeTile = find.byKey(const ValueKey('deadline_time_picker_tile'));
+      await tester.ensureVisible(timeTile);
+      await tester.pumpAndSettle();
+      await tester.tap(timeTile);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
 
       final submitFinder = find.byKey(const ValueKey('submit_task_button'));

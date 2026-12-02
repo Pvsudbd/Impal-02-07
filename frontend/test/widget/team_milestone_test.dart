@@ -27,9 +27,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Verify Milestones section & Add Milestone '+' button exist
+    // 1. Verify Milestones section exists and inline '+' button is removed
     expect(find.text('Milestones'), findsOneWidget);
-    expect(find.byKey(const ValueKey('add_milestone_button')), findsOneWidget);
+    expect(find.byKey(const ValueKey('add_milestone_button')), findsNothing);
+
+    // 1b. Verify navbar '+' fan menu includes Create Task, Create Meeting, and Create Milestone
+    await tester.tap(find.byKey(const ValueKey('impal_nav_add_button')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('fab_fan_team_add_task_btn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('fab_fan_team_create_meeting_btn')), findsOneWidget);
+    expect(find.byKey(const ValueKey('fab_fan_team_create_milestone_btn')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('fab_fan_dismiss_barrier')));
+    await tester.pumpAndSettle();
 
     // 2. Verify initial Milestone 'Responsi 1 - UI & Architecture' card exists with circular ring
     expect(find.text('Responsi 1 - UI & Architecture'), findsOneWidget);
@@ -152,5 +161,6 @@ void main() {
     final milestoneFinder = find.text('Finished Milestone');
     await tester.drag(milestoneFinder, const Offset(-100, 0));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 4));
   });
 }

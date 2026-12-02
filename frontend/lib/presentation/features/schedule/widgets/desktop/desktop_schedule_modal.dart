@@ -71,9 +71,9 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
 
   late String _selectedType;
   late bool _isTeamMeeting;
-  late DateTime _selectedDate;
-  late TimeOfDay _startTime;
-  late TimeOfDay _endTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _startTime;
+  TimeOfDay? _endTime;
   late bool _repeatWeekly;
   late bool _isAlertEnabled;
   bool _isSubmitting = false;
@@ -118,9 +118,9 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
       } else {
         _selectedType = 'Lecture';
       }
-      _selectedDate = widget.initialDate ?? DateTime.now();
-      _startTime = const TimeOfDay(hour: 9, minute: 30);
-      _endTime = const TimeOfDay(hour: 11, minute: 30);
+      _selectedDate = widget.initialDate;
+      _startTime = null;
+      _endTime = null;
       _repeatWeekly = _selectedType == 'Lecture';
       _isAlertEnabled = true;
       _isTeamMeeting = false;
@@ -160,16 +160,20 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   }
 
   int get _durationMinutes {
-    final startMin = _startTime.hour * 60 + _startTime.minute;
-    final endMin = _endTime.hour * 60 + _endTime.minute;
+    if (_startTime == null || _endTime == null) return 0;
+    final startMin = _startTime!.hour * 60 + _startTime!.minute;
+    final endMin = _endTime!.hour * 60 + _endTime!.minute;
     return endMin - startMin;
   }
 
   List<ScheduleModel> get _currentConflicts {
+    if (_selectedDate == null || _startTime == null || _endTime == null) {
+      return const [];
+    }
     return ScheduleRepository().findConflicts(
-      date: _selectedDate,
-      timeStart: _formatTime(_startTime),
-      timeEnd: _formatTime(_endTime),
+      date: _selectedDate!,
+      timeStart: _formatTime(_startTime!),
+      timeEnd: _formatTime(_endTime!),
       excludeId: widget.schedule?.id,
     );
   }
@@ -177,7 +181,7 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   Future<void> _selectDate() async {
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate ?? DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
       title: 'Select Date',
@@ -190,7 +194,7 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   Future<void> _selectStartTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _startTime,
+      initialTime: _startTime ?? const TimeOfDay(hour: 9, minute: 0),
       title: 'Select Start Time',
     );
     if (picked != null && mounted) {
@@ -201,7 +205,7 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   Future<void> _selectEndTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _endTime,
+      initialTime: _endTime ?? (_startTime ?? const TimeOfDay(hour: 10, minute: 0)),
       title: 'Select End Time',
     );
     if (picked != null && mounted) {
@@ -238,6 +242,14 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   Future<void> _submitForm() async {
     if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedDate == null || _startTime == null || _endTime == null) {
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a date, start time, and end time.',
+      );
+      return;
+    }
     if (_durationMinutes <= 0) {
       PopUpPemberitahuan.show(
         context,
@@ -319,18 +331,18 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
         title: enteredText,
         type: _selectedType,
         status: ScheduleModel.calculateStatus(
-          date: _selectedDate,
-          timeStart: _formatTime(_startTime),
-          timeEnd: _formatTime(_endTime),
+          date: _selectedDate!,
+          timeStart: _formatTime(_startTime!),
+          timeEnd: _formatTime(_endTime!),
         ),
         course: _selectedType == 'Lecture' ? enteredText : null,
         teamName: teamNameValue,
         location: locationValue,
         meetingUrl: meetingUrlValue,
         clearMeetingUrl: meetingUrlValue == null,
-        date: _selectedDate,
-        timeStart: _formatTime(_startTime),
-        timeEnd: _formatTime(_endTime),
+        date: _selectedDate!,
+        timeStart: _formatTime(_startTime!),
+        timeEnd: _formatTime(_endTime!),
         notes: notesValue,
         repeat: _repeatWeekly,
         isAlertEnabled: _isAlertEnabled,
@@ -365,13 +377,13 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
         location: locationValue,
         meetingUrl: meetingUrlValue,
         status: ScheduleModel.calculateStatus(
-          date: _selectedDate,
-          timeStart: _formatTime(_startTime),
-          timeEnd: _formatTime(_endTime),
+          date: _selectedDate!,
+          timeStart: _formatTime(_startTime!),
+          timeEnd: _formatTime(_endTime!),
         ),
-        date: _selectedDate,
-        timeStart: _formatTime(_startTime),
-        timeEnd: _formatTime(_endTime),
+        date: _selectedDate!,
+        timeStart: _formatTime(_startTime!),
+        timeEnd: _formatTime(_endTime!),
         notes: notesValue,
         repeat: _repeatWeekly,
         isAlertEnabled: _isAlertEnabled,
@@ -928,7 +940,9 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   }
 
   Widget _buildDateSection(BuildContext context) {
-    final formattedDate = DateFormat('d MMM yyyy').format(_selectedDate);
+    final formattedDate = _selectedDate != null
+        ? DateFormat('d MMM yyyy').format(_selectedDate!)
+        : 'Select date...';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -962,12 +976,14 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
                       formattedDate,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: _selectedDate != null
+                            ? Colors.white
+                            : AppColors.textMuted,
                         fontSize: 13.5,
                         fontFamily: 'Inter',
                         fontWeight: FontWeight.w500,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -996,7 +1012,9 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
             Expanded(
               child: _buildTimeButton(
                 key: const ValueKey('desktop_schedule_start_time_btn'),
-                label: _formatTime(_startTime),
+                label: _startTime != null
+                    ? _formatTime(_startTime!)
+                    : 'Start time...',
                 onTap: _selectStartTime,
               ),
             ),
@@ -1010,7 +1028,7 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
             Expanded(
               child: _buildTimeButton(
                 key: const ValueKey('desktop_schedule_end_time_btn'),
-                label: _formatTime(_endTime),
+                label: _endTime != null ? _formatTime(_endTime!) : 'End time...',
                 onTap: _selectEndTime,
               ),
             ),

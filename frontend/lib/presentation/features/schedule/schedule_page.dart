@@ -486,7 +486,7 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
             scrollViewKey: const ValueKey('schedule_page_scroll'),
             parallaxLayerKey: const ValueKey('schedule_overview_parallax_layer'),
             foregroundSheetKey: const ValueKey('schedule_list_foreground_sheet'),
-            foregroundPadding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            foregroundPadding: const EdgeInsets.fromLTRB(20, 7.5, 20, 0),
             physics: const AlwaysScrollableScrollPhysics(),
             controller: _scrollController,
             header: ScheduleHeader(
@@ -528,9 +528,9 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                 LayoutBuilder(
                   builder: (context, constraints) => IconExpandSearchToolbar(
                     maxWidth: constraints.maxWidth,
-                    height: _isSearchExpanded ? 36 : 26,
-                    collapsedSize: 26,
-                    expandedHeight: 36,
+                    height: 36,
+                    collapsedSize: 36,
+                    expandedHeight: 40,
                     isExpanded: _isSearchExpanded,
                     focusNode: _searchFocusNode,
                     controller: _searchController,
@@ -575,7 +575,7 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 5.5),
                 if (groups.isEmpty)
                   if (_searchQuery.trim().isNotEmpty)
                     _buildSearchEmptyState()

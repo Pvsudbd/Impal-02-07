@@ -65,8 +65,8 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
   late final TextEditingController _descController;
   late final AnimationController _tasksFoldController;
   late final Animation<double> _tasksFoldAnimation;
-  late DateTime _selectedDate;
-  late TimeOfDay _selectedTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _selectedTime;
   late final Set<String> _selectedTaskIds;
   bool _isTasksExpanded = false;
   bool _isSubmitting = false;
@@ -95,8 +95,8 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
     } else {
       _titleController = TextEditingController();
       _descController = TextEditingController();
-      _selectedDate = DateTime.now().add(const Duration(days: 7));
-      _selectedTime = const TimeOfDay(hour: 23, minute: 59);
+      _selectedDate = null;
+      _selectedTime = null;
       _selectedTaskIds = <String>{};
     }
   }
@@ -126,21 +126,23 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
+    final current = _selectedDate;
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: _selectedDate.isBefore(now) ? now : _selectedDate,
+      initialDate: (current == null || current.isBefore(now)) ? now : current,
       firstDate: now.subtract(const Duration(days: 30)),
       lastDate: now.add(const Duration(days: 365)),
       title: 'Select Milestone Deadline',
     );
     if (picked != null) {
+      final t = _selectedTime ?? const TimeOfDay(hour: 23, minute: 59);
       setState(() {
         _selectedDate = DateTime(
           picked.year,
           picked.month,
           picked.day,
-          _selectedTime.hour,
-          _selectedTime.minute,
+          t.hour,
+          t.minute,
         );
       });
     }
@@ -149,18 +151,20 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
   Future<void> _pickTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _selectedTime,
+      initialTime: _selectedTime ?? const TimeOfDay(hour: 23, minute: 59),
     );
     if (picked != null) {
       setState(() {
         _selectedTime = picked;
-        _selectedDate = DateTime(
-          _selectedDate.year,
-          _selectedDate.month,
-          _selectedDate.day,
-          picked.hour,
-          picked.minute,
-        );
+        if (_selectedDate != null) {
+          _selectedDate = DateTime(
+            _selectedDate!.year,
+            _selectedDate!.month,
+            _selectedDate!.day,
+            picked.hour,
+            picked.minute,
+          );
+        }
       });
     }
   }
@@ -168,16 +172,25 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
 
+    if (_selectedDate == null || _selectedTime == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select a deadline date and time.'),
+        ),
+      );
+      return;
+    }
+
     setState(() => _isSubmitting = true);
 
     final title = _titleController.text.trim();
     final desc = _descController.text.trim();
     final deadline = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      _selectedTime.hour,
-      _selectedTime.minute,
+      _selectedDate!.year,
+      _selectedDate!.month,
+      _selectedDate!.day,
+      _selectedTime!.hour,
+      _selectedTime!.minute,
     );
 
     final milestone = TeamMilestoneModel(
@@ -352,12 +365,16 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
                                           SizedBox(width: context.rSpacing(6)),
                                           Flexible(
                                             child: Text(
-                                              DateFormat('EEE dd MMM yyyy')
-                                                  .format(_selectedDate),
+                                              _selectedDate != null
+                                                  ? DateFormat('EEE dd MMM yyyy')
+                                                      .format(_selectedDate!)
+                                                  : 'Select date...',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
-                                                color: AppColors.textWhite,
+                                                color: _selectedDate != null
+                                                    ? AppColors.textWhite
+                                                    : AppColors.textMuted,
                                                 fontSize: context.rFont(
                                                   11.5,
                                                   min: 10.5,
@@ -409,11 +426,15 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
                                           SizedBox(width: context.rSpacing(6)),
                                           Flexible(
                                             child: Text(
-                                              '${_selectedTime.hour.toString().padLeft(2, '0')}:${_selectedTime.minute.toString().padLeft(2, '0')} WIB',
+                                              _selectedTime != null
+                                                  ? '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')} WIB'
+                                                  : 'Select time...',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: TextStyle(
-                                                color: AppColors.textWhite,
+                                                color: _selectedTime != null
+                                                    ? AppColors.textWhite
+                                                    : AppColors.textMuted,
                                                 fontSize: context.rFont(
                                                   11.5,
                                                   min: 10.5,

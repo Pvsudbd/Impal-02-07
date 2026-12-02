@@ -59,8 +59,8 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
   late final TextEditingController _notesController;
 
   late bool _isCollegeTask;
-  late DateTime _selectedDate;
-  late TimeOfDay _selectedTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _selectedTime;
   late TaskPriorityLevel _selectedPriority;
   late bool _isAutomaticWeight;
   late bool _isAlertEnabled;
@@ -129,9 +129,8 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
               ? defaultCourse.components.first.id
               : null;
       _notesController = TextEditingController();
-      final now = DateTime.now();
-      _selectedDate = DateTime(now.year, now.month, now.day);
-      _selectedTime = const TimeOfDay(hour: 23, minute: 59);
+      _selectedDate = null;
+      _selectedTime = null;
       _selectedPriority = TaskPriorityLevel.high;
       _isAutomaticWeight = true;
       _isAlertEnabled = true;
@@ -203,15 +202,27 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
       return;
     }
 
+    if (_selectedDate == null || _selectedTime == null) {
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a submission date and time.',
+      );
+      return;
+    }
+
+    final selectedDate = _selectedDate!;
+    final selectedTime = _selectedTime!;
+
     final fullDeadline = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      _selectedTime.hour,
-      _selectedTime.minute,
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
     );
     final isPastDeadline = fullDeadline.isBefore(DateTime.now());
-    final formattedDeadline = _formatDeadline(_selectedDate, _selectedTime);
+    final formattedDeadline = _formatDeadline(selectedDate, selectedTime);
 
     if (isPastDeadline) {
       final confirmed = await PopUpOverdueTaskDialog.show(

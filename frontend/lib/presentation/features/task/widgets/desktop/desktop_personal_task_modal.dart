@@ -75,8 +75,8 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   late final TextEditingController _notesController;
 
   late bool _isCollegeTask;
-  late DateTime _selectedDate;
-  late TimeOfDay _selectedTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _selectedTime;
   late TaskPriorityLevel _selectedPriority;
   late bool _isAutomaticWeight;
   late bool _isAlertEnabled;
@@ -145,9 +145,8 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
               ? defaultCourse.components.first.id
               : null;
       _notesController = TextEditingController();
-      final now = DateTime.now();
-      _selectedDate = DateTime(now.year, now.month, now.day);
-      _selectedTime = const TimeOfDay(hour: 23, minute: 59);
+      _selectedDate = null;
+      _selectedTime = null;
       _selectedPriority = TaskPriorityLevel.high;
       _isAutomaticWeight = true;
       _isAlertEnabled = true;
@@ -240,7 +239,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   Future<void> _pickDate() async {
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate ?? DateTime.now(),
       firstDate: DateTime(2024),
       lastDate: DateTime(2035),
       title: 'Select Submission Date',
@@ -253,7 +252,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   Future<void> _pickTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _selectedTime,
+      initialTime: _selectedTime ?? const TimeOfDay(hour: 23, minute: 59),
       title: 'Select Submission Time',
     );
     if (picked != null && mounted) {
@@ -282,11 +281,21 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   Future<void> _handleSubmit() async {
     if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedDate == null || _selectedTime == null) {
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a submission date and time.',
+      );
+      return;
+    }
 
     setState(() => _isSubmitting = true);
     await Future.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
 
+    final selectedDate = _selectedDate!;
+    final selectedTime = _selectedTime!;
     final activeCourse = _activeRubricCourse;
     final title = _titleController.text.trim();
     final course = _isCollegeTask
@@ -294,13 +303,13 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         : '';
     final notes = _notesController.text.trim();
     final fullDeadline = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      _selectedTime.hour,
-      _selectedTime.minute,
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
     );
-    final formattedDeadline = _formatDeadline(_selectedDate, _selectedTime);
+    final formattedDeadline = _formatDeadline(selectedDate, selectedTime);
 
     final selectedComp = _rubricRepo.findComponent(
       activeCourse?.id,
@@ -943,10 +952,12 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   }
 
   Widget _buildDeadlineSection(BuildContext context) {
-    final dateText = DateFormat('EEE dd MMM yyyy').format(_selectedDate);
-    final h = _selectedTime.hour.toString().padLeft(2, '0');
-    final m = _selectedTime.minute.toString().padLeft(2, '0');
-    final timeText = '$h:$m WIB';
+    final dateText = _selectedDate != null
+        ? DateFormat('EEE dd MMM yyyy').format(_selectedDate!)
+        : 'Select date...';
+    final timeText = _selectedTime != null
+        ? '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')} WIB'
+        : 'Select time...';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

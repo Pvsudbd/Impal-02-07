@@ -63,9 +63,9 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   String _selectedType = 'Lecture';
   bool _isTeamMeeting = false;
   bool _isSubmitting = false;
-  late DateTime _selectedDate;
-  TimeOfDay _startTime = const TimeOfDay(hour: 9, minute: 30);
-  TimeOfDay _endTime = const TimeOfDay(hour: 11, minute: 30);
+  DateTime? _selectedDate;
+  TimeOfDay? _startTime;
+  TimeOfDay? _endTime;
   bool _repeatWeekly = true;
   bool _isAlertEnabled = true;
   bool _showAdditionalDetails = false;
@@ -104,10 +104,10 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
       } else {
         _selectedType = 'External';
       }
-      _selectedDate = widget.initialDate ?? DateTime.now();
+      _selectedDate = widget.initialDate;
       _repeatWeekly = _selectedType == 'Lecture';
-      _startTime = const TimeOfDay(hour: 9, minute: 30);
-      _endTime = const TimeOfDay(hour: 11, minute: 30);
+      _startTime = null;
+      _endTime = null;
       _isTeamMeeting = false;
       _teamController.text = '';
       _meetingUrlController.text = '';
@@ -141,10 +141,13 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   }
 
   List<ScheduleModel> get _currentConflicts {
+    if (_selectedDate == null || _startTime == null || _endTime == null) {
+      return const [];
+    }
     return ScheduleRepository().findConflicts(
-      date: _selectedDate,
-      timeStart: _formatTime(_startTime),
-      timeEnd: _formatTime(_endTime),
+      date: _selectedDate!,
+      timeStart: _formatTime(_startTime!),
+      timeEnd: _formatTime(_endTime!),
       excludeId: widget.schedule?.id,
     );
   }
@@ -158,7 +161,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   Future<void> _selectDate() async {
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate ?? DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
       title: 'Select Date',
@@ -171,7 +174,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   Future<void> _selectStartTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _startTime,
+      initialTime: _startTime ?? const TimeOfDay(hour: 9, minute: 0),
       title: 'Select Start Time',
     );
     if (picked != null) {
@@ -182,7 +185,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   Future<void> _selectEndTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _endTime,
+      initialTime: _endTime ?? (_startTime ?? const TimeOfDay(hour: 10, minute: 0)),
       title: 'Select End Time',
     );
     if (picked != null) {
@@ -229,13 +232,26 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
     if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
 
-    final startMinutes = _startTime.hour * 60 + _startTime.minute;
-    final endMinutes = _endTime.hour * 60 + _endTime.minute;
+    if (_selectedDate == null || _startTime == null || _endTime == null) {
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a date, start time, and end time.',
+      );
+      return;
+    }
+
+    final selectedDate = _selectedDate!;
+    final startTime = _startTime!;
+    final endTime = _endTime!;
+
+    final startMinutes = startTime.hour * 60 + startTime.minute;
+    final endMinutes = endTime.hour * 60 + endTime.minute;
     if (startMinutes >= endMinutes) {
       PopUpPemberitahuan.show(
         context,
         title: 'Invalid Time Range',
-        message: 'Start time must be earlier than end time (${_formatTime(_startTime)}).',
+        message: 'Start time must be earlier than end time (${_formatTime(startTime)}).',
         icon: Icons.error_outline_rounded,
         iconBgColor: PopUpPemberitahuan.negativeColor,
         duration: const Duration(milliseconds: 4200),
@@ -309,11 +325,11 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         }
       }
 
-      final scheduleDate = _selectedDate;
+      final scheduleDate = selectedDate;
       final autoStatus = ScheduleModel.calculateStatus(
         date: scheduleDate,
-        timeStart: _formatTime(_startTime),
-        timeEnd: _formatTime(_endTime),
+        timeStart: _formatTime(startTime),
+        timeEnd: _formatTime(endTime),
       );
 
       final updated = widget.schedule!.copyWith(
@@ -326,8 +342,8 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         meetingUrl: meetingUrlValue,
         clearMeetingUrl: meetingUrlValue == null,
         date: scheduleDate,
-        timeStart: _formatTime(_startTime),
-        timeEnd: _formatTime(_endTime),
+        timeStart: _formatTime(startTime),
+        timeEnd: _formatTime(endTime),
         notes: _notesController.text.trim().isNotEmpty
             ? _notesController.text.trim()
             : null,
@@ -366,7 +382,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         }
       }
 
-      final scheduleDate = _selectedDate;
+      final scheduleDate = selectedDate;
 
       final newSchedule = ScheduleModel(
         id: 'sch_${DateTime.now().millisecondsSinceEpoch}',
@@ -378,12 +394,12 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         meetingUrl: meetingUrlValue,
         status: ScheduleModel.calculateStatus(
           date: scheduleDate,
-          timeStart: _formatTime(_startTime),
-          timeEnd: _formatTime(_endTime),
+          timeStart: _formatTime(startTime),
+          timeEnd: _formatTime(endTime),
         ),
         date: scheduleDate,
-        timeStart: _formatTime(_startTime),
-        timeEnd: _formatTime(_endTime),
+        timeStart: _formatTime(startTime),
+        timeEnd: _formatTime(endTime),
         notes: _notesController.text.trim().isNotEmpty
             ? _notesController.text.trim()
             : null,
@@ -494,17 +510,26 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            isEdit
-                                ? (_selectedType == 'Meeting' ? 'Edit Meeting' : 'Edit Schedule')
-                                : (_selectedType == 'Meeting' ? 'Meeting Details' : 'Schedule Details'),
-                            style: const TextStyle(
-                              color: AppColors.textWhite,
-                              fontSize: 18,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
+                          Expanded(
+                            child: Text(
+                              isEdit
+                                  ? (_selectedType == 'Meeting'
+                                      ? 'Edit Meeting'
+                                      : 'Edit Schedule')
+                                  : (_selectedType == 'Meeting'
+                                      ? 'Meeting Details'
+                                      : 'Schedule Details'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textWhite,
+                                fontSize: 18,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           _buildAlertToggle(),
                         ],
                       ),

@@ -14,7 +14,7 @@ class TeamMilestonesSection extends StatelessWidget {
   final List<TeamTaskModel> allTasks;
   final String? selectedMilestoneId;
   final ValueChanged<String> onMilestoneSelected;
-  final VoidCallback onAddMilestone;
+  final VoidCallback? onAddMilestone;
   final ValueChanged<TeamMilestoneModel> onEditMilestone;
   final ValueChanged<TeamMilestoneModel> onDeleteMilestone;
   final ScrollController? scrollController;
@@ -26,7 +26,7 @@ class TeamMilestonesSection extends StatelessWidget {
     required this.allTasks,
     required this.selectedMilestoneId,
     required this.onMilestoneSelected,
-    required this.onAddMilestone,
+    this.onAddMilestone,
     required this.onEditMilestone,
     required this.onDeleteMilestone,
     this.scrollController,
@@ -112,52 +112,57 @@ class TeamMilestonesSection extends StatelessWidget {
                   physics: const BouncingScrollPhysics(),
                   child: Row(
                     children: [
-                      for (final milestone in sortedMilestones) ...[
-                        Padding(
-                          padding: const EdgeInsets.only(right: 12),
-                          child: Container(
-                            key: (firstActiveMilestoneKey != null &&
-                                    milestone.id == firstActiveId)
-                                ? firstActiveMilestoneKey
-                                : null,
-                            child: TeamMilestoneCard(
-                              milestone: milestone,
-                              allTasks: allTasks,
-                              isSelected: selectedMilestoneId == milestone.id,
-                              cardWidth: cardWidth,
-                              onTap: () => onMilestoneSelected(milestone.id),
-                              onEdit: () => onEditMilestone(milestone),
-                              onDelete: () => onDeleteMilestone(milestone),
+                      if (sortedMilestones.isEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 16,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.bgCard,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: AppColors.borderSubtle,
+                              width: 1,
                             ),
                           ),
-                        ),
-                      ],
-
-                      // Add Milestone Button (matching Home Categories '+' button)
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          key: const ValueKey('add_milestone_button'),
-                          borderRadius: BorderRadius.circular(16),
-                          onTap: onAddMilestone,
-                          child: Container(
-                            width: 48,
-                            height: 58,
-                            decoration: BoxDecoration(
-                              color: AppColors.bgCard,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                  color: const Color(0xFF434A59), width: 1),
-                            ),
-                            alignment: Alignment.center,
-                            child: const Icon(
-                              Icons.add_rounded,
+                          child: Text(
+                            'No milestones yet',
+                            style: TextStyle(
                               color: AppColors.textMuted,
-                              size: 20,
+                              fontSize: context.rFont(12.5, min: 11, max: 14),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
-                        ),
-                      ),
+                        )
+                      else
+                        for (int i = 0; i < sortedMilestones.length; i++) ...[
+                          Padding(
+                            padding: EdgeInsets.only(
+                              right: i == sortedMilestones.length - 1 ? 0 : 12,
+                            ),
+                            child: Container(
+                              key: (firstActiveMilestoneKey != null &&
+                                      sortedMilestones[i].id == firstActiveId)
+                                  ? firstActiveMilestoneKey
+                                  : null,
+                              child: TeamMilestoneCard(
+                                milestone: sortedMilestones[i],
+                                allTasks: allTasks,
+                                isSelected:
+                                    selectedMilestoneId == sortedMilestones[i].id,
+                                cardWidth: cardWidth,
+                                onTap: () =>
+                                    onMilestoneSelected(sortedMilestones[i].id),
+                                onEdit: () =>
+                                    onEditMilestone(sortedMilestones[i]),
+                                onDelete: () =>
+                                    onDeleteMilestone(sortedMilestones[i]),
+                              ),
+                            ),
+                          ),
+                        ],
                     ],
                   ),
                 ),

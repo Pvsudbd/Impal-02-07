@@ -73,8 +73,8 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
   late final TextEditingController _descriptionController;
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  late DateTime _selectedDate;
-  late TimeOfDay _selectedTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _selectedTime;
   late List<TeamMemberModel> _availableMembers;
   late List<TeamMemberModel> _selectedMembers;
   late bool _isAlertEnabled;
@@ -184,9 +184,8 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
     } else {
       _taskNameController = TextEditingController();
       _descriptionController = TextEditingController();
-      final now = DateTime.now();
-      _selectedDate = DateTime(now.year, now.month, now.day);
-      _selectedTime = const TimeOfDay(hour: 23, minute: 59);
+      _selectedDate = null;
+      _selectedTime = null;
       _selectedMembers =
           _availableMembers.isNotEmpty ? [_availableMembers.first] : [];
       _selectedMilestoneId = null;
@@ -280,19 +279,31 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
       return;
     }
 
+    if (_selectedDate == null || _selectedTime == null) {
+      PopUpPemberitahuanTeam.warning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a submission date and time.',
+      );
+      return;
+    }
+
+    final selectedDate = _selectedDate!;
+    final selectedTime = _selectedTime!;
+
     final fullDeadline = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      _selectedTime.hour,
-      _selectedTime.minute,
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
     );
     final isPastDeadline = fullDeadline.isBefore(DateTime.now());
     final timeStr =
-        '${_selectedTime.hour.toString().padLeft(2, '0')}:${_selectedTime.minute.toString().padLeft(2, '0')} WIB';
+        '${selectedTime.hour.toString().padLeft(2, '0')}:${selectedTime.minute.toString().padLeft(2, '0')} WIB';
 
     if (isPastDeadline) {
-      final formattedDeadline = '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}, $timeStr';
+      final formattedDeadline = '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}, $timeStr';
       final confirmed = await PopUpOverdueTaskDialog.show(
         context,
         formattedDeadline: formattedDeadline,
@@ -312,7 +323,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
     final assignedColors = _selectedMembers.map((m) => m.avatarColor).toList();
     final primaryMemberId = _selectedMembers.isNotEmpty ? _selectedMembers.first.id : null;
 
-    final daysDiff = _selectedDate.difference(DateTime.now()).inDays;
+    final daysDiff = selectedDate.difference(DateTime.now()).inDays;
     final dueBadgeStr = isPastDeadline ? 'Overdue' : (daysDiff > 0 ? '${daysDiff}d' : '12h');
     final linkedRubric = CourseRubricRepository().getLinkedRubricForTeam(
       teamId: widget.teamCode,

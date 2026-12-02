@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../../team/models/team_repository.dart';
 
-/// Autocomplete and suggestion chip section for selecting a joined team during meeting creation.
+/// Team name input with free typing and a right-corner dropdown arrow
+/// that opens a bottom-sheet picker of joined teams.
 class TeamMeetingAutocomplete extends StatelessWidget {
   final bool isTeamMeeting;
   final TextEditingController teamController;
@@ -17,15 +20,76 @@ class TeamMeetingAutocomplete extends StatelessWidget {
     required this.onTeamChanged,
   });
 
+  Future<void> _openTeamDropdown(BuildContext context) async {
+    FocusScope.of(context).unfocus();
+    final joinedTeams = TeamRepository().joinedTeamNames;
+    final currentText = teamController.text.trim().toLowerCase();
+
+    final selected = await showImpalModalBottomSheet<String>(
+      context: context,
+      initialChildSize: 0.48,
+      maxChildSize: 0.72,
+      snapSizes: const [0.48, 0.72],
+      builder: (sheetContext, scrollController) => SingleChildScrollView(
+        controller: scrollController,
+        padding: EdgeInsets.fromLTRB(
+          sheetContext.rSpacing(20),
+          sheetContext.rSpacing(8),
+          sheetContext.rSpacing(20),
+          sheetContext.rSpacing(24),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Select Team',
+              style: TextStyle(
+                color: AppColors.textWhite,
+                fontSize: sheetContext.rFont(18, min: 16, max: 20),
+                fontFamily: 'Inter',
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            SizedBox(height: sheetContext.rSpacing(14)),
+            if (joinedTeams.isEmpty)
+              Padding(
+                padding:
+                    EdgeInsets.symmetric(vertical: sheetContext.rSpacing(24)),
+                child: Center(
+                  child: Text(
+                    'No joined teams yet. You can type a team name manually.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: sheetContext.rFont(13, min: 11.5, max: 14.5),
+                      fontFamily: 'Inter',
+                    ),
+                  ),
+                ),
+              )
+            else
+              for (int i = 0; i < joinedTeams.length; i++) ...[
+                if (i > 0) SizedBox(height: sheetContext.rSpacing(8)),
+                _TeamDropdownOptionTile(
+                  name: joinedTeams[i],
+                  isSelected: joinedTeams[i].toLowerCase() == currentText,
+                  onTap: () => Navigator.of(sheetContext).pop(joinedTeams[i]),
+                ),
+              ],
+          ],
+        ),
+      ),
+    );
+
+    if (selected != null) {
+      teamController.text = selected;
+      onTeamChanged();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final joinedTeams = TeamRepository().joinedTeamNames;
-    final currentQuery = teamController.text.trim().toLowerCase();
-    final teamSuggestions = joinedTeams.where((t) {
-      if (currentQuery.isEmpty) return true;
-      return t.toLowerCase().contains(currentQuery);
-    }).toList();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -80,14 +144,24 @@ class TeamMeetingAutocomplete extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           TextFormField(
+            key: const ValueKey('team_meeting_name_input'),
             controller: teamController,
             style: const TextStyle(color: Colors.white, fontSize: 14),
             decoration: InputDecoration(
-              hintText: 'Type team name (e.g. Kelompok - IMPAL)',
+              hintText: 'Select or enter team name...',
               hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
-              prefixIcon: const Icon(Icons.group_work_rounded, color: AppColors.textMuted, size: 20),
               filled: true,
               fillColor: AppColors.bgCard,
+              suffixIcon: IconButton(
+                key: const ValueKey('team_meeting_dropdown_btn'),
+                tooltip: 'Select team',
+                icon: const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  color: AppColors.textMuted,
+                  size: 22,
+                ),
+                onPressed: () => _openTeamDropdown(context),
+              ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: AppColors.borderSubtle),
@@ -110,85 +184,71 @@ class TeamMeetingAutocomplete extends StatelessWidget {
               return null;
             },
           ),
-          if (teamSuggestions.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFF232832),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: AppColors.borderSubtle),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(Icons.touch_app_rounded, color: AppColors.primary, size: 14),
-                      SizedBox(width: 6),
-                      Text(
-                        'Joined Teams (Tap to select):',
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: teamSuggestions.map((tName) {
-                      final isChosen =
-                          teamController.text.trim().toLowerCase() == tName.toLowerCase();
-                      return InkWell(
-                        onTap: () {
-                          teamController.text = tName;
-                          onTeamChanged();
-                        },
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: isChosen ? AppColors.primary : AppColors.bgCard,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: isChosen ? AppColors.primary : AppColors.borderSubtle,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.group_rounded,
-                                color: isChosen ? Colors.white : AppColors.textMuted,
-                                size: 13,
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                tName,
-                                style: TextStyle(
-                                  color: isChosen ? Colors.white : const Color(0xFFE5E7EB),
-                                  fontSize: 12,
-                                  fontWeight: isChosen ? FontWeight.w700 : FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ],
     );
   }
 }
 
+class _TeamDropdownOptionTile extends StatelessWidget {
+  final String name;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _TeamDropdownOptionTile({
+    required this.name,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: isSelected
+          ? AppColors.primary.withValues(alpha: 0.14)
+          : AppColors.bgCard,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: EdgeInsets.symmetric(
+            horizontal: context.rSpacing(14),
+            vertical: context.rSpacing(10),
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isSelected ? AppColors.primary : AppColors.borderSubtle,
+              width: isSelected ? 1.2 : 1.0,
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isSelected ? Colors.white : AppColors.textWhite,
+                    fontSize: context.rFont(14, min: 12.5, max: 15.5),
+                    fontFamily: 'Inter',
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (isSelected)
+                const Icon(
+                  Icons.check_rounded,
+                  color: AppColors.primary,
+                  size: 18,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

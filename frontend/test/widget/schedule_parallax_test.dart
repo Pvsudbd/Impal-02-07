@@ -3,7 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_parallax_scroll.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/models/schedule_model.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/models/schedule_repository.dart';
+import 'package:impal_smart_todolist/presentation/features/schedule/schedule_form_page.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/schedule_page.dart';
+import 'package:impal_smart_todolist/presentation/features/team/models/team_model.dart';
+import 'package:impal_smart_todolist/presentation/features/team/models/team_repository.dart';
 
 void main() {
   testWidgets(
@@ -176,6 +179,59 @@ void main() {
       expect(find.text('Old One-Off Event'), findsOneWidget);
       expect(find.text('Today Standup'), findsNothing);
       expect(find.text('Weekly Algorithm Class'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'ScheduleFormPage starts with empty date/time and Team Meeting supports dropdown arrow + typing',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(430, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      TeamRepository().clear();
+      TeamRepository().addTeam(
+        const TeamModel(
+          id: 'team-1',
+          name: 'Kelompok IMPAL',
+          inviteCode: '7X29',
+          memberColors: [Color(0xFFFA6144)],
+        ),
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: ScheduleFormPage(initialType: 'Meeting'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Empty date & time placeholders
+      expect(find.text('Select date...'), findsOneWidget);
+      expect(find.text('Start time...'), findsOneWidget);
+      expect(find.text('End time...'), findsOneWidget);
+
+      // Enable Team Meeting checkbox
+      await tester.tap(find.text('Team Meeting'));
+      await tester.pumpAndSettle();
+
+      // Type manually first
+      await tester.enterText(
+        find.byKey(const ValueKey('team_meeting_name_input')),
+        'Custom Team',
+      );
+      expect(find.text('Custom Team'), findsOneWidget);
+
+      // Tap right-corner dropdown arrow to select an existing joined team
+      await tester.tap(find.byKey(const ValueKey('team_meeting_dropdown_btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('Select Team'), findsOneWidget);
+      expect(find.text('Kelompok IMPAL'), findsOneWidget);
+
+      await tester.tap(find.text('Kelompok IMPAL'));
+      await tester.pumpAndSettle();
+      expect(find.text('Kelompok IMPAL'), findsOneWidget);
     },
   );
 }

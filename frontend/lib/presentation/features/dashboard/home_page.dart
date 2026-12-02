@@ -556,6 +556,10 @@ class _HomePageState extends State<HomePage> {
                 (mobileTabIndex == 2 && _selectedTeam != null)
                     ? () => _teamDashboardKey.currentState?.openCreateMeeting()
                     : null,
+            onTeamDashboardCreateMilestoneTap:
+                (mobileTabIndex == 2 && _selectedTeam != null)
+                    ? () => _teamDashboardKey.currentState?.openCreateMilestone()
+                    : null,
           ),
         ),
       ],

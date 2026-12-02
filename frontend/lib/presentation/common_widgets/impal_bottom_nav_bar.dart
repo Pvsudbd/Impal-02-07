@@ -21,7 +21,8 @@ import '../features/team/pop_up_join_team.dart';
 ///   `New Schedule` and `New Task` stacked vertically above `+`.
 /// - Task (`1`): Direct push to [CreateTaskPage].
 /// - Team (`2`): Vertical **Speed Dial** menu presenting `Join Team` and
-///   `Create Team` on Team List, or `Create Meeting` and `Create Task` when
+///   `Create Team` on Team List, or `Create Meeting`, `Create Task`, and
+///   `Create Milestone` when inside Team Dashboard.
 ///   inside Team Dashboard (`onTeamDashboardAddTaskTap` &
 ///   `onTeamDashboardCreateMeetingTap` provided).
 /// - Schedule (`3`): Direct push to [ScheduleFormPage].
@@ -33,6 +34,7 @@ class ImpalBottomNavBar extends StatefulWidget {
   final VoidCallback? onAddTap;
   final VoidCallback? onTeamDashboardAddTaskTap;
   final VoidCallback? onTeamDashboardCreateMeetingTap;
+  final VoidCallback? onTeamDashboardCreateMilestoneTap;
   final String userName;
   final Color barColor;
   final Color pocketColor;
@@ -45,6 +47,7 @@ class ImpalBottomNavBar extends StatefulWidget {
     this.onAddTap,
     this.onTeamDashboardAddTaskTap,
     this.onTeamDashboardCreateMeetingTap,
+    this.onTeamDashboardCreateMilestoneTap,
     this.userName = 'Jarvis',
     this.barColor = AppColors.bgCard,
     this.pocketColor = AppColors.bgPrimary,
@@ -315,6 +318,11 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
     widget.onTeamDashboardCreateMeetingTap?.call();
   }
 
+  void _openTeamCreateMilestoneFromFan() {
+    _closeFan(immediate: true);
+    widget.onTeamDashboardCreateMilestoneTap?.call();
+  }
+
   Widget _buildFabFanOverlay(
     BuildContext context,
     double buttonSize,
@@ -325,11 +333,16 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
     const double itemSize = 46.0;
     const double itemGap = 12.0;
     const double firstGapAboveTrigger = 14.0;
-    final double overlayHeight =
-        buttonSize + firstGapAboveTrigger + (itemSize * 2) + itemGap + 24.0;
+    final int actionCount = (safeTab == 2 && _isTeamDashboardSpeedDial) ? 3 : 2;
+    final double overlayHeight = buttonSize +
+        firstGapAboveTrigger +
+        (itemSize * actionCount) +
+        (itemGap * (actionCount - 1)) +
+        24.0;
     final double rightMargin = (buttonSize - itemSize) / 2.0;
     final double firstBottom = buttonSize + firstGapAboveTrigger;
     final double secondBottom = firstBottom + itemSize + itemGap;
+    final double thirdBottom = secondBottom + itemSize + itemGap;
 
     final speedDialActions = safeTab == 2
         ? (_isTeamDashboardSpeedDial
@@ -349,6 +362,14 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
                   color: const Color(0xFF63CDDA),
                   targetBottom: secondBottom,
                   onTap: _openTeamCreateMeetingFromFan,
+                ),
+                (
+                  key: const ValueKey('fab_fan_team_create_milestone_btn'),
+                  label: 'Create Milestone',
+                  icon: Icons.flag_rounded,
+                  color: const Color(0xFF778BEB),
+                  targetBottom: thirdBottom,
+                  onTap: _openTeamCreateMilestoneFromFan,
                 ),
               ]
             : [

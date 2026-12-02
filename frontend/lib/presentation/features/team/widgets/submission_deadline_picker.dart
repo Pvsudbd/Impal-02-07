@@ -10,8 +10,8 @@ import '../../../common_widgets/impal_time_picker_dialog.dart';
 /// Features side-by-side recessed containers with tabular number rendering,
 /// complying with AGENTS.md Section 1 & Section 3 requirements.
 class SubmissionDeadlinePicker extends StatelessWidget {
-  final DateTime selectedDate;
-  final TimeOfDay selectedTime;
+  final DateTime? selectedDate;
+  final TimeOfDay? selectedTime;
   final ValueChanged<DateTime> onDateChanged;
   final ValueChanged<TimeOfDay> onTimeChanged;
 
@@ -26,7 +26,7 @@ class SubmissionDeadlinePicker extends StatelessWidget {
   Future<void> _pickDate(BuildContext context) async {
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: selectedDate,
+      initialDate: selectedDate ?? DateTime.now(),
       firstDate: DateTime(2024),
       lastDate: DateTime(2035),
       title: 'Select Submission Date',
@@ -39,7 +39,7 @@ class SubmissionDeadlinePicker extends StatelessWidget {
   Future<void> _pickTime(BuildContext context) async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: selectedTime,
+      initialTime: selectedTime ?? const TimeOfDay(hour: 23, minute: 59),
       title: 'Select Submission Time',
     );
     if (picked != null) {
@@ -81,7 +81,10 @@ class SubmissionDeadlinePicker extends StatelessWidget {
               child: _PickerTile(
                 key: const ValueKey('deadline_date_picker_tile'),
                 icon: Icons.calendar_today_outlined,
-                text: _formatDate(selectedDate),
+                text: selectedDate != null
+                    ? _formatDate(selectedDate!)
+                    : 'Select date...',
+                isPlaceholder: selectedDate == null,
                 onTap: () => _pickDate(context),
               ),
             ),
@@ -91,7 +94,10 @@ class SubmissionDeadlinePicker extends StatelessWidget {
               child: _PickerTile(
                 key: const ValueKey('deadline_time_picker_tile'),
                 icon: Icons.access_time_rounded,
-                text: _formatTime(selectedTime),
+                text: selectedTime != null
+                    ? _formatTime(selectedTime!)
+                    : 'Select time...',
+                isPlaceholder: selectedTime == null,
                 onTap: () => _pickTime(context),
               ),
             ),
@@ -105,12 +111,14 @@ class SubmissionDeadlinePicker extends StatelessWidget {
 class _PickerTile extends StatelessWidget {
   final IconData icon;
   final String text;
+  final bool isPlaceholder;
   final VoidCallback onTap;
 
   const _PickerTile({
     super.key,
     required this.icon,
     required this.text,
+    this.isPlaceholder = false,
     required this.onTap,
   });
 
@@ -149,7 +157,9 @@ class _PickerTile extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: AppColors.textWhite,
+                      color: isPlaceholder
+                          ? AppColors.textMuted
+                          : AppColors.textWhite,
                       fontSize: context.rFont(11.5, min: 10.5, max: 13),
                       fontFamily: 'Inter',
                       fontWeight: FontWeight.w500,

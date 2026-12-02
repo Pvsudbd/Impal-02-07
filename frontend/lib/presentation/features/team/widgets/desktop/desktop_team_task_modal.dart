@@ -92,8 +92,8 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
   late final TextEditingController _taskNameController;
   late final TextEditingController _descriptionController;
 
-  late DateTime _selectedDate;
-  late TimeOfDay _selectedTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _selectedTime;
   late List<TeamMemberModel> _availableMembers;
   late List<TeamMemberModel> _selectedMembers;
   late bool _isAlertEnabled;
@@ -189,9 +189,8 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
     } else {
       _taskNameController = TextEditingController();
       _descriptionController = TextEditingController();
-      final now = DateTime.now();
-      _selectedDate = DateTime(now.year, now.month, now.day);
-      _selectedTime = const TimeOfDay(hour: 23, minute: 59);
+      _selectedDate = null;
+      _selectedTime = null;
       _selectedMembers =
           _availableMembers.isNotEmpty ? [_availableMembers.first] : [];
       _selectedMilestoneId = null;
@@ -268,7 +267,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
   Future<void> _pickDate() async {
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate ?? DateTime.now(),
       firstDate: DateTime(2024),
       lastDate: DateTime(2035),
       title: 'Select Submission Date',
@@ -281,7 +280,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
   Future<void> _pickTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _selectedTime,
+      initialTime: _selectedTime ?? const TimeOfDay(hour: 23, minute: 59),
       title: 'Select Submission Time',
     );
     if (picked != null && mounted) {
@@ -322,20 +321,31 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
       return;
     }
 
+    if (_selectedDate == null || _selectedTime == null) {
+      PopUpPemberitahuanTeam.warning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a submission date and time.',
+      );
+      return;
+    }
+
     setState(() => _isSubmitting = true);
 
+    final selectedDate = _selectedDate!;
+    final selectedTime = _selectedTime!;
     final timeStr =
-        '${_selectedTime.hour.toString().padLeft(2, '0')}:${_selectedTime.minute.toString().padLeft(2, '0')} WIB';
+        '${selectedTime.hour.toString().padLeft(2, '0')}:${selectedTime.minute.toString().padLeft(2, '0')} WIB';
     final assignedNames = _selectedMembers.map((m) => m.name).join(', ');
     final primaryAvatarColor = _selectedMembers.first.avatarColor;
     final assignedColors = _selectedMembers.map((m) => m.avatarColor).toList();
     final primaryMemberId = _selectedMembers.isNotEmpty ? _selectedMembers.first.id : null;
     final fullDeadline = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      _selectedTime.hour,
-      _selectedTime.minute,
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
     );
     final daysDiff = fullDeadline.difference(DateTime.now()).inDays;
     final dueBadgeStr = daysDiff > 0 ? '${daysDiff}d' : '12h';
@@ -796,9 +806,12 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
   }
 
   Widget _buildDeadlineSection(BuildContext context) {
-    final dateText = DateFormat('EEE dd MMM yyyy').format(_selectedDate);
-    final timeText =
-        '${_selectedTime.hour.toString().padLeft(2, '0')}:${_selectedTime.minute.toString().padLeft(2, '0')} WIB';
+    final dateText = _selectedDate != null
+        ? DateFormat('EEE dd MMM yyyy').format(_selectedDate!)
+        : 'Select date...';
+    final timeText = _selectedTime != null
+        ? '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')} WIB'
+        : 'Select time...';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

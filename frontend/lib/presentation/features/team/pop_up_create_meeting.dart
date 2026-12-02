@@ -148,9 +148,9 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   late final TextEditingController _meetingUrlController;
   late final TextEditingController _descController;
   late bool _isTeamMeeting;
-  late DateTime _selectedDate;
-  late TimeOfDay _startTime;
-  late TimeOfDay _endTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _startTime;
+  TimeOfDay? _endTime;
   late bool _repeatWeekly;
   late bool _isAlertEnabled;
   bool _showAdditionalDetails = false;
@@ -170,10 +170,11 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
       _selectedDate = existing.date;
       _startTime = _parseTimeOfDay(existing.timeStart);
       final parsedEnd = _parseTimeOfDay(existing.timeEnd);
-      if (parsedEnd.hour == _startTime.hour && parsedEnd.minute == _startTime.minute) {
+      if (parsedEnd.hour == _startTime!.hour &&
+          parsedEnd.minute == _startTime!.minute) {
         _endTime = TimeOfDay(
-          hour: (_startTime.hour + 1) % 24,
-          minute: _startTime.minute,
+          hour: (_startTime!.hour + 1) % 24,
+          minute: _startTime!.minute,
         );
       } else {
         _endTime = parsedEnd;
@@ -189,17 +190,9 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
       _locationController = TextEditingController(text: widget.initialLocation);
       _meetingUrlController = TextEditingController();
       _descController = TextEditingController(text: widget.initialDescription);
-      _selectedDate = widget.initialDate ?? DateTime.now();
-      _startTime = widget.initialTime ??
-          TimeOfDay(
-            hour: (DateTime.now().hour + 1) % 24,
-            minute: 0,
-          );
-      _endTime = widget.initialEndTime ??
-          TimeOfDay(
-            hour: (_startTime.hour + 1) % 24,
-            minute: _startTime.minute,
-          );
+      _selectedDate = widget.initialDate;
+      _startTime = widget.initialTime;
+      _endTime = widget.initialEndTime;
       _repeatWeekly = widget.initialRepeatWeekly;
       _isTeamMeeting = widget.teamName != null && widget.teamName!.isNotEmpty;
       _teamController = TextEditingController(text: widget.teamName ?? '');
@@ -233,10 +226,13 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   }
 
   List<ScheduleModel> get _currentConflicts {
-    final startStr = _formatTime(_startTime).replaceAll(' WIB', '');
-    final endStr = _formatTime(_endTime).replaceAll(' WIB', '');
+    if (_selectedDate == null || _startTime == null || _endTime == null) {
+      return const [];
+    }
+    final startStr = _formatTime(_startTime!).replaceAll(' WIB', '');
+    final endStr = _formatTime(_endTime!).replaceAll(' WIB', '');
     return ScheduleRepository().findConflicts(
-      date: _selectedDate,
+      date: _selectedDate!,
       timeStart: startStr,
       timeEnd: endStr,
       excludeId: widget.existingSchedule?.id,
@@ -260,7 +256,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   Future<void> _pickDate() async {
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate ?? DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
       title: 'Select Meeting Date',
@@ -273,19 +269,23 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   Future<void> _pickStartTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _startTime,
+      initialTime: _startTime ?? const TimeOfDay(hour: 9, minute: 0),
       title: 'Select Start Time',
     );
     if (picked != null && mounted) {
       setState(() {
-        final durationHours = (_endTime.hour - _startTime.hour) % 24;
-        final durationMinutes = _endTime.minute - _startTime.minute;
+        final prevStart = _startTime;
+        final prevEnd = _endTime;
         _startTime = picked;
-        if (durationHours <= 0 && durationMinutes <= 0) {
-          _endTime = TimeOfDay(
-            hour: (picked.hour + 1) % 24,
-            minute: picked.minute,
-          );
+        if (prevStart != null && prevEnd != null) {
+          final durationHours = (prevEnd.hour - prevStart.hour) % 24;
+          final durationMinutes = prevEnd.minute - prevStart.minute;
+          if (durationHours <= 0 && durationMinutes <= 0) {
+            _endTime = TimeOfDay(
+              hour: (picked.hour + 1) % 24,
+              minute: picked.minute,
+            );
+          }
         }
       });
     }
@@ -294,7 +294,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   Future<void> _pickEndTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _endTime,
+      initialTime: _endTime ?? (_startTime ?? const TimeOfDay(hour: 10, minute: 0)),
       title: 'Select End Time (Estimated)',
     );
     if (picked != null && mounted) {
@@ -324,7 +324,18 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                 ? widget.teamName!.trim()
                 : null);
 
-    final scheduleDate = _selectedDate;
+    if (_selectedDate == null || _startTime == null || _endTime == null) {
+      PopUpPemberitahuan.teamWarning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a meeting date, start time, and end time.',
+      );
+      return;
+    }
+
+    final scheduleDate = _selectedDate!;
+    final startTime = _startTime!;
+    final endTime = _endTime!;
     final rawMeetingUrl = _meetingUrlController.text.trim();
     if (!ScheduleModel.isValidMeetingUrl(rawMeetingUrl)) {
       setState(() => _showAdditionalDetails = true);
@@ -356,8 +367,8 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
         clearMeetingUrl: meetingUrlVal == null,
         notes: _descController.text.trim(),
         date: scheduleDate,
-        timeStart: _formatTime(_startTime).replaceAll(' WIB', ''),
-        timeEnd: _formatTime(_endTime).replaceAll(' WIB', ''),
+        timeStart: _formatTime(startTime).replaceAll(' WIB', ''),
+        timeEnd: _formatTime(endTime).replaceAll(' WIB', ''),
         repeat: _repeatWeekly,
         teamName: teamNameValue,
         isAlertEnabled: _isAlertEnabled,
@@ -380,15 +391,15 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
         type: 'Meeting',
         status: ScheduleModel.calculateStatus(
           date: scheduleDate,
-          timeStart: _formatTime(_startTime).replaceAll(' WIB', ''),
-          timeEnd: _formatTime(_endTime).replaceAll(' WIB', ''),
+          timeStart: _formatTime(startTime).replaceAll(' WIB', ''),
+          timeEnd: _formatTime(endTime).replaceAll(' WIB', ''),
         ),
         location: location,
         meetingUrl: meetingUrlVal,
         notes: _descController.text.trim(),
         date: scheduleDate,
-        timeStart: _formatTime(_startTime).replaceAll(' WIB', ''),
-        timeEnd: _formatTime(_endTime).replaceAll(' WIB', ''),
+        timeStart: _formatTime(startTime).replaceAll(' WIB', ''),
+        timeEnd: _formatTime(endTime).replaceAll(' WIB', ''),
         repeat: _repeatWeekly,
         teamName: teamNameValue,
         isAlertEnabled: _isAlertEnabled,
@@ -595,12 +606,18 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                               const Icon(Icons.calendar_today_rounded, color: AppColors.textMuted, size: 18),
                               const SizedBox(width: 10),
                               Text(
-                                _formatDate(_selectedDate),
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                _selectedDate != null
+                                    ? _formatDate(_selectedDate!)
+                                    : 'Select date...',
+                                style: TextStyle(
+                                  color: _selectedDate != null
+                                      ? Colors.white
+                                      : AppColors.textMuted,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,
-                                  fontFeatures: [FontFeature.tabularFigures()],
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                             ],
@@ -643,13 +660,19 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    _formatTime(_startTime),
+                                    _startTime != null
+                                        ? _formatTime(_startTime!)
+                                        : 'Start time...',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
+                                    style: TextStyle(
+                                      color: _startTime != null
+                                          ? Colors.white
+                                          : AppColors.textMuted,
                                       fontSize: 14,
-                                      fontFeatures: [FontFeature.tabularFigures()],
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -681,13 +704,19 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    _formatTime(_endTime),
+                                    _endTime != null
+                                        ? _formatTime(_endTime!)
+                                        : 'End time...',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Colors.white,
+                                    style: TextStyle(
+                                      color: _endTime != null
+                                          ? Colors.white
+                                          : AppColors.textMuted,
                                       fontSize: 14,
-                                      fontFeatures: [FontFeature.tabularFigures()],
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
                                     ),
                                   ),
                                 ),
