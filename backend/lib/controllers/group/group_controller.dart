@@ -1014,6 +1014,16 @@ class GroupController {
         );
       }
 
+      final bool isAlertEnabled = body.containsKey('isAlertEnabled') ||
+              body.containsKey('is_alert_enabled')
+          ? ((body['isAlertEnabled'] ?? body['is_alert_enabled']) == true ||
+              (body['isAlertEnabled'] ?? body['is_alert_enabled'])
+                      ?.toString()
+                      .toLowerCase() ==
+                  'true' ||
+              (body['isAlertEnabled'] ?? body['is_alert_enabled']) == 1)
+          : true;
+
       final created = await GroupRepository.createMeeting(
         idGroup: idGroup,
         idUser: idUser,
@@ -1022,6 +1032,7 @@ class GroupController {
         startTime: startTime,
         platformLocation: location.isEmpty ? 'Online' : location,
         meetingUrl: meetingUrl,
+        isAlertEnabled: isAlertEnabled,
       );
 
       return Response(
@@ -1098,6 +1109,16 @@ class GroupController {
         }
       }
 
+      final bool? isAlertEnabled = body.containsKey('isAlertEnabled') ||
+              body.containsKey('is_alert_enabled')
+          ? ((body['isAlertEnabled'] ?? body['is_alert_enabled']) == true ||
+              (body['isAlertEnabled'] ?? body['is_alert_enabled'])
+                      ?.toString()
+                      .toLowerCase() ==
+                  'true' ||
+              (body['isAlertEnabled'] ?? body['is_alert_enabled']) == 1)
+          : null;
+
       final updated = await GroupRepository.updateMeeting(
         idGroup: idGroup,
         idMeeting: idMeeting,
@@ -1111,6 +1132,7 @@ class GroupController {
         meetingUrl: meetingUrl,
         clearMeetingUrl:
             hasMeetingUrlKey && (meetingUrl == null || meetingUrl.isEmpty),
+        isAlertEnabled: isAlertEnabled,
       );
 
       return Response.ok(

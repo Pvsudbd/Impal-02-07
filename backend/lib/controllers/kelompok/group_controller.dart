@@ -934,6 +934,22 @@ class GroupController {
         }
       }
 
+      if (body.containsKey('is_alert_enabled') ||
+          body.containsKey('isAlertEnabled')) {
+        final rawAlert = body['is_alert_enabled'] ?? body['isAlertEnabled'];
+        final isAlert = rawAlert == true ||
+            rawAlert == 1 ||
+            rawAlert?.toString().toLowerCase() == 'true';
+        final colCheck = await Database.query(
+          "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'meeting_schedule' AND column_name = 'is_alert_enabled' LIMIT 1",
+          {},
+        );
+        if (colCheck.rows.isNotEmpty) {
+          updates.add('is_alert_enabled = @isAlertEnabled');
+          params['isAlertEnabled'] = isAlert;
+        }
+      }
+
       if (updates.isNotEmpty) {
         final sql = '''
           UPDATE meeting_schedule
@@ -1266,6 +1282,22 @@ class GroupController {
 
       updates.add('updated_at = CURRENT_TIMESTAMP');
 
+      if (body.containsKey('is_alert_enabled') ||
+          body.containsKey('isAlertEnabled')) {
+        final rawAlert = body['is_alert_enabled'] ?? body['isAlertEnabled'];
+        final isAlert = rawAlert == true ||
+            rawAlert == 1 ||
+            rawAlert?.toString().toLowerCase() == 'true';
+        final colCheck = await Database.query(
+          "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'meeting_schedule' AND column_name = 'is_alert_enabled' LIMIT 1",
+          {},
+        );
+        if (colCheck.rows.isNotEmpty) {
+          updates.add('is_alert_enabled = @isAlertEnabled');
+          params['isAlertEnabled'] = isAlert;
+        }
+      }
+
       if (updates.isNotEmpty) {
         final sql = '''
           UPDATE group_task
@@ -1542,6 +1574,22 @@ class GroupController {
       if (deadline != null && deadline.isNotEmpty) {
         updates.add('deadline = @deadline::timestamptz');
         params['deadline'] = deadline;
+      }
+
+      if (body.containsKey('is_alert_enabled') ||
+          body.containsKey('isAlertEnabled')) {
+        final rawAlert = body['is_alert_enabled'] ?? body['isAlertEnabled'];
+        final isAlert = rawAlert == true ||
+            rawAlert == 1 ||
+            rawAlert?.toString().toLowerCase() == 'true';
+        final colCheck = await Database.query(
+          "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'meeting_schedule' AND column_name = 'is_alert_enabled' LIMIT 1",
+          {},
+        );
+        if (colCheck.rows.isNotEmpty) {
+          updates.add('is_alert_enabled = @isAlertEnabled');
+          params['isAlertEnabled'] = isAlert;
+        }
       }
 
       if (updates.isNotEmpty) {

@@ -194,6 +194,27 @@ class _TeamListContentViewState extends State<TeamListContentView> {
     if (mounted) setState(() {});
   }
 
+  void _toggleScheduleAlert(ScheduleModel item) {
+    final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
+    ScheduleRepository().updateSchedule(updated);
+    if (updated.teamName != null && updated.teamName!.trim().isNotEmpty) {
+      TeamTaskRepository().updateMeeting(updated.teamName!, updated);
+    }
+    PopUpPemberitahuan.show(
+      context,
+      title: updated.isAlertEnabled ? 'Schedule Alert Active' : 'Schedule Alert Muted',
+      message: updated.isAlertEnabled
+          ? 'Reminders enabled for "${updated.title}".'
+          : 'Reminders muted for "${updated.title}".',
+      icon: updated.isAlertEnabled
+          ? Icons.notifications_active_rounded
+          : Icons.notifications_off_outlined,
+      iconBgColor: updated.isAlertEnabled
+          ? PopUpPemberitahuan.positiveColor
+          : PopUpPemberitahuan.neutralColor,
+    );
+  }
+
   @override
   void dispose() {
     TeamRepository().teamsNotifier.removeListener(_onTeamsChanged);
@@ -269,6 +290,7 @@ class _TeamListContentViewState extends State<TeamListContentView> {
           onActionTap: _openSchedulePage,
           onAddScheduleTap: _openAddTeamSchedule,
           onEditSchedule: _openEditSchedule,
+          onToggleAlert: _toggleScheduleAlert,
         ),
         ongoingSection: _buildTeamsSection(),
       ),

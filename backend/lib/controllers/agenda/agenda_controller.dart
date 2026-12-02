@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:shelf/shelf.dart';
 import 'package:uuid/uuid.dart';
+import '../../models/agenda/agenda.dart';
 import '../../models/agenda/course_schedule.dart';
 import '../../models/agenda/personal_schedule.dart';
 import '../../models/course/course_model.dart';
@@ -201,6 +202,13 @@ class AgendaController {
 
       final idAgenda = _uuid.v4();
 
+      final isAlertEnabled = decoded.containsKey('isAlertEnabled') ||
+              decoded.containsKey('is_alert_enabled')
+          ? Agenda.parseAlertFlag(
+              decoded['isAlertEnabled'] ?? decoded['is_alert_enabled'],
+            )
+          : true;
+
       await CourseSchedule.create(
         idAgenda: idAgenda,
         idUser: idUser,
@@ -212,6 +220,7 @@ class AgendaController {
         day: day,
         room: room,
         meetingUrl: meetingUrl,
+        isAlertEnabled: isAlertEnabled,
       );
 
       final created = await CourseSchedule.findById(idAgenda, idUser);
@@ -369,6 +378,13 @@ class AgendaController {
         );
       }
 
+      final bool? isAlertEnabled = decoded.containsKey('isAlertEnabled') ||
+              decoded.containsKey('is_alert_enabled')
+          ? Agenda.parseAlertFlag(
+              decoded['isAlertEnabled'] ?? decoded['is_alert_enabled'],
+            )
+          : null;
+
       await CourseSchedule.update(
         idAgenda: idAgenda,
         idUser: idUser,
@@ -382,6 +398,7 @@ class AgendaController {
         meetingUrl: meetingUrl,
         clearMeetingUrl:
             hasMeetingUrlKey && (meetingUrl == null || meetingUrl.isEmpty),
+        isAlertEnabled: isAlertEnabled,
       );
 
       final updated = await CourseSchedule.findById(idAgenda, idUser);
@@ -627,6 +644,13 @@ class AgendaController {
 
       final idAgenda = _uuid.v4();
 
+      final isAlertEnabled = decoded.containsKey('isAlertEnabled') ||
+              decoded.containsKey('is_alert_enabled')
+          ? Agenda.parseAlertFlag(
+              decoded['isAlertEnabled'] ?? decoded['is_alert_enabled'],
+            )
+          : true;
+
       await PersonalSchedule.create(
         idAgenda: idAgenda,
         idUser: idUser,
@@ -637,6 +661,7 @@ class AgendaController {
         category: category.isEmpty ? 'Personal' : category,
         location: location,
         meetingUrl: meetingUrl,
+        isAlertEnabled: isAlertEnabled,
         notes: notes,
       );
 
@@ -789,6 +814,13 @@ class AgendaController {
         );
       }
 
+      final bool? isAlertEnabled = decoded.containsKey('isAlertEnabled') ||
+              decoded.containsKey('is_alert_enabled')
+          ? Agenda.parseAlertFlag(
+              decoded['isAlertEnabled'] ?? decoded['is_alert_enabled'],
+            )
+          : null;
+
       await PersonalSchedule.update(
         idAgenda: idAgenda,
         idUser: idUser,
@@ -801,6 +833,7 @@ class AgendaController {
         meetingUrl: meetingUrl,
         clearMeetingUrl:
             hasMeetingUrlKey && (meetingUrl == null || meetingUrl.isEmpty),
+        isAlertEnabled: isAlertEnabled,
         notes: notes,
       );
 

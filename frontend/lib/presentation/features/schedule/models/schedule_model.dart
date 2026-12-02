@@ -224,7 +224,16 @@ class ScheduleModel {
       'notes': notes,
       'meetingUrl': meetingUrl,
       'repeat': repeat,
+      'isAlertEnabled': isAlertEnabled,
     };
+  }
+
+  static bool parseAlertFlag(dynamic raw) {
+    if (raw == null) return true;
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    final s = raw.toString().trim().toLowerCase();
+    return s != 'false' && s != '0' && s != 'f';
   }
 
   factory ScheduleModel.fromMap(Map<String, dynamic> map) {
@@ -245,6 +254,9 @@ class ScheduleModel {
       notes: map['notes'],
       meetingUrl: map['meetingUrl'] ?? map['meeting_url'],
       repeat: map['repeat'] == true,
+      isAlertEnabled: parseAlertFlag(
+        map['isAlertEnabled'] ?? map['is_alert_enabled'],
+      ),
     );
   }
 

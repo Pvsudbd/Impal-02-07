@@ -6,6 +6,7 @@ class MeetingSchedule {
   DateTime _startTime;
   String _platformLocation;
   String? _meetingUrl;
+  bool _isAlertEnabled;
 
   MeetingSchedule({
     required String meetingId,
@@ -15,19 +16,29 @@ class MeetingSchedule {
     required DateTime startTime,
     required String platformLocation,
     String? meetingUrl,
+    bool isAlertEnabled = true,
   })  : _meetingId = meetingId,
         _groupId = groupId,
         _title = title,
         _description = description,
         _startTime = startTime,
         _platformLocation = platformLocation,
-        _meetingUrl = meetingUrl;
+        _meetingUrl = meetingUrl,
+        _isAlertEnabled = isAlertEnabled;
 
   factory MeetingSchedule.fromJson(Map<String, dynamic> json) {
     DateTime parseDate(dynamic val) {
       if (val == null) return DateTime.now();
       if (val is DateTime) return val;
       return DateTime.tryParse(val.toString()) ?? DateTime.now();
+    }
+
+    bool parseAlert(dynamic val) {
+      if (val == null) return true;
+      if (val is bool) return val;
+      if (val is num) return val != 0;
+      final s = val.toString().trim().toLowerCase();
+      return s != 'false' && s != '0' && s != 'f';
     }
 
     return MeetingSchedule(
@@ -38,6 +49,7 @@ class MeetingSchedule {
       startTime: parseDate(json['start_time']),
       platformLocation: json['platform_location']?.toString() ?? '',
       meetingUrl: (json['meeting_url'] ?? json['meetingUrl'])?.toString(),
+      isAlertEnabled: parseAlert(json['is_alert_enabled'] ?? json['isAlertEnabled']),
     );
   }
 
@@ -51,6 +63,8 @@ class MeetingSchedule {
       'platform_location': _platformLocation,
       'meeting_url': _meetingUrl,
       'meetingUrl': _meetingUrl,
+      'is_alert_enabled': _isAlertEnabled,
+      'isAlertEnabled': _isAlertEnabled,
     };
   }
 
@@ -61,6 +75,7 @@ class MeetingSchedule {
   DateTime get startTime => _startTime;
   String get platformLocation => _platformLocation;
   String? get meetingUrl => _meetingUrl;
+  bool get isAlertEnabled => _isAlertEnabled;
 
   set groupId(String val) => _groupId = val;
 

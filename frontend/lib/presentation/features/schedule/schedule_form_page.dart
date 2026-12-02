@@ -89,6 +89,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
       _notesController.text = s.notes ?? '';
       _selectedDate = s.date;
       _repeatWeekly = s.repeat;
+      _isAlertEnabled = s.isAlertEnabled;
       _startTime = _parseTime(s.timeStart, const TimeOfDay(hour: 9, minute: 30));
       _endTime = _parseTime(s.timeEnd, const TimeOfDay(hour: 11, minute: 30));
       _isTeamMeeting = (s.teamName != null && s.teamName!.isNotEmpty) ||
@@ -331,6 +332,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
             ? _notesController.text.trim()
             : null,
         repeat: _repeatWeekly,
+        isAlertEnabled: _isAlertEnabled,
       );
 
       final error = await ScheduleRepository().updateSchedule(updated);
@@ -386,6 +388,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
             ? _notesController.text.trim()
             : null,
         repeat: _repeatWeekly,
+        isAlertEnabled: _isAlertEnabled,
       );
 
       final error = await ScheduleRepository().addSchedule(newSchedule);

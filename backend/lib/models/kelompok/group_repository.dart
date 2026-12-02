@@ -160,6 +160,39 @@ class GroupRepository {
     ).join();
   }
 
+  static Future<String> _resolveGroupId(
+    String idGroupOrName,
+    String idUser, {
+    DbTransaction? tx,
+  }) async {
+    Future<QueryResult> run(String sql, Map<String, dynamic> params) =>
+        tx != null ? tx.query(sql, params) : Database.query(sql, params);
+
+    final byId = await run(
+      'SELECT id_group FROM "groups" WHERE id_group = :val LIMIT 1',
+      {'val': idGroupOrName},
+    );
+    if (byId.rows.isNotEmpty) {
+      return idGroupOrName;
+    }
+
+    final byMember = await run(
+      '''
+      SELECT g.id_group
+      FROM "groups" g
+      INNER JOIN group_member gm ON gm.id_group = g.id_group
+      WHERE gm.id_user = :idUser
+        AND (g.join_code = :val OR LOWER(g.group_name) = LOWER(:val))
+      LIMIT 1
+      ''',
+      {'idUser': idUser, 'val': idGroupOrName.trim()},
+    );
+    if (byMember.rows.isNotEmpty) {
+      return byMember.rows.first.assoc()['id_group'].toString();
+    }
+    return idGroupOrName;
+  }
+
   static Future<String> _requireMembership(
     String idGroup,
     String idUser, {
@@ -1544,15 +1577,66 @@ class GroupRepository {
 
   // ─── 5. MEETINGS (meeting_schedule) ───────────────────────────────────────
 
+  static bool _meetingAlertColumnAvailable = false;
+  static bool _meetingUrlColumnAvailable = false;
+
+  static Future<bool> _supportsMeetingAlertColumn() async {
+    if (_meetingAlertColumnAvailable) return true;
+    final res = await Database.query(
+      '''
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'meeting_schedule'
+        AND column_name = 'is_alert_enabled'
+      LIMIT 1
+      ''',
+      {},
+    );
+    if (res.rows.isNotEmpty) {
+      _meetingAlertColumnAvailable = true;
+    }
+    return _meetingAlertColumnAvailable;
+  }
+
+  static Future<bool> _supportsMeetingUrlColumn() async {
+    if (_meetingUrlColumnAvailable) return true;
+    final res = await Database.query(
+      '''
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'meeting_schedule'
+        AND column_name = 'meeting_url'
+      LIMIT 1
+      ''',
+      {},
+    );
+    if (res.rows.isNotEmpty) {
+      _meetingUrlColumnAvailable = true;
+    }
+    return _meetingUrlColumnAvailable;
+  }
+
+  static bool _parseAlertFlag(dynamic raw) {
+    if (raw == null) return true;
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    final s = raw.toString().trim().toLowerCase();
+    return s != 'false' && s != '0' && s != 'f';
+  }
+
   static Future<List<Map<String, dynamic>>> listMeetings(
     String idGroup,
     String idUser,
   ) async {
     await _requireMembership(idGroup, idUser);
+    final hasAlertCol = await _supportsMeetingAlertColumn();
+    final selectCols = hasAlertCol
+        ? 'id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, is_alert_enabled, created_at'
+        : 'id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, created_at';
 
     final res = await Database.query(
       '''
-      SELECT id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, created_at
+      SELECT $selectCols
       FROM meeting_schedule
       WHERE id_group = :idGroup
       ORDER BY start_time ASC
@@ -1562,6 +1646,9 @@ class GroupRepository {
 
     return res.rows.map((r) {
       final row = r.assoc();
+      final isAlert = _parseAlertFlag(
+        hasAlertCol ? row['is_alert_enabled'] : null,
+      );
       return {
         'idMeeting': row['id_meeting']?.toString() ?? '',
         'idGroup': row['id_group']?.toString() ?? '',
@@ -1571,6 +1658,10 @@ class GroupRepository {
         'platformLocation': row['platform_location']?.toString() ?? '',
         'meetingUrl': row['meeting_url']?.toString(),
         'meeting_url': row['meeting_url']?.toString(),
+        if (hasAlertCol) ...{
+          'isAlertEnabled': isAlert,
+          'is_alert_enabled': isAlert,
+        },
         'createdAt': _parseIso(row['created_at']),
       };
     }).toList();
@@ -1584,6 +1675,7 @@ class GroupRepository {
     required DateTime startTime,
     required String platformLocation,
     String? meetingUrl,
+    bool isAlertEnabled = true,
   }) async {
     await _requireMembership(idGroup, idUser);
     final idMeeting = _uuid.v4();
@@ -1593,26 +1685,50 @@ class GroupRepository {
         : (rawMeetingUrl.length > 255
             ? rawMeetingUrl.substring(0, 255)
             : rawMeetingUrl);
+    final hasAlertCol = await _supportsMeetingAlertColumn();
 
-    await Database.query(
-      '''
-      INSERT INTO meeting_schedule (
-        id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, created_at
-      )
-      VALUES (
-        :idMeeting, :idGroup, :meetingTitle, :description, :startTime::timestamp, :platformLocation, :meetingUrl, NOW()
-      )
-      ''',
-      {
-        'idMeeting': idMeeting,
-        'idGroup': idGroup,
-        'meetingTitle': meetingTitle.trim(),
-        'description': description.trim(),
-        'startTime': startTime.toIso8601String(),
-        'platformLocation': platformLocation.trim(),
-        'meetingUrl': safeMeetingUrl,
-      },
-    );
+    if (hasAlertCol) {
+      await Database.query(
+        '''
+        INSERT INTO meeting_schedule (
+          id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, is_alert_enabled, created_at
+        )
+        VALUES (
+          :idMeeting, :idGroup, :meetingTitle, :description, :startTime::timestamp, :platformLocation, :meetingUrl, :isAlertEnabled, NOW()
+        )
+        ''',
+        {
+          'idMeeting': idMeeting,
+          'idGroup': idGroup,
+          'meetingTitle': meetingTitle.trim(),
+          'description': description.trim(),
+          'startTime': startTime.toIso8601String(),
+          'platformLocation': platformLocation.trim(),
+          'meetingUrl': safeMeetingUrl,
+          'isAlertEnabled': isAlertEnabled,
+        },
+      );
+    } else {
+      await Database.query(
+        '''
+        INSERT INTO meeting_schedule (
+          id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, created_at
+        )
+        VALUES (
+          :idMeeting, :idGroup, :meetingTitle, :description, :startTime::timestamp, :platformLocation, :meetingUrl, NOW()
+        )
+        ''',
+        {
+          'idMeeting': idMeeting,
+          'idGroup': idGroup,
+          'meetingTitle': meetingTitle.trim(),
+          'description': description.trim(),
+          'startTime': startTime.toIso8601String(),
+          'platformLocation': platformLocation.trim(),
+          'meetingUrl': safeMeetingUrl,
+        },
+      );
+    }
 
     final all = await listMeetings(idGroup, idUser);
     return all.firstWhere((m) => m['idMeeting'] == idMeeting);
@@ -1628,12 +1744,14 @@ class GroupRepository {
     String? platformLocation,
     String? meetingUrl,
     bool clearMeetingUrl = false,
+    bool? isAlertEnabled,
   }) async {
-    await _requireMembership(idGroup, idUser);
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    await _requireMembership(resolvedGroupId, idUser);
 
     final existing = await Database.query(
       'SELECT id_meeting FROM meeting_schedule WHERE id_meeting = :idMeeting AND id_group = :idGroup LIMIT 1',
-      {'idMeeting': idMeeting, 'idGroup': idGroup},
+      {'idMeeting': idMeeting, 'idGroup': resolvedGroupId},
     );
     if (existing.rows.isEmpty) {
       throw GroupNotFoundException('Jadwal rapat tidak ditemukan.');
@@ -1642,7 +1760,7 @@ class GroupRepository {
     final updates = <String>[];
     final params = <String, dynamic>{
       'idMeeting': idMeeting,
-      'idGroup': idGroup,
+      'idGroup': resolvedGroupId,
     };
 
     if (meetingTitle != null) {
@@ -1661,17 +1779,24 @@ class GroupRepository {
       updates.add('platform_location = :platformLocation');
       params['platformLocation'] = platformLocation.trim();
     }
-    if (clearMeetingUrl) {
-      updates.add('meeting_url = NULL');
-    } else if (meetingUrl != null) {
-      final trimmedUrl = meetingUrl.trim();
-      if (trimmedUrl.isEmpty) {
+    if ((clearMeetingUrl || meetingUrl != null) &&
+        await _supportsMeetingUrlColumn()) {
+      if (clearMeetingUrl) {
         updates.add('meeting_url = NULL');
-      } else {
-        updates.add('meeting_url = :meetingUrl');
-        params['meetingUrl'] =
-            trimmedUrl.length > 255 ? trimmedUrl.substring(0, 255) : trimmedUrl;
+      } else if (meetingUrl != null) {
+        final trimmedUrl = meetingUrl.trim();
+        if (trimmedUrl.isEmpty) {
+          updates.add('meeting_url = NULL');
+        } else {
+          updates.add('meeting_url = :meetingUrl');
+          params['meetingUrl'] =
+              trimmedUrl.length > 255 ? trimmedUrl.substring(0, 255) : trimmedUrl;
+        }
       }
+    }
+    if (isAlertEnabled != null && await _supportsMeetingAlertColumn()) {
+      updates.add('is_alert_enabled = :isAlertEnabled');
+      params['isAlertEnabled'] = isAlertEnabled;
     }
 
     if (updates.isNotEmpty) {
@@ -1681,7 +1806,7 @@ class GroupRepository {
       );
     }
 
-    final all = await listMeetings(idGroup, idUser);
+    final all = await listMeetings(resolvedGroupId, idUser);
     return all.firstWhere((m) => m['idMeeting'] == idMeeting);
   }
 

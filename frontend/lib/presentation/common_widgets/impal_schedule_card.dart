@@ -129,15 +129,19 @@ class ImpalScheduleCard extends StatelessWidget {
                             const SizedBox(width: 8),
                             // Bell Icon Button (accessible touch target)
                             InkWell(
+                              key: ValueKey('schedule_card_bell_btn_${schedule.id}'),
                               onTap: onToggleAlert,
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(8),
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 6,
+                                ),
                                 child: Icon(
                                   schedule.isAlertEnabled
                                       ? Icons.notifications_active_rounded
                                       : Icons.notifications_off_outlined,
-                                  size: 14,
+                                  size: 15,
                                   color: bellColor,
                                 ),
                               ),

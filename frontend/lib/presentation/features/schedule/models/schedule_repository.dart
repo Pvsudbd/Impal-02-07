@@ -11,11 +11,44 @@ class ScheduleRepository {
   ScheduleRepository._internal();
 
   static const String _storageKey = 'saved_schedules_v1';
+  static const String _mutedIdsStorageKey = 'muted_schedule_ids_v1';
 
   final ValueNotifier<List<ScheduleModel>> schedulesNotifier =
       ValueNotifier<List<ScheduleModel>>(_defaultSchedules);
 
+  final Set<String> _mutedScheduleIds = {};
+  bool _mutedIdsLoaded = false;
   bool _initialized = false;
+
+  Future<void> _ensureMutedIdsLoaded() async {
+    if (_mutedIdsLoaded) return;
+    _mutedIdsLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList(_mutedIdsStorageKey) ?? const [];
+      _mutedScheduleIds
+        ..clear()
+        ..addAll(saved);
+    } catch (_) {}
+  }
+
+  bool isLocallyMuted(String id) => _mutedScheduleIds.contains(id);
+
+  Future<void> setLocalAlertState(String id, bool isAlertEnabled) async {
+    await _ensureMutedIdsLoaded();
+    if (isAlertEnabled) {
+      _mutedScheduleIds.remove(id);
+    } else {
+      _mutedScheduleIds.add(id);
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        _mutedIdsStorageKey,
+        _mutedScheduleIds.toList(),
+      );
+    } catch (_) {}
+  }
 
   Future<String?> _getToken() async {
     try {
@@ -28,6 +61,7 @@ class ScheduleRepository {
 
   /// Sinkronisasi data jadwal terbaru dari Backend API
   Future<void> fetchSchedulesFromApi() async {
+    await _ensureMutedIdsLoaded();
     final token = await _getToken();
     if (token == null || token.isEmpty) return;
 
@@ -37,12 +71,22 @@ class ScheduleRepository {
         final List<dynamic> rawList = response['data'];
         final currentMap = {for (final s in schedulesNotifier.value) s.id: s};
         final agendaList = rawList.map((item) {
-          final m = ScheduleModel.fromMap(item as Map<String, dynamic>);
+          final rawMap = item as Map<String, dynamic>;
+          var m = ScheduleModel.fromMap(rawMap);
           final existing = currentMap[m.id];
-          if (existing?.teamName != null &&
-              existing!.teamName!.isNotEmpty &&
+          final serverHasAlert = rawMap.containsKey('isAlertEnabled') ||
+              rawMap.containsKey('is_alert_enabled');
+          if (!serverHasAlert) {
+            final fallbackAlert = _mutedIdsLoaded
+                ? !isLocallyMuted(m.id)
+                : (existing?.isAlertEnabled ?? true);
+            m = m.copyWith(isAlertEnabled: fallbackAlert);
+          }
+          if (existing != null &&
+              existing.teamName != null &&
+              existing.teamName!.isNotEmpty &&
               (m.teamName == null || m.teamName!.isEmpty)) {
-            return m.copyWith(teamName: existing.teamName);
+            m = m.copyWith(teamName: existing.teamName);
           }
           return m;
         }).toList();
@@ -76,10 +120,12 @@ class ScheduleRepository {
 
   Future<void> init() async {
     if (_initialized) {
+      await _ensureMutedIdsLoaded();
       await fetchSchedulesFromApi();
       return;
     }
     _initialized = true;
+    await _ensureMutedIdsLoaded();
 
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_storageKey);
@@ -150,18 +196,26 @@ class ScheduleRepository {
         'notes': item.notes ?? '',
         'meetingUrl': item.meetingUrl ?? '',
         'meeting_url': item.meetingUrl ?? '',
+        'isAlertEnabled': item.isAlertEnabled,
+        'is_alert_enabled': item.isAlertEnabled,
         if (item.teamName != null && item.teamName!.isNotEmpty) 'teamName': item.teamName,
       };
 
       final response = await ApiClient.post('/api/agenda', body, token: token);
       if (response['status'] == 'success') {
         if (response['data'] is Map<String, dynamic>) {
-          var serverItem = ScheduleModel.fromMap(response['data'] as Map<String, dynamic>);
+          final resMap = response['data'] as Map<String, dynamic>;
+          var serverItem = ScheduleModel.fromMap(resMap);
           if (item.teamName != null && item.teamName!.isNotEmpty) {
             serverItem = serverItem.copyWith(teamName: item.teamName);
           }
           if (!serverItem.hasMeetingUrl && item.hasMeetingUrl) {
             serverItem = serverItem.copyWith(meetingUrl: item.meetingUrl);
+          }
+          final serverHasAlert = resMap.containsKey('isAlertEnabled') ||
+              resMap.containsKey('is_alert_enabled');
+          if (!serverHasAlert) {
+            serverItem = serverItem.copyWith(isAlertEnabled: item.isAlertEnabled);
           }
           final updatedList = List<ScheduleModel>.from(schedulesNotifier.value);
           final idx = updatedList.indexWhere((s) => s.id == item.id);
@@ -198,7 +252,20 @@ class ScheduleRepository {
     }
   }
 
+  Future<void> syncScheduleLocally(ScheduleModel item) async {
+    await setLocalAlertState(item.id, item.isAlertEnabled);
+    final current = List<ScheduleModel>.from(schedulesNotifier.value);
+    final idx = current.indexWhere((s) => s.id == item.id);
+    if (idx != -1) {
+      current[idx] = item;
+      schedulesNotifier.value = current;
+      await _persist();
+    }
+  }
+
   Future<String?> updateSchedule(ScheduleModel item) async {
+    await setLocalAlertState(item.id, item.isAlertEnabled);
+
     // 1. Optimistic update tampilan lokal (simpan snapshot untuk rollback)
     final previousList = List<ScheduleModel>.from(schedulesNotifier.value);
     final current = List<ScheduleModel>.from(previousList);
@@ -209,9 +276,25 @@ class ScheduleRepository {
       await _persist();
     }
 
+    final isTeamMeeting =
+        item.teamName != null && item.teamName!.trim().isNotEmpty;
+
     // 2. Kirim update ke Backend API & PostgreSQL
     final token = await _getToken();
-    if (token == null || token.isEmpty) return null;
+    if (token == null || token.isEmpty) {
+      if (isTeamMeeting) {
+        await TeamTaskRepository().updateMeeting(item.teamName!, item);
+      }
+      return null;
+    }
+
+    if (isTeamMeeting) {
+      try {
+        await TeamTaskRepository().updateMeeting(item.teamName!, item);
+      } catch (e) {
+        debugPrint('[SCHEDULE_REPO] updateSchedule team meeting error: $e');
+      }
+    }
 
     try {
       String dayName(DateTime dt) {
@@ -239,18 +322,26 @@ class ScheduleRepository {
         'notes': item.notes ?? '',
         'meetingUrl': item.meetingUrl ?? '',
         'meeting_url': item.meetingUrl ?? '',
+        'isAlertEnabled': item.isAlertEnabled,
+        'is_alert_enabled': item.isAlertEnabled,
         if (item.teamName != null && item.teamName!.isNotEmpty) 'teamName': item.teamName,
       };
 
       final response = await ApiClient.put('/api/agenda/${item.id}', body, token: token);
       if (response['status'] == 'success') {
         if (response['data'] is Map<String, dynamic>) {
-          var serverItem = ScheduleModel.fromMap(response['data'] as Map<String, dynamic>);
+          final resMap = response['data'] as Map<String, dynamic>;
+          var serverItem = ScheduleModel.fromMap(resMap);
           if (item.teamName != null && item.teamName!.isNotEmpty) {
             serverItem = serverItem.copyWith(teamName: item.teamName);
           }
           if (!serverItem.hasMeetingUrl && item.hasMeetingUrl) {
             serverItem = serverItem.copyWith(meetingUrl: item.meetingUrl);
+          }
+          final serverHasAlert = resMap.containsKey('isAlertEnabled') ||
+              resMap.containsKey('is_alert_enabled');
+          if (!serverHasAlert) {
+            serverItem = serverItem.copyWith(isAlertEnabled: item.isAlertEnabled);
           }
           final updatedList = List<ScheduleModel>.from(schedulesNotifier.value);
           final idx = updatedList.indexWhere((s) => s.id == item.id);
@@ -260,13 +351,17 @@ class ScheduleRepository {
             await _persist();
           }
         }
-        if (item.teamName != null && item.teamName!.trim().isNotEmpty) {
-          try {
-            await TeamTaskRepository().updateMeeting(item.teamName!, item);
-          } catch (e) {
-            debugPrint('[SCHEDULE_REPO] updateSchedule delegate error: $e');
-          }
-        }
+        return null;
+      }
+
+      // Team meetings live in `meeting_schedule` (not `agenda`), so 404 on
+      // `/api/agenda/<id>` must NOT roll back a team meeting update.
+      // Likewise, local seed/offline schedules (`sch_*`) may not exist on the
+      // server yet; keep the local edit instead of blocking the user from saving.
+      final rawMsg = (response['message'] ?? '').toString().toLowerCase();
+      final isNotFound =
+          rawMsg.contains('tidak ditemukan') || rawMsg.contains('not found');
+      if (isTeamMeeting || (isNotFound && item.id.startsWith('sch_'))) {
         return null;
       }
 
@@ -278,6 +373,9 @@ class ScheduleRepository {
       );
     } catch (e) {
       debugPrint('[SCHEDULE_REPO] updateSchedule API error: $e');
+      if (isTeamMeeting) {
+        return null;
+      }
       schedulesNotifier.value = previousList;
       await _persist();
       return 'Unable to connect to server. Changes were reverted.';

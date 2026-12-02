@@ -17,6 +17,8 @@ class CourseSchedule extends Agenda {
     required super.agendaType,
     super.location = '',
     super.meetingUrl,
+    super.isAlertEnabled = true,
+    super.hasAlertColumn = true,
     required this.idCourse,
     required this.courseName,
     required this.day,
@@ -68,6 +70,8 @@ class CourseSchedule extends Agenda {
       room: row['room']?.toString() ?? '',
       location: row['room']?.toString() ?? '',
       meetingUrl: row['meeting_url']?.toString(),
+      isAlertEnabled: Agenda.parseAlertFlag(row['is_alert_enabled']),
+      hasAlertColumn: row.containsKey('is_alert_enabled'),
     );
   }
 
@@ -95,6 +99,10 @@ class CourseSchedule extends Agenda {
       'location': room,
       'meetingUrl': meetingUrl,
       'meeting_url': meetingUrl,
+      if (hasAlertColumn) ...{
+        'isAlertEnabled': isAlertEnabled,
+        'is_alert_enabled': isAlertEnabled,
+      },
       'repeat': true,
     };
   }
@@ -138,8 +146,12 @@ class CourseSchedule extends Agenda {
 
   // Database operations
   static Future<List<CourseSchedule>> findByUser(String idUser) async {
-    const sql = '''
-      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,
+    final hasAlertCol = await Agenda.supportsAlertColumn();
+    final selectCols = hasAlertCol
+        ? 'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url, a.is_alert_enabled,'
+        : 'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,';
+    final sql = '''
+      SELECT $selectCols
              cs.id_course, COALESCE(c.course_name, a.title) AS course_name,
              cs.day, cs.room
       FROM agenda a
@@ -167,8 +179,12 @@ class CourseSchedule extends Agenda {
       findByUser(idStudent);
 
   static Future<CourseSchedule?> findById(String idAgenda, String idUser) async {
-    const sql = '''
-      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,
+    final hasAlertCol = await Agenda.supportsAlertColumn();
+    final selectCols = hasAlertCol
+        ? 'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url, a.is_alert_enabled,'
+        : 'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,';
+    final sql = '''
+      SELECT $selectCols
              cs.id_course, COALESCE(c.course_name, a.title) AS course_name,
              cs.day, cs.room
       FROM agenda a
@@ -238,6 +254,7 @@ class CourseSchedule extends Agenda {
     required String day,
     required String room,
     String? meetingUrl,
+    bool isAlertEnabled = true,
   }) async {
     final agendaTitle = title.trim().length > 150
         ? title.trim().substring(0, 150)
@@ -265,20 +282,39 @@ class CourseSchedule extends Agenda {
         courseName: effectiveCourseName,
       );
 
-      await tx.query(
-        '''
-        INSERT INTO agenda (id_agenda, id_user, title, start_time, end_time, agenda_type, meeting_url, created_at, updated_at)
-        VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'COURSE', :meetingUrl, NOW(), NOW())
-        ''',
-        {
-          'idAgenda': idAgenda,
-          'idUser': idUser,
-          'title': agendaTitle,
-          'startTime': startTime,
-          'endTime': endTime,
-          'meetingUrl': safeMeetingUrl,
-        },
-      );
+      final hasAlertCol = await Agenda.supportsAlertColumn(tx: tx);
+      if (hasAlertCol) {
+        await tx.query(
+          '''
+          INSERT INTO agenda (id_agenda, id_user, title, start_time, end_time, agenda_type, meeting_url, is_alert_enabled, created_at, updated_at)
+          VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'COURSE', :meetingUrl, :isAlertEnabled, NOW(), NOW())
+          ''',
+          {
+            'idAgenda': idAgenda,
+            'idUser': idUser,
+            'title': agendaTitle,
+            'startTime': startTime,
+            'endTime': endTime,
+            'meetingUrl': safeMeetingUrl,
+            'isAlertEnabled': isAlertEnabled,
+          },
+        );
+      } else {
+        await tx.query(
+          '''
+          INSERT INTO agenda (id_agenda, id_user, title, start_time, end_time, agenda_type, meeting_url, created_at, updated_at)
+          VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'COURSE', :meetingUrl, NOW(), NOW())
+          ''',
+          {
+            'idAgenda': idAgenda,
+            'idUser': idUser,
+            'title': agendaTitle,
+            'startTime': startTime,
+            'endTime': endTime,
+            'meetingUrl': safeMeetingUrl,
+          },
+        );
+      }
 
       await tx.query(
         '''
@@ -308,6 +344,7 @@ class CourseSchedule extends Agenda {
     String? room,
     String? meetingUrl,
     bool clearMeetingUrl = false,
+    bool? isAlertEnabled,
   }) async {
     // BOLA / IDOR Protection: verify ownership before update
     final existing = await findById(idAgenda, idUser);
@@ -354,18 +391,25 @@ class CourseSchedule extends Agenda {
         agendaUpdates.add('end_time = :endTime::time');
         agendaParams['endTime'] = endTime;
       }
-      if (clearMeetingUrl) {
-        agendaUpdates.add('meeting_url = NULL');
-      } else if (meetingUrl != null) {
-        final trimmedUrl = meetingUrl.trim();
-        if (trimmedUrl.isEmpty) {
+      if ((clearMeetingUrl || meetingUrl != null) &&
+          await Agenda.supportsMeetingUrlColumn(tx: tx)) {
+        if (clearMeetingUrl) {
           agendaUpdates.add('meeting_url = NULL');
-        } else {
-          agendaUpdates.add('meeting_url = :meetingUrl');
-          agendaParams['meetingUrl'] = trimmedUrl.length > 255
-              ? trimmedUrl.substring(0, 255)
-              : trimmedUrl;
+        } else if (meetingUrl != null) {
+          final trimmedUrl = meetingUrl.trim();
+          if (trimmedUrl.isEmpty) {
+            agendaUpdates.add('meeting_url = NULL');
+          } else {
+            agendaUpdates.add('meeting_url = :meetingUrl');
+            agendaParams['meetingUrl'] = trimmedUrl.length > 255
+                ? trimmedUrl.substring(0, 255)
+                : trimmedUrl;
+          }
         }
+      }
+      if (isAlertEnabled != null && await Agenda.supportsAlertColumn(tx: tx)) {
+        agendaUpdates.add('is_alert_enabled = :isAlertEnabled');
+        agendaParams['isAlertEnabled'] = isAlertEnabled;
       }
 
       if (agendaUpdates.isNotEmpty) {

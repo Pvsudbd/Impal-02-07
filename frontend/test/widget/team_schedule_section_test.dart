@@ -14,10 +14,10 @@ void main() {
   group('TeamScheduleSection Card Width Tests', () {
     late ScheduleRepository repository;
 
-    setUp(() {
+    setUp(() async {
       SharedPreferences.setMockInitialValues({});
       repository = ScheduleRepository();
-      repository.init();
+      await repository.init();
     });
 
     testWidgets('Multiple schedule cards in TeamScheduleSection use SnapPeek width to show neighbor',

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
 import '../../schedule/models/schedule_model.dart';
+import '../../schedule/models/schedule_repository.dart';
 import '../../task/models/task_item_model.dart';
 import '../../task/models/task_repository.dart';
 import 'team_milestone_model.dart';
@@ -233,6 +234,19 @@ class TeamTaskRepository with ChangeNotifier {
               ? rawMeetingUrl
               : (isUrlLocation ? loc : null);
 
+          final existingCached = (_teamMeetings[teamCode.trim()] ?? [])
+              .where((m) => m.id == idMeeting)
+              .firstOrNull;
+          final serverHasAlert = row.containsKey('isAlertEnabled') ||
+              row.containsKey('is_alert_enabled');
+          final resolvedAlert = serverHasAlert
+              ? ScheduleModel.parseAlertFlag(
+                  row['isAlertEnabled'] ?? row['is_alert_enabled'],
+                )
+              : (existingCached != null
+                  ? existingCached.isAlertEnabled
+                  : !ScheduleRepository().isLocallyMuted(idMeeting));
+
           fetched.add(
             ScheduleModel(
               id: idMeeting,
@@ -247,6 +261,7 @@ class TeamTaskRepository with ChangeNotifier {
               timeEnd: timeEnd,
               timeZone: 'WIB',
               repeat: false,
+              isAlertEnabled: resolvedAlert,
             ),
           );
         }
@@ -302,6 +317,8 @@ class TeamTaskRepository with ChangeNotifier {
                   : 'Online / Google Meet'),
           'meeting_url': meeting.meetingUrl ?? '',
           'meetingUrl': meeting.meetingUrl ?? '',
+          'is_alert_enabled': meeting.isAlertEnabled,
+          'isAlertEnabled': meeting.isAlertEnabled,
         };
         await ApiClient.post(
           '/api/groups/$encodedCode/meetings',
@@ -318,23 +335,55 @@ class TeamTaskRepository with ChangeNotifier {
   Future<void> updateMeeting(String teamCode, ScheduleModel meeting) async {
     init();
     final cleanCode = teamCode.trim();
-    final list = List<ScheduleModel>.from(_teamMeetings[cleanCode] ?? []);
-    final idx = list.indexWhere((m) => m.id == meeting.id);
-    if (idx != -1) {
-      list[idx] = meeting;
-      _teamMeetings[cleanCode] = list;
-      if (meeting.teamName != null &&
-          meeting.teamName!.trim().isNotEmpty &&
-          meeting.teamName!.trim() != cleanCode) {
-        _teamMeetings[meeting.teamName!.trim()] = list;
+    final teams = TeamRepository().teams;
+    final matchedTeam = teams.where((t) {
+      final lower = cleanCode.toLowerCase();
+      final nameLower = (meeting.teamName ?? '').trim().toLowerCase();
+      return t.id == cleanCode ||
+          (t.inviteCode != null && t.inviteCode == cleanCode) ||
+          t.name.trim().toLowerCase() == lower ||
+          (nameLower.isNotEmpty && t.name.trim().toLowerCase() == nameLower);
+    }).firstOrNull;
+
+    final candidateKeys = <String>{
+      if (cleanCode.isNotEmpty) cleanCode,
+      if (meeting.teamName != null && meeting.teamName!.trim().isNotEmpty)
+        meeting.teamName!.trim(),
+      if (matchedTeam != null) matchedTeam.id,
+      if (matchedTeam?.inviteCode != null &&
+          matchedTeam!.inviteCode!.trim().isNotEmpty)
+        matchedTeam.inviteCode!.trim(),
+      if (matchedTeam != null && matchedTeam.name.trim().isNotEmpty)
+        matchedTeam.name.trim(),
+    };
+
+    // Update any cached list that either matches a candidate key or already holds this meeting ID.
+    var updatedAny = false;
+    for (final entry in _teamMeetings.entries.toList()) {
+      final list = List<ScheduleModel>.from(entry.value);
+      final idx = list.indexWhere((m) => m.id == meeting.id);
+      if (idx != -1) {
+        list[idx] = meeting;
+        _teamMeetings[entry.key] = list;
+        updatedAny = true;
+      } else if (candidateKeys.contains(entry.key)) {
+        list.insert(0, meeting);
+        _teamMeetings[entry.key] = list;
+        updatedAny = true;
       }
-      notifyListeners();
     }
+    if (!updatedAny && cleanCode.isNotEmpty) {
+      _teamMeetings[cleanCode] = [meeting];
+    }
+    notifyListeners();
+
+    await ScheduleRepository().syncScheduleLocally(meeting);
 
     final token = await _getToken();
     if (token != null && token.isNotEmpty) {
       try {
-        final encodedCode = Uri.encodeComponent(cleanCode);
+        final targetGroupId = matchedTeam?.id ?? cleanCode;
+        final encodedCode = Uri.encodeComponent(targetGroupId);
         final startDt = meeting.startDateTime ?? meeting.date;
         final body = {
           'id_meeting': meeting.id,
@@ -347,6 +396,8 @@ class TeamTaskRepository with ChangeNotifier {
                   : 'Online / Google Meet'),
           'meeting_url': meeting.meetingUrl ?? '',
           'meetingUrl': meeting.meetingUrl ?? '',
+          'is_alert_enabled': meeting.isAlertEnabled,
+          'isAlertEnabled': meeting.isAlertEnabled,
         };
         await ApiClient.put(
           '/api/groups/$encodedCode/meetings/${Uri.encodeComponent(meeting.id)}',
