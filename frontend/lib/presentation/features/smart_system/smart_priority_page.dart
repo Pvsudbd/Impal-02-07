@@ -415,7 +415,7 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
                     onTap: () => _onTaskCardTap(filteredItems[i]),
                   ),
             ],
-            KeyboardBottomSpacer(minHeight: context.rSpacing(96)),
+            KeyboardBottomSpacer(minHeight: context.rSpacing(116)),
           ],
         ),
       ),

@@ -620,7 +620,7 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                       isFirstGroup: index == 0,
                     );
                   }),
-                KeyboardBottomSpacer(minHeight: context.rSpacing(96)),
+                KeyboardBottomSpacer(minHeight: context.rSpacing(116)),
               ],
             ),
           ),

@@ -24,7 +24,7 @@ class HomeParallaxScroll extends StatefulWidget {
     this.scrollViewKey,
     this.parallaxLayerKey = const ValueKey('home_schedule_parallax_layer'),
     this.foregroundSheetKey = const ValueKey('home_ongoing_foreground_sheet'),
-    this.foregroundPadding = const EdgeInsets.fromLTRB(20, 12, 20, 96),
+    this.foregroundPadding = const EdgeInsets.fromLTRB(20, 12, 20, 116),
     this.physics = const AlwaysScrollableScrollPhysics(),
     this.controller,
   });

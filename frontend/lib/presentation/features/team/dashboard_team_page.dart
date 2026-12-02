@@ -1548,6 +1548,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
                 )
               : const SizedBox.shrink(),
         ),
+        const SizedBox(height: 116),
       ],
     );
   }

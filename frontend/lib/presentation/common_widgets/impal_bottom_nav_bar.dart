@@ -597,16 +597,37 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
         widget.currentTab.clamp(0, ImpalBottomNavBar._totalDockSlots - 1);
 
     return RepaintBoundary(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          horizontalMargin,
-          4.0,
-          horizontalMargin,
-          bottomMargin,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      AppColors.bgPrimary.withValues(alpha: 0.0),
+                      AppColors.bgPrimary.withValues(alpha: 0.88),
+                      AppColors.bgPrimary,
+                    ],
+                    stops: const [0.0, 0.45, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              horizontalMargin,
+              22.0,
+              horizontalMargin,
+              bottomMargin,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
             Expanded(
               child: _DockedBottomNavCard(
                 currentTab: safeTab,
@@ -639,6 +660,8 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
             ),
           ],
         ),
+      ),
+        ],
       ),
     );
   }

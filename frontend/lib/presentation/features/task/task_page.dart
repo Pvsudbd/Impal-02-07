@@ -799,9 +799,9 @@ class _TaskContentViewState extends State<TaskContentView> {
                 ),
             ],
 
-            // Bottom clearance for the scooped navigation bar & software keyboard
+            // Bottom clearance for the floating navigation bar & software keyboard
             KeyboardBottomSpacer(
-              minHeight: context.rSpacing(100),
+              minHeight: context.rSpacing(116),
               extraInsetPadding: context.rSpacing(24),
             ),
           ],

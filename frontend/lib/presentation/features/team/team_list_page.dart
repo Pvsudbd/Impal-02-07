@@ -486,6 +486,7 @@ class _TeamListContentViewState extends State<TeamListContentView> {
             ),
             if (i < filteredTeams.length - 1) const SizedBox(height: 10),
           ],
+        const SizedBox(height: 116),
       ],
     );
   }
