@@ -311,7 +311,9 @@ class _CourseFormPageState extends State<CourseFormPage> {
     final total = _totalWeight;
     final totalColor = total == 100
         ? const Color(0xFF10B981)
-        : (total > 100 ? const Color(0xFFFA6144) : const Color(0xFFFBBF24));
+        : ((total < 50 || total > 100)
+            ? const Color(0xFFFA6144)
+            : const Color(0xFFFBBF24));
 
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),

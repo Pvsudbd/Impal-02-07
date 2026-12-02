@@ -140,20 +140,10 @@ class SmartPriorityTaskCard extends StatelessWidget {
 
                 SizedBox(height: context.rSpacing(10)),
 
-                // Sub-box: Parameters (Time Left & Course Weight)
-                Container(
-                  width: double.infinity,
+                // Sub-box: Parameters (Time Left & Course Weight) — matches card background without border
+                Padding(
                   padding: EdgeInsets.symmetric(
-                    horizontal: context.rSpacing(12),
-                    vertical: context.rSpacing(9),
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2B303D),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.05),
-                      width: 1,
-                    ),
+                    vertical: context.rSpacing(4),
                   ),
                   child: Row(
                     children: [

@@ -66,11 +66,12 @@ class _CourseRubricManagerPanelState extends State<CourseRubricManagerPanel> {
                 .any((comp) => comp.name.toLowerCase().contains(q));
           }).toList();
 
-    // Place incomplete courses (< 100%) at the very top so they stand out.
+    // Sort courses from lowest assigned percentage to highest (e.g. 10% -> 20% -> 80% -> 100%).
     filtered.sort((a, b) {
-      final aIncomplete = a.totalAssignedPercent < 100 ? 0 : 1;
-      final bIncomplete = b.totalAssignedPercent < 100 ? 0 : 1;
-      return aIncomplete.compareTo(bIncomplete);
+      final byPercent =
+          a.totalAssignedPercent.compareTo(b.totalAssignedPercent);
+      if (byPercent != 0) return byPercent;
+      return a.courseName.toLowerCase().compareTo(b.courseName.toLowerCase());
     });
     return filtered;
   }
@@ -246,8 +247,9 @@ class _CourseRubricCardState extends State<_CourseRubricCard>
     final c = widget.course;
     final total = c.totalAssignedPercent;
     final isComplete = total == 100;
-    final statusColor =
-        isComplete ? const Color(0xFF10B981) : const Color(0xFFFBBF24);
+    final statusColor = isComplete
+        ? const Color(0xFF10B981)
+        : (total >= 50 ? const Color(0xFFFBBF24) : const Color(0xFFFA6144));
     final progressValue = (total / 100.0).clamp(0.0, 1.0);
     final subtitleParts = <String>[
       '${c.credits} SKS',
