@@ -34,20 +34,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Verify Header
+      // Verify Header & Priority Overview + Mamdani Toggle Pill
       expect(find.text('AI Smart Priority'), findsOneWidget);
-      expect(find.text('Mamdani Fuzzy Logic Inference'), findsOneWidget);
+      expect(find.text('Priority Overview'), findsOneWidget);
       expect(find.text('YO'), findsOneWidget);
+      expect(find.text('Mamdani On'), findsOneWidget);
 
-      // Verify Engine Status Card
-      expect(find.text('Mamdani Inference Engine'), findsOneWidget);
-      expect(find.text('ACTIVE'), findsOneWidget);
-
-      // Verify Filter Chips
-      expect(find.text('All Priorities (3)'), findsOneWidget);
-      expect(find.text('High (1)'), findsOneWidget);
-      expect(find.text('Medium (1)'), findsOneWidget);
-      expect(find.text('Low (1)'), findsOneWidget);
+      // Verify Filter Chips (Home/Task style)
+      expect(find.text('All Priority'), findsOneWidget);
+      expect(find.text('High'), findsWidgets);
+      expect(find.text('Medium'), findsWidgets);
+      expect(find.text('Low'), findsOneWidget);
 
       // Verify Priority Cards
       expect(find.text('#1 CRITICAL PRIORITY'), findsOneWidget);
@@ -77,8 +74,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Tap High (1) filter
-      await tester.tap(find.text('High (1)'));
+      // Tap High filter chip
+      await tester.tap(find.text('High').last);
       await tester.pumpAndSettle();
 
       // Only #1 is visible, #2 and #3 are filtered out
@@ -192,22 +189,26 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('ACTIVE'), findsOneWidget);
+      expect(find.text('Mamdani On'), findsOneWidget);
       expect(SmartPriorityRepository.instance.isEngineActive, isTrue);
 
-      // Tap engine status card to deactivate
-      await tester.tap(find.text('Mamdani Inference Engine'));
+      // Tap Mamdani toggle pill to deactivate
+      await tester.tap(find.byKey(const ValueKey('smart_mamdani_toggle_pill')));
       await tester.pumpAndSettle();
 
-      expect(find.text('INACTIVE'), findsOneWidget);
+      expect(find.text('Mamdani Off'), findsOneWidget);
       expect(SmartPriorityRepository.instance.isEngineActive, isFalse);
       expect(find.text('Mamdani Engine Inactive'), findsOneWidget);
 
-      // Tap again to reactivate
-      await tester.tap(find.text('Mamdani Inference Engine'));
+      // Wait for notification overlay to dismiss before tapping toggle pill again
+      await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();
 
-      expect(find.text('ACTIVE'), findsOneWidget);
+      // Tap again to reactivate
+      await tester.tap(find.byKey(const ValueKey('smart_mamdani_toggle_pill')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mamdani On'), findsOneWidget);
       expect(SmartPriorityRepository.instance.isEngineActive, isTrue);
       expect(find.text('Mamdani Engine Active'), findsOneWidget);
     });

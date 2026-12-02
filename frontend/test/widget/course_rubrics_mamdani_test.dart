@@ -160,7 +160,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('smart_tab_rubrics')));
         await tester.pumpAndSettle();
 
-        expect(find.text('Course Grading Rubrics'), findsOneWidget);
+        expect(find.text('Course Rubrics'), findsWidgets);
         expect(find.text('Midterm (UTS)'), findsOneWidget);
       },
     );
@@ -217,7 +217,10 @@ void main() {
         expect(find.text('1. INPUT PARAMETER FUZZIFICATION'), findsOneWidget);
         expect(find.text('2. CENTROID DEFUZZIFICATION'), findsOneWidget);
 
-        await tester.tap(find.text('Close'));
+        final closeFinder = find.text('Close');
+        await tester.ensureVisible(closeFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(closeFinder);
         await tester.pumpAndSettle();
 
         expect(find.byType(DetailCardSmartPriority), findsNothing);

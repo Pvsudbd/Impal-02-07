@@ -16,12 +16,14 @@ class CourseRubricManagerPanel extends StatefulWidget {
   final bool showHeaderBar;
   final bool showAddCourseButton;
   final VoidCallback? onAddCourseTap;
+  final String searchQuery;
 
   const CourseRubricManagerPanel({
     super.key,
     this.showHeaderBar = true,
     this.showAddCourseButton = true,
     this.onAddCourseTap,
+    this.searchQuery = '',
   });
 
   @override
@@ -50,10 +52,26 @@ class _CourseRubricManagerPanelState extends State<CourseRubricManagerPanel> {
     if (mounted) setState(() {});
   }
 
+  List<CourseRubricModel> get _filteredCourses {
+    final all = _repo.courses;
+    final q = widget.searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return all;
+    return all.where((c) {
+      if (c.courseName.toLowerCase().contains(q)) return true;
+      if (c.courseCode.toLowerCase().contains(q)) return true;
+      return c.components.any((comp) => comp.name.toLowerCase().contains(q));
+    }).toList();
+  }
+
   CourseRubricModel? get _activeCourse {
-    final courses = _repo.courses;
+    final courses = _filteredCourses;
     if (courses.isEmpty) return null;
-    return _repo.getCourseById(_selectedCourseId) ?? courses.first;
+    if (_selectedCourseId != null) {
+      for (final c in courses) {
+        if (c.id == _selectedCourseId) return c;
+      }
+    }
+    return courses.first;
   }
 
   Future<void> _deleteCourse(CourseRubricModel course) async {
@@ -106,7 +124,7 @@ class _CourseRubricManagerPanelState extends State<CourseRubricManagerPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final courses = _repo.courses;
+    final courses = _filteredCourses;
     final activeCourse = _activeCourse;
 
     return Column(

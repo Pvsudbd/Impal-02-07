@@ -17,12 +17,14 @@ class TaskFilterBar extends StatefulWidget {
   final String selectedFilter;
   final ValueChanged<String> onFilterSelected;
   final List<String> filters;
+  final List<Key?>? itemKeys;
 
   const TaskFilterBar({
     super.key,
     required this.selectedFilter,
     required this.onFilterSelected,
     this.filters = defaultFilters,
+    this.itemKeys,
   });
 
   static const List<String> defaultFilters = [
@@ -221,6 +223,10 @@ class _TaskFilterBarState extends State<TaskFilterBar>
                               selected: isSelected,
                               label: filter,
                               child: InkWell(
+                                key: (widget.itemKeys != null &&
+                                        index < widget.itemKeys!.length)
+                                    ? widget.itemKeys![index]
+                                    : null,
                                 onTap: () => widget.onFilterSelected(filter),
                                 borderRadius:
                                     BorderRadius.circular(innerRadius),
