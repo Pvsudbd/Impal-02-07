@@ -112,6 +112,7 @@ class _MamdaniTogglePill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
+          width: 120,
           padding: EdgeInsets.symmetric(
             horizontal: context.rSpacing(10),
             vertical: context.rSpacing(5),
@@ -128,28 +129,32 @@ class _MamdaniTogglePill extends StatelessWidget {
               width: 1,
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: accent,
-                  shape: BoxShape.circle,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: accent,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-              ),
-              SizedBox(width: context.rSpacing(6)),
-              Text(
-                isActive ? 'Mamdani On' : 'Mamdani Off',
-                style: TextStyle(
-                  color: isActive ? Colors.white : AppColors.textMuted,
-                  fontSize: context.rFont(11, min: 10, max: 12.5),
-                  fontFamily: 'Inter',
-                  fontWeight: FontWeight.w700,
+                SizedBox(width: context.rSpacing(6)),
+                Text(
+                  isActive ? 'Mamdani On' : 'Mamdani Off',
+                  style: TextStyle(
+                    color: isActive ? Colors.white : AppColors.textMuted,
+                    fontSize: context.rFont(11, min: 10, max: 12.5),
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

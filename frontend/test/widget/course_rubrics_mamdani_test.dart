@@ -161,6 +161,12 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(find.text('Course Rubrics'), findsWidgets);
+        // Tap the first course card to expand and reveal its rubric components
+        final firstCourseChevron =
+            find.byIcon(Icons.keyboard_arrow_down_rounded).first;
+        await tester.ensureVisible(firstCourseChevron);
+        await tester.tap(firstCourseChevron);
+        await tester.pumpAndSettle();
         expect(find.text('Midterm (UTS)'), findsOneWidget);
       },
     );

@@ -46,6 +46,7 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
 
   SmartPriorityLevel? _selectedFilter;
   late int _activeTab;
+  bool _isCoursesOverviewSelected = false;
   String _searchQuery = '';
   bool _isSearchExpanded = false;
 
@@ -245,20 +246,25 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
                     _activeTab == 0 && _selectedFilter == SmartPriorityLevel.high,
                 isMediumSelected: _activeTab == 0 &&
                     _selectedFilter == SmartPriorityLevel.medium,
-                isCoursesSelected: _activeTab == 1,
+                isCoursesSelected: _isCoursesOverviewSelected,
                 onHighTap: () => setState(() {
                   _activeTab = 0;
+                  _isCoursesOverviewSelected = false;
                   _selectedFilter = _selectedFilter == SmartPriorityLevel.high
                       ? null
                       : SmartPriorityLevel.high;
                 }),
                 onMediumTap: () => setState(() {
                   _activeTab = 0;
+                  _isCoursesOverviewSelected = false;
                   _selectedFilter = _selectedFilter == SmartPriorityLevel.medium
                       ? null
                       : SmartPriorityLevel.medium;
                 }),
-                onCoursesTap: () => setState(() => _activeTab = 1),
+                onCoursesTap: () => setState(() {
+                  _activeTab = 1;
+                  _isCoursesOverviewSelected = !_isCoursesOverviewSelected;
+                }),
               ),
               const SizedBox(
                 height: SmartPriorityOverviewSummary.filterBarSpacing,
@@ -274,6 +280,7 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
                 onFilterSelected: (f) {
                   setState(() {
                     _activeTab = f == 'Course Rubrics' ? 1 : 0;
+                    _isCoursesOverviewSelected = false;
                   });
                 },
               ),

@@ -5,8 +5,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/utils/responsive_context.dart';
 import '../features/dashboard/home_page.dart';
 import '../features/schedule/schedule_form_page.dart';
+import '../features/smart_system/course_form_page.dart';
 import '../features/smart_system/models/smart_priority_repository.dart';
-import '../features/smart_system/widgets/course_rubric_modals.dart';
 import '../features/task/create_task.dart';
 import '../features/team/pop_up_create_team.dart';
 import '../features/team/pop_up_join_team.dart';
@@ -275,7 +275,11 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
         );
         return;
       case 4:
-        CourseEditorDialog.show(context);
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => const CourseFormPage(),
+          ),
+        );
         return;
     }
   }
