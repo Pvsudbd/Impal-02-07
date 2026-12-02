@@ -8,6 +8,7 @@ import '../schedule/models/schedule_model.dart';
 import '../schedule/models/schedule_repository.dart';
 import '../schedule/schedule_page.dart';
 import '../dashboard/home_page.dart';
+import '../dashboard/widgets/home_parallax_scroll.dart';
 import '../task/task_page.dart';
 import 'dashboard_team_page.dart';
 import 'models/team_model.dart';
@@ -251,40 +252,25 @@ class _TeamListContentViewState extends State<TeamListContentView> {
           setState(() {});
         }
       },
-      child: CustomScrollView(
-        key: const ValueKey('team_list_scroll_view'),
+      child: HomeParallaxScroll(
+        scrollViewKey: const ValueKey('team_list_scroll_view'),
+        parallaxLayerKey: const ValueKey('team_schedule_parallax_layer'),
+        foregroundSheetKey: const ValueKey('team_list_foreground_sheet'),
         physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(0, 14, 0, 96),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: TeamHeader(
-                    userName: widget.userName,
-                    subtitle: 'Team List',
-                    showBackButton: widget.showBackButton,
-                    onBack: widget.onBack,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TeamScheduleSection(
-                  isDashboard: false,
-                  horizontalPadding: 20.0,
-                  onActionTap: _openSchedulePage,
-                  onAddScheduleTap: _openAddTeamSchedule,
-                  onEditSchedule: _openEditSchedule,
-                ),
-                const SizedBox(height: 16),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: _buildTeamsSection(),
-                ),
-              ]),
-            ),
-          ),
-        ],
+        header: TeamHeader(
+          userName: widget.userName,
+          subtitle: 'Team List',
+          showBackButton: widget.showBackButton,
+          onBack: widget.onBack,
+        ),
+        scheduleSection: TeamScheduleSection(
+          isDashboard: false,
+          horizontalPadding: 20.0,
+          onActionTap: _openSchedulePage,
+          onAddScheduleTap: _openAddTeamSchedule,
+          onEditSchedule: _openEditSchedule,
+        ),
+        ongoingSection: _buildTeamsSection(),
       ),
     );
   }

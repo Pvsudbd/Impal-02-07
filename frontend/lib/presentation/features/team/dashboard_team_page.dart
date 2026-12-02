@@ -14,6 +14,7 @@ import '../auth/login_page.dart';
 import '../dashboard/home_page.dart';
 import '../dashboard/widgets/desktop/desktop_sidebar.dart';
 import '../dashboard/widgets/desktop/desktop_top_header.dart';
+import '../dashboard/widgets/home_parallax_scroll.dart';
 import '../schedule/models/schedule_model.dart';
 import '../schedule/models/schedule_repository.dart';
 import '../schedule/pop_up_konfirmasi_delete.dart';
@@ -477,70 +478,64 @@ class DashboardTeamPageState extends State<DashboardTeamPage> {
       return _buildStandaloneDesktopShell(context, workspaceWithDrawer);
     }
 
-    final dashboardScrollContent = CustomScrollView(
-      key: const ValueKey('team_dashboard_scroll_view'),
+    final dashboardScrollContent = HomeParallaxScroll(
+      scrollViewKey: const ValueKey('team_dashboard_scroll_view'),
+      parallaxLayerKey: const ValueKey('team_dashboard_schedule_parallax_layer'),
+      foregroundSheetKey: const ValueKey('team_dashboard_foreground_sheet'),
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(0, 14, 0, 96),
-          sliver: SliverList(
-            delegate: SliverChildListDelegate([
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: TeamDashboardHeader(
-                  userName: widget.userName,
-                  teamName: widget.teamName,
-                  teamCode: widget.teamCode,
-                  memberColors: _teamMembers.length > 1
-                      ? _teamMembers.map((m) => m.avatarColor).toList()
-                      : (widget.memberColors.length > 1
-                          ? widget.memberColors
-                          : (_teamMembers.isNotEmpty
-                              ? _teamMembers.map((m) => m.avatarColor).toList()
-                              : widget.memberColors)),
-                  showBackButton: Navigator.of(context).canPop() || widget.onBack != null,
-                  onBack: widget.onBack,
-                  onMembersTap: _showTeamMembersModal,
-                ),
-              ),
-              _buildMobileTeamRubricSyncBanner(context),
-              const SizedBox(height: 16),
-              TeamScheduleSection(
-                isDashboard: true,
-                horizontalPadding: 20.0,
-                teamName: widget.teamName,
-                teamCode: _teamLookupKey,
-                meetings: _teamTaskRepository.getMeetings(_teamLookupKey),
-                dashboardTrailing: _buildTeamCodeBadge(context),
-                onActionTap: _openCreateMeeting,
-                onEditSchedule: _openEditSchedule,
-                onDeleteSchedule: _deleteSchedule,
-              ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: TeamMilestonesSection(
-                  milestones: _teamTaskRepository.getMilestones(_teamLookupKey),
-                  allTasks: _teamTaskRepository.getTasks(_teamLookupKey),
-                  selectedMilestoneId: _selectedMilestoneId,
-                  onMilestoneSelected: _toggleMilestoneSelection,
-                  onAddMilestone: _openCreateMilestone,
-                  onEditMilestone: _openEditMilestone,
-                  onDeleteMilestone: _deleteMilestone,
-                  scrollController: _milestonesScrollController,
-                  firstActiveMilestoneKey: _firstActiveMilestoneKey,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: _buildTeamTaskSection(),
-              ),
-            ]),
+      header: TeamDashboardHeader(
+        userName: widget.userName,
+        teamName: widget.teamName,
+        teamCode: widget.teamCode,
+        memberColors: _teamMembers.length > 1
+            ? _teamMembers.map((m) => m.avatarColor).toList()
+            : (widget.memberColors.length > 1
+                ? widget.memberColors
+                : (_teamMembers.isNotEmpty
+                    ? _teamMembers.map((m) => m.avatarColor).toList()
+                    : widget.memberColors)),
+        showBackButton: Navigator.of(context).canPop() || widget.onBack != null,
+        onBack: widget.onBack,
+        onMembersTap: _showTeamMembersModal,
+      ),
+      scheduleSection: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildMobileTeamRubricSyncBanner(context),
+          TeamScheduleSection(
+            isDashboard: true,
+            horizontalPadding: 20.0,
+            teamName: widget.teamName,
+            teamCode: _teamLookupKey,
+            meetings: _teamTaskRepository.getMeetings(_teamLookupKey),
+            dashboardTrailing: _buildTeamCodeBadge(context),
+            onActionTap: _openCreateMeeting,
+            onEditSchedule: _openEditSchedule,
+            onDeleteSchedule: _deleteSchedule,
           ),
-        ),
-      ],
+        ],
+      ),
+      ongoingSection: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TeamMilestonesSection(
+            milestones: _teamTaskRepository.getMilestones(_teamLookupKey),
+            allTasks: _teamTaskRepository.getTasks(_teamLookupKey),
+            selectedMilestoneId: _selectedMilestoneId,
+            onMilestoneSelected: _toggleMilestoneSelection,
+            onAddMilestone: _openCreateMilestone,
+            onEditMilestone: _openEditMilestone,
+            onDeleteMilestone: _deleteMilestone,
+            scrollController: _milestonesScrollController,
+            firstActiveMilestoneKey: _firstActiveMilestoneKey,
+          ),
+          const SizedBox(height: 16),
+          _buildTeamTaskSection(),
+        ],
+      ),
     );
 
     // If embedded inside HomePage shell, return scroll content directly
