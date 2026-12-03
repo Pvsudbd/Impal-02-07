@@ -12,6 +12,7 @@ class ScheduleRepository {
 
   static const String _storageKey = 'saved_schedules_v1';
   static const String _mutedIdsStorageKey = 'muted_schedule_ids_v1';
+  static const Duration _fetchTtl = Duration(seconds: 45);
 
   final ValueNotifier<List<ScheduleModel>> schedulesNotifier =
       ValueNotifier<List<ScheduleModel>>(_defaultSchedules);
@@ -19,6 +20,8 @@ class ScheduleRepository {
   final Set<String> _mutedScheduleIds = {};
   bool _mutedIdsLoaded = false;
   bool _initialized = false;
+  Future<void>? _inFlightFetch;
+  DateTime? _lastFetchedAt;
 
   Future<void> _ensureMutedIdsLoaded() async {
     if (_mutedIdsLoaded) return;
@@ -60,7 +63,23 @@ class ScheduleRepository {
   }
 
   /// Sinkronisasi data jadwal terbaru dari Backend API
-  Future<void> fetchSchedulesFromApi() async {
+  Future<void> fetchSchedulesFromApi({bool force = false}) {
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _fetchTtl) {
+      return Future.value();
+    }
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    final future = _performFetchSchedulesFromApi().whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _performFetchSchedulesFromApi() async {
     await _ensureMutedIdsLoaded();
     final token = await _getToken();
     if (token == null || token.isEmpty) return;
@@ -68,6 +87,7 @@ class ScheduleRepository {
     try {
       final response = await ApiClient.get('/api/agenda', token: token);
       if (response['status'] == 'success' && response['data'] is List) {
+        _lastFetchedAt = DateTime.now();
         final List<dynamic> rawList = response['data'];
         final currentMap = {for (final s in schedulesNotifier.value) s.id: s};
         final agendaList = rawList.map((item) {
@@ -459,6 +479,8 @@ class ScheduleRepository {
   }
 
   void resetToDefault() {
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     schedulesNotifier.value = _defaultSchedules;
   }
 

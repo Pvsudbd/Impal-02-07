@@ -255,12 +255,6 @@ class TaskItemModel {
     final durationBadgeColor = computedDue.bgColor;
 
     final tags = <TaskTagModel>[
-      TaskTagModel(
-        label: isPastDeadline ? 'Overdue' : 'Task',
-        backgroundColor:
-            isPastDeadline ? const Color(0xFFFF7D65) : const Color(0xFF5B93FF),
-        textColor: Colors.white,
-      ),
       if (course.isNotEmpty)
         TaskTagModel(
           label: course.length > 20 ? course.substring(0, 20) : course,
@@ -277,11 +271,16 @@ class TaskItemModel {
           if (label.isEmpty) continue;
           final already = tags.any((t) => t.label.toLowerCase() == label.toLowerCase());
           if (!already) {
+            final isGradeTag = RegExp(r'\(\d+%\)$').hasMatch(label);
             tags.add(
               TaskTagModel(
                 label: label,
-                backgroundColor: Color((item['background_color'] as num?)?.toInt() ?? 0xFF778BEB),
-                textColor: Color((item['text_color'] as num?)?.toInt() ?? 0xFF1E296B),
+                backgroundColor: isGradeTag
+                    ? const Color(0xFF5B93FF)
+                    : Color((item['background_color'] as num?)?.toInt() ?? 0xFF778BEB),
+                textColor: isGradeTag
+                    ? Colors.white
+                    : Color((item['text_color'] as num?)?.toInt() ?? 0xFF1E296B),
               ),
             );
           }
@@ -449,7 +448,14 @@ class TaskItemModel {
       return aHours.compareTo(bHours);
     }
 
-    return a.deadlineDate.compareTo(b.deadlineDate);
+    final dateCmp = a.deadlineDate.compareTo(b.deadlineDate);
+    if (dateCmp != 0) return dateCmp;
+
+    final titleCmp =
+        a.title.trim().toLowerCase().compareTo(b.title.trim().toLowerCase());
+    if (titleCmp != 0) return titleCmp;
+
+    return a.id.compareTo(b.id);
   }
 
   /// Default mock tasks reflecting the exact Figma design screenshots.

@@ -10,6 +10,7 @@ class NotificationRepository extends ChangeNotifier {
 
   static const String _storageKey = 'saved_notifications_v1';
   static const String _ownerKey = 'saved_notifications_owner';
+  static const Duration _fetchTtl = Duration(seconds: 45);
 
   NotificationRepository._internal() {
     _initDefaultNotifications();
@@ -17,6 +18,8 @@ class NotificationRepository extends ChangeNotifier {
 
   late List<NotificationModel> _notifications;
   bool _initializedForSession = false;
+  Future<void>? _inFlightFetch;
+  DateTime? _lastFetchedAt;
 
   List<NotificationModel> get notifications => List.unmodifiable(_notifications);
 
@@ -166,7 +169,23 @@ class NotificationRepository extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> fetchFromApi() async {
+  Future<void> fetchFromApi({bool force = false}) {
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _fetchTtl) {
+      return Future.value();
+    }
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    final future = _performFetchFromApi().whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _performFetchFromApi() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
@@ -174,6 +193,7 @@ class NotificationRepository extends ChangeNotifier {
 
       final res = await ApiClient.get('/api/notifications?limit=100', token: token);
       if (res['status'] == 'success' && res['data'] is Map) {
+        _lastFetchedAt = DateTime.now();
         final data = Map<String, dynamic>.from(res['data'] as Map);
         final rawItems = data['items'];
         if (rawItems is List) {
@@ -320,12 +340,16 @@ class NotificationRepository extends ChangeNotifier {
 
   void reset() {
     _initializedForSession = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     _initDefaultNotifications();
     notifyListeners();
   }
 
   Future<void> clearForLogout() async {
     _initializedForSession = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     _notifications = [];
     notifyListeners();
     try {

@@ -1460,7 +1460,7 @@ class TeamRubricLinkSection extends StatelessWidget {
         }
 
         final components = linked.course.components;
-        final activeId = overrideComponentId ?? linked.component.id;
+        final activeId = overrideComponentId;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1507,7 +1507,7 @@ class TeamRubricLinkSection extends StatelessWidget {
               ImpalDropdownField<String>(
                 key: const ValueKey('team_task_rubric_override'),
                 value: components.any((c) => c.id == activeId) ? activeId : null,
-                hintText: 'Select rubric component',
+                hintText: 'Select assessment component...',
                 items: components
                     .map(
                       (c) => DropdownMenuItem<String>(

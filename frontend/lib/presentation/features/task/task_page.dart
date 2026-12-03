@@ -417,15 +417,19 @@ class _TaskContentViewState extends State<TaskContentView> {
           : (task.priority == TaskPriorityLevel.low
               ? TaskPriority.low
               : TaskPriority.medium);
+      final rawTaskId = task.id.startsWith('team_task_')
+          ? task.id.replaceFirst('team_task_', '')
+          : task.id;
       final existingTeamTask = teamTasks
               .where((t) =>
+                  (rawTaskId.isNotEmpty && t.id == rawTaskId) ||
                   (task.id.isNotEmpty && t.id == task.id) ||
                   t.title.trim().toLowerCase() ==
                       task.title.trim().toLowerCase())
               .firstOrNull ??
           TeamTaskModel(
-            id: task.id.isNotEmpty
-                ? task.id
+            id: rawTaskId.isNotEmpty
+                ? rawTaskId
                 : 'tt_${DateTime.now().millisecondsSinceEpoch}',
             title: task.title,
             priority: mappedPriority,
@@ -452,7 +456,7 @@ class _TaskContentViewState extends State<TaskContentView> {
           },
         );
       } else {
-        final result = await Navigator.of(context).push<TeamTaskModel>(
+        await Navigator.of(context).push<TeamTaskModel>(
           MaterialPageRoute(
             builder: (_) => CreateTaskTeamPage(
               existingTask: existingTeamTask,
@@ -468,9 +472,6 @@ class _TaskContentViewState extends State<TaskContentView> {
             ),
           ),
         );
-        if (result != null && mounted) {
-          _teamTaskRepository.updateTask(lookupKey, result);
-        }
       }
       return;
     }

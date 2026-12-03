@@ -550,7 +550,7 @@ class _TaskExpandableCardState extends State<TaskExpandableCard>
       taskTitle: task.title,
       enabled: true,
       isCompleted: task.isCompleted,
-      isActionLocked: task.isTeamTask,
+      isActionLocked: task.isTeamTask && !task.id.startsWith('team_task_'),
       enablePeekHint: widget.enablePeekHint,
       margin: EdgeInsets.only(bottom: widget.isLast ? 0 : 10),
       onEdit: widget.onEdit,

@@ -12,8 +12,12 @@ class TaskRepository with ChangeNotifier {
   factory TaskRepository() => _instance;
   TaskRepository._internal();
 
+  static const Duration _fetchTtl = Duration(seconds: 45);
+
   final List<TaskItemModel> _tasks = [];
   bool _initialized = false;
+  Future<void>? _inFlightFetch;
+  DateTime? _lastFetchedAt;
 
   List<TaskItemModel> get tasks => List.unmodifiable(_tasks);
 
@@ -26,6 +30,8 @@ class TaskRepository with ChangeNotifier {
   /// Resets tasks to default fixtures (useful for widget tests).
   void resetToDefaults() {
     _initialized = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     _tasks.clear();
     _tasks.addAll(TaskItemModel.defaultTasks);
     _initialized = true;
@@ -36,6 +42,8 @@ class TaskRepository with ChangeNotifier {
   void clear() {
     _tasks.clear();
     _initialized = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     notifyListeners();
   }
 
@@ -52,7 +60,23 @@ class TaskRepository with ChangeNotifier {
   }
 
   /// Synchronizes tasks from backend REST API (GET /api/task).
-  Future<void> fetchTasksFromApi() async {
+  Future<void> fetchTasksFromApi({bool force = false}) {
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _fetchTtl) {
+      return Future.value();
+    }
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    final future = _performFetchTasksFromApi().whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _performFetchTasksFromApi() async {
     final token = await _getToken();
     if (token == null || token.isEmpty) {
       debugPrint('[TASK_REPO] fetchTasksFromApi: No token found, keeping local data.');
@@ -64,6 +88,7 @@ class TaskRepository with ChangeNotifier {
       final res = await ApiClient.get('/api/task', token: token);
       debugPrint('[TASK_REPO] fetchTasksFromApi response: status=${res['status']}, count=${res['count']}');
       if (res['status'] == 'success' && res['data'] is List) {
+        _lastFetchedAt = DateTime.now();
         final List<dynamic> raw = res['data'];
         final fetched = raw
             .map((item) => TaskItemModel.fromBackendJson(item as Map<String, dynamic>))
@@ -79,8 +104,16 @@ class TaskRepository with ChangeNotifier {
     }
   }
 
-  /// Adds a task to local memory.
+  /// Adds a task to local memory (deduplicated by non-empty ID).
   void addTask(TaskItemModel task) {
+    if (task.id.isNotEmpty) {
+      final existingIdx = _tasks.indexWhere((t) => t.id == task.id);
+      if (existingIdx != -1) {
+        _tasks[existingIdx] = task;
+        notifyListeners();
+        return;
+      }
+    }
     _tasks.insert(0, task);
     notifyListeners();
   }

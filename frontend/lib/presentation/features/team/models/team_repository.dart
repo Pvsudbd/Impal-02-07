@@ -57,8 +57,12 @@ class TeamRepository {
     ),
   ];
 
+  static const Duration _fetchTtl = Duration(seconds: 45);
+
   late List<TeamModel> _teams;
   bool _hasFetchedFromApi = false;
+  Future<void>? _inFlightFetch;
+  DateTime? _lastFetchedAt;
   bool get hasFetchedFromApi => _hasFetchedFromApi;
   final ValueNotifier<List<TeamModel>> teamsNotifier =
       ValueNotifier<List<TeamModel>>([]);
@@ -79,15 +83,32 @@ class TeamRepository {
   }
 
   /// Sinkronisasi daftar team dari Backend API (GET /api/groups)
-  Future<void> fetchTeamsFromApi() async {
+  Future<void> fetchTeamsFromApi({bool force = false}) {
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _fetchTtl) {
+      return Future.value();
+    }
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    final future = _performFetchTeamsFromApi().whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _performFetchTeamsFromApi() async {
     final token = await _getToken();
     if (token == null || token.isEmpty) return;
 
-    await CourseRubricRepository().init();
+    await CourseRubricRepository().ensureLocalLoaded();
 
     try {
       final res = await ApiClient.get('/api/groups', token: token);
       if (res['status'] == 'success' && res['data'] is List) {
+        _lastFetchedAt = DateTime.now();
         final List<dynamic> raw = res['data'];
         final fetched = raw
             .map((item) => TeamModel.fromMap(item as Map<String, dynamic>))
@@ -167,6 +188,8 @@ class TeamRepository {
   void clear() {
     _teams = [];
     _hasFetchedFromApi = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     _cachedMembers.clear();
     teamsNotifier.value = [];
     CourseRubricRepository().clearSharedTeamRubrics();
@@ -198,7 +221,7 @@ class TeamRepository {
 
     final token = await _getToken();
     if (token != null && token.isNotEmpty) {
-      await CourseRubricRepository().init();
+      await CourseRubricRepository().ensureLocalLoaded();
       try {
         final encodedTarget = Uri.encodeComponent(targetId);
         final res = await ApiClient.get('/api/groups/$encodedTarget', token: token);
@@ -402,7 +425,7 @@ class TeamRepository {
             : member.id;
     final token = await _getToken();
     if (token != null && token.isNotEmpty) {
-      await CourseRubricRepository().init();
+      await CourseRubricRepository().ensureLocalLoaded();
       try {
         final encodedGroup = Uri.encodeComponent(targetGroupId);
         final encodedMember = Uri.encodeComponent(memberKey);
@@ -445,7 +468,7 @@ class TeamRepository {
     final normalized = Map<String, bool>.from(permissions);
     final token = await _getToken();
     if (token != null && token.isNotEmpty) {
-      await CourseRubricRepository().init();
+      await CourseRubricRepository().ensureLocalLoaded();
       try {
         final encodedGroup = Uri.encodeComponent(targetGroupId);
         final encodedMember = Uri.encodeComponent(memberKey);
@@ -869,6 +892,8 @@ class TeamRepository {
   void reset() {
     _teams = List<TeamModel>.from(_defaultTeams);
     _hasFetchedFromApi = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     teamsNotifier.value = List.unmodifiable(_teams);
   }
 }

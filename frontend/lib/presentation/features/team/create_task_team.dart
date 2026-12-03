@@ -168,16 +168,14 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
           teamId: widget.teamCode,
           teamName: widget.teamName,
         );
-        final match = task.rubricComponentId != null
-            ? linked?.course.components
-                .where((c) => c.id == task.rubricComponentId)
-                .firstOrNull
-            : (task.gradeWeightPercent != null
-                ? linked?.course.components
-                    .where((c) => c.weightPercent == task.gradeWeightPercent)
-                    .firstOrNull
-                : null);
-        if (match != null && match.id != linked?.component.id) {
+        final match = CourseRubricRepository().resolveComponentForTask(
+          linked?.course,
+          componentId: task.rubricComponentId,
+          componentName: task.rubricComponentName,
+          gradeWeightPercent: task.gradeWeightPercent,
+          tagLabels: task.tags.map((t) => t.label),
+        );
+        if (match != null) {
           _overrideRubricComponent = match;
         }
       }
@@ -291,6 +289,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
   }
 
   Future<void> _handleSaveTask() async {
+    if (_isSubmitting) return;
     if (widget.existingTask != null &&
         _initialFormSnapshot != null &&
         _currentFormSnapshot() == _initialFormSnapshot) {
@@ -369,8 +368,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
     final hasRubricComponents =
         linkedRubric != null && linkedRubric.course.components.isNotEmpty;
     final effectiveAutomatic = hasRubricComponents && _isAutomaticWeight;
-    final effectiveComp =
-        effectiveAutomatic ? (_overrideRubricComponent ?? linkedRubric.component) : null;
+    final effectiveComp = effectiveAutomatic ? _overrideRubricComponent : null;
     final resolvedPriority = _toTeamPriority(_selectedPriority);
     final tagModels = TaskTagRepository().toTaskTagModels(
       _selectedTagLabels,
@@ -548,8 +546,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
                       );
                       final components = linked?.course.components ?? const <RubricComponentModel>[];
                       final hasRubric = linked != null && components.isNotEmpty;
-                      final activeCompId =
-                          _overrideRubricComponent?.id ?? linked?.component.id;
+                      final activeCompId = _overrideRubricComponent?.id;
 
                       return CourseGradeWeightChips(
                         selectedPriority: _selectedPriority,

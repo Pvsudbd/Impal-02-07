@@ -60,7 +60,6 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
     _repo.addListener(_onRepoChanged);
     _rubricRepo.addListener(_onRepoChanged);
     TaskRepository().fetchTasksFromApi();
-    _rubricRepo.fetchCoursesFromApi();
     TeamTaskRepository().resolveCurrentUserId().then((id) {
       _repo.setCurrentUserId(id);
     });

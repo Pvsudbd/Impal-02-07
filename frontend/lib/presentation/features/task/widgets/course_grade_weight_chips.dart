@@ -26,6 +26,7 @@ class CourseGradeWeightChips extends StatelessWidget {
   final ValueChanged<TaskPriorityLevel> onPriorityChanged;
   final ValueChanged<bool> onAutomaticChanged;
   final bool isCollegeTask;
+  final bool canUseAutomatic;
   final List<RubricComponentModel> rubricComponents;
   final String? selectedComponentId;
   final ValueChanged<RubricComponentModel?>? onComponentSelected;
@@ -39,6 +40,7 @@ class CourseGradeWeightChips extends StatelessWidget {
     required this.onPriorityChanged,
     required this.onAutomaticChanged,
     this.isCollegeTask = true,
+    this.canUseAutomatic = true,
     this.rubricComponents = const [],
     this.selectedComponentId,
     this.onComponentSelected,
@@ -49,7 +51,7 @@ class CourseGradeWeightChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final disableMotion = MediaQuery.disableAnimationsOf(context);
-    final effectiveAutomatic = isCollegeTask && isAutomatic;
+    final effectiveAutomatic = canUseAutomatic && isAutomatic;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -72,51 +74,54 @@ class CourseGradeWeightChips extends StatelessWidget {
                 ),
               ),
             ),
-            if (isCollegeTask) ...[
-              const SizedBox(width: 8),
-              InkWell(
-                key: const ValueKey('task_automatic_toggle'),
-                onTap: () => onAutomaticChanged(!isAutomatic),
-                borderRadius: BorderRadius.circular(4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 16,
-                      height: 16,
-                      decoration: BoxDecoration(
-                        color:
-                            isAutomatic ? AppColors.primary : AppColors.bgCard,
-                        borderRadius: BorderRadius.circular(4),
-                        border: Border.all(
-                          color: isAutomatic
-                              ? AppColors.primary
-                              : AppColors.borderSubtle,
-                          width: 1,
-                        ),
-                      ),
-                      child: isAutomatic
-                          ? const Icon(
-                              Icons.check_rounded,
-                              size: 12,
-                              color: Colors.white,
-                            )
-                          : null,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Automatic',
-                      style: TextStyle(
-                        color: isAutomatic ? Colors.white : AppColors.textMuted,
-                        fontSize: context.rFont(11, min: 10, max: 13),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w500,
+            const SizedBox(width: 8),
+            InkWell(
+              key: const ValueKey('task_automatic_toggle'),
+              onTap: canUseAutomatic ? () => onAutomaticChanged(!isAutomatic) : null,
+              borderRadius: BorderRadius.circular(4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: !canUseAutomatic
+                          ? AppColors.bgCard.withValues(alpha: 0.45)
+                          : (isAutomatic ? AppColors.primary : AppColors.bgCard),
+                      borderRadius: BorderRadius.circular(4),
+                      border: Border.all(
+                        color: !canUseAutomatic
+                            ? AppColors.borderSubtle.withValues(alpha: 0.45)
+                            : (isAutomatic
+                                ? AppColors.primary
+                                : AppColors.borderSubtle),
+                        width: 1,
                       ),
                     ),
-                  ],
-                ),
+                    child: effectiveAutomatic
+                        ? const Icon(
+                            Icons.check_rounded,
+                            size: 12,
+                            color: Colors.white,
+                          )
+                        : null,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Automatic',
+                    style: TextStyle(
+                      color: !canUseAutomatic
+                          ? AppColors.textMuted.withValues(alpha: 0.45)
+                          : (isAutomatic ? Colors.white : AppColors.textMuted),
+                      fontSize: context.rFont(11, min: 10, max: 13),
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ],
         ),
 
@@ -163,8 +168,8 @@ class CourseGradeWeightChips extends StatelessWidget {
                           value: rubricComponents
                                   .any((c) => c.id == selectedComponentId)
                               ? selectedComponentId
-                              : rubricComponents.first.id,
-                          hintText: 'Select assessment component',
+                              : null,
+                          hintText: 'Select assessment component...',
                           items: rubricComponents
                               .map(
                                 (comp) => DropdownMenuItem<String>(

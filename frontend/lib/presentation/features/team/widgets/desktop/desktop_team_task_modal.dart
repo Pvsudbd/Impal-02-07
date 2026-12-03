@@ -174,17 +174,19 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
       final existingMilestone =
           TeamTaskRepository().getMilestoneForTask(widget.teamCode, task.id);
       _selectedMilestoneId = existingMilestone?.id;
-      if (task.rubricComponentId != null) {
-        final linked = CourseRubricRepository().getLinkedRubricForTeam(
-          teamId: widget.teamCode,
-          teamName: widget.teamName,
-        );
-        final match = linked?.course.components
-            .where((c) => c.id == task.rubricComponentId)
-            .firstOrNull;
-        if (match != null && match.id != linked?.component.id) {
-          _overrideRubricComponent = match;
-        }
+      final linked = CourseRubricRepository().getLinkedRubricForTeam(
+        teamId: widget.teamCode,
+        teamName: widget.teamName,
+      );
+      final match = CourseRubricRepository().resolveComponentForTask(
+        linked?.course,
+        componentId: task.rubricComponentId,
+        componentName: task.rubricComponentName,
+        gradeWeightPercent: task.gradeWeightPercent,
+        tagLabels: task.tags.map((t) => t.label),
+      );
+      if (match != null) {
+        _overrideRubricComponent = match;
       }
     } else {
       _taskNameController = TextEditingController();
@@ -349,11 +351,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
     );
     final daysDiff = fullDeadline.difference(DateTime.now()).inDays;
     final dueBadgeStr = daysDiff > 0 ? '${daysDiff}d' : '12h';
-    final linkedRubric = CourseRubricRepository().getLinkedRubricForTeam(
-      teamId: widget.teamCode,
-      teamName: widget.teamName,
-    );
-    final effectiveComp = _overrideRubricComponent ?? linkedRubric?.component;
+    final effectiveComp = _overrideRubricComponent;
     final tagModels = TaskTagRepository().toTaskTagModels(
       _selectedTagLabels,
       teamCodeOrId: widget.teamCode,

@@ -19,7 +19,7 @@
     - Kosongkan `_teams` secara default di runtime API (gunakan fixture hanya saat offline/testing) dan tambahkan flag `_hasFetchedFromApi`.
     - Hapus pemanggilan ganda `_syncAssignedTeamTasksFromApi()` di `.then(...)` atau pastikan sinkronisasi hanya berjalan 1× setelah `fetchTeamsFromApi()` sukses.
 
-- [ ] **2. Hentikan Badai Duplikasi `GET /api/courses?scope=mine` (6–10× per Load)**
+- [x] **2. Hentikan Badai Duplikasi `GET /api/courses?scope=mine` (6–10× per Load)**
   - **Lokasi:**
     - `frontend/lib/presentation/features/smart_system/models/course_rubric_repository.dart` (baris `225–229`)
     - `frontend/lib/presentation/features/team/models/team_repository.dart` (baris `84`, `197`, `401`, `444`)

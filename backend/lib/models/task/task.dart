@@ -258,7 +258,7 @@ class Task {
       FROM task t
       LEFT JOIN course c ON t.id_course = c.id_course
       WHERE ${conditions.join(' AND ')}
-      ORDER BY t.is_completed ASC, t.deadline ASC
+      ORDER BY t.is_completed ASC, t.deadline ASC, t.created_at DESC, t.id_task ASC
     ''';
 
     final results = await Database.query(sql, params);

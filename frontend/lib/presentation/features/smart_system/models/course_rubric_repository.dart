@@ -142,8 +142,12 @@ class CourseRubricRepository extends ChangeNotifier {
     ),
   ];
 
+  static const Duration _fetchTtl = Duration(seconds: 45);
+
   late List<CourseRubricModel> _courses;
   bool _initialized = false;
+  Future<void>? _inFlightFetch;
+  DateTime? _lastFetchedAt;
 
   List<CourseRubricModel> get courses => List.unmodifiable(_courses);
 
@@ -171,13 +175,30 @@ class CourseRubricRepository extends ChangeNotifier {
 
   /// Syncs custom/catalog courses from backend (`GET /api/courses`) while
   /// preserving locally configured grading rubric components.
-  Future<void> fetchCoursesFromApi() async {
+  Future<void> fetchCoursesFromApi({bool force = false}) {
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _fetchTtl) {
+      return Future.value();
+    }
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    final future = _performFetchCoursesFromApi().whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _performFetchCoursesFromApi() async {
     final token = await _getToken();
     if (token == null || token.isEmpty) return;
 
     try {
       final res = await ApiClient.get('/api/courses?scope=mine', token: token);
       if (res['status'] == 'success' && res['data'] is List) {
+        _lastFetchedAt = DateTime.now();
         final rawList = res['data'] as List<dynamic>;
         var changed = false;
         final updated = List<CourseRubricModel>.from(_courses);
@@ -222,11 +243,9 @@ class CourseRubricRepository extends ChangeNotifier {
     }
   }
 
-  Future<void> init() async {
-    if (_initialized) {
-      await fetchCoursesFromApi();
-      return;
-    }
+  /// Loads courses from local storage once without triggering a network fetch.
+  Future<void> ensureLocalLoaded() async {
+    if (_initialized) return;
     _initialized = true;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -238,7 +257,6 @@ class CourseRubricRepository extends ChangeNotifier {
                 CourseRubricModel.fromMap(item as Map<String, dynamic>))
             .toList();
         notifyListeners();
-        await fetchCoursesFromApi();
         return;
       }
     } catch (_) {
@@ -247,12 +265,18 @@ class CourseRubricRepository extends ChangeNotifier {
     _courses = List<CourseRubricModel>.from(_defaultCourses);
     await _persist();
     notifyListeners();
-    await fetchCoursesFromApi();
+  }
+
+  Future<void> init({bool force = false}) async {
+    await ensureLocalLoaded();
+    await fetchCoursesFromApi(force: force);
   }
 
   /// Resets courses to defaults (handy for deterministic unit/widget tests).
   void resetToDefaults() {
     _initialized = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     _courses = List<CourseRubricModel>.from(_defaultCourses);
     notifyListeners();
   }
@@ -293,6 +317,46 @@ class CourseRubricRepository extends ChangeNotifier {
     if (course == null || componentId == null) return null;
     for (final comp in course.components) {
       if (comp.id == componentId) return comp;
+    }
+    return null;
+  }
+
+  /// Resolves a course rubric component from explicit ID/name, tag labels
+  /// (e.g. `Quiz (15%)`), or persisted `gradeWeightPercent`. Returns `null`
+  /// when no match is found so forms show their placeholder instead of UTS.
+  RubricComponentModel? resolveComponentForTask(
+    CourseRubricModel? course, {
+    String? componentId,
+    String? componentName,
+    int? gradeWeightPercent,
+    Iterable<String> tagLabels = const [],
+  }) {
+    if (course == null || course.components.isEmpty) return null;
+    if (componentId != null && componentId.isNotEmpty) {
+      for (final comp in course.components) {
+        if (comp.id == componentId) return comp;
+      }
+    }
+    if (componentName != null && componentName.trim().isNotEmpty) {
+      final cleanName = componentName.trim().toLowerCase();
+      for (final comp in course.components) {
+        if (comp.name.trim().toLowerCase() == cleanName) return comp;
+      }
+    }
+    for (final rawTag in tagLabels) {
+      final tag = rawTag.trim().toLowerCase();
+      if (tag.isEmpty) continue;
+      for (final comp in course.components) {
+        final compName = comp.name.trim().toLowerCase();
+        if (tag == compName || tag.startsWith('$compName (')) {
+          return comp;
+        }
+      }
+    }
+    if (gradeWeightPercent != null && gradeWeightPercent > 0) {
+      for (final comp in course.components) {
+        if (comp.weightPercent == gradeWeightPercent) return comp;
+      }
     }
     return null;
   }

@@ -38,7 +38,10 @@ class TaskTagRepository extends ChangeNotifier {
   }
 
   static const String _storageKey = 'saved_task_tags_v1';
+  static const Duration _fetchTtl = Duration(seconds: 45);
   static const _uuid = Uuid();
+  Future<void>? _inFlightFetch;
+  DateTime? _lastFetchedAt;
 
   static const Set<String> _reservedRootLabels = {
     'all',
@@ -276,7 +279,23 @@ class TaskTagRepository extends ChangeNotifier {
   }
 
   /// Menarik daftar custom tags milik user dari Backend PostgreSQL (/api/tags)
-  Future<void> fetchTagsFromApi() async {
+  Future<void> fetchTagsFromApi({bool force = false}) {
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _fetchTtl) {
+      return Future.value();
+    }
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    final future = _performFetchTagsFromApi().whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _performFetchTagsFromApi() async {
     final token = await _getToken();
     if (token == null || token.isEmpty) return;
 
@@ -290,6 +309,7 @@ class TaskTagRepository extends ChangeNotifier {
 
       final res = await ApiClient.get('/api/tags', token: token);
       if (res['status'] == 'success' && res['data'] is List) {
+        _lastFetchedAt = DateTime.now();
         final List<dynamic> raw = res['data'];
         final serverTags = raw
             .whereType<Map>()
@@ -308,6 +328,8 @@ class TaskTagRepository extends ChangeNotifier {
 
   void resetToDefaults() {
     _initialized = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     _tags = List<CustomTagModel>.from(_defaultTags);
     notifyListeners();
   }

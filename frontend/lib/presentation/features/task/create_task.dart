@@ -91,10 +91,18 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
       _selectedPriority = task.priority;
       _isAutomaticWeight = task.isAutomaticWeight;
       _isAlertEnabled = task.isAlertEnabled;
+      final courseLower = task.course.trim().toLowerCase();
+      final shortCourseLower =
+          (courseLower.length > 20 ? courseLower.substring(0, 20) : courseLower)
+              .trim();
       _selectedTagLabels = task.tags
-          .where((t) =>
-              t.label.trim().toLowerCase() != 'task' &&
-              !t.label.contains('%'))
+          .where((t) {
+            final lower = t.label.trim().toLowerCase();
+            return lower != 'task' &&
+                !t.label.contains('%') &&
+                (courseLower.isEmpty ||
+                    (lower != courseLower && lower != shortCourseLower));
+          })
           .map((t) => t.label)
           .toList();
       final matched = _rubricRepo.getCourseById(task.rubricCourseId) ??
@@ -107,11 +115,15 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
       final resolvedCourse = matched ?? fallbackCourse;
       _selectedCourseId = resolvedCourse?.id;
       _selectedCourseLabel = resolvedCourse?.displayLabel ?? task.course.trim();
-      _selectedComponentId = task.rubricComponentId ??
-          (resolvedCourse != null && resolvedCourse.components.isNotEmpty
-              ? resolvedCourse.components.first.id
-              : null);
-      if (task.rubricComponentId == null && task.gradeWeightPercent != null) {
+      final resolvedComp = _rubricRepo.resolveComponentForTask(
+        resolvedCourse,
+        componentId: task.rubricComponentId,
+        componentName: task.rubricComponentName,
+        gradeWeightPercent: task.gradeWeightPercent,
+        tagLabels: task.tags.map((t) => t.label),
+      );
+      _selectedComponentId = resolvedComp?.id;
+      if (_selectedComponentId == null && task.gradeWeightPercent != null) {
         _customWeightPercent = task.gradeWeightPercent;
       }
       _showAdditionalDetails = _selectedTagLabels.isNotEmpty ||
@@ -119,15 +131,9 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
     } else {
       _isCollegeTask = true;
       _titleController = TextEditingController();
-      final defaultCourse = _rubricRepo.courses.isNotEmpty
-          ? _rubricRepo.courses.first
-          : null;
-      _selectedCourseId = defaultCourse?.id;
-      _selectedCourseLabel = defaultCourse?.displayLabel ?? '';
-      _selectedComponentId =
-          (defaultCourse != null && defaultCourse.components.isNotEmpty)
-              ? defaultCourse.components.first.id
-              : null;
+      _selectedCourseId = null;
+      _selectedCourseLabel = '';
+      _selectedComponentId = null;
       _notesController = TextEditingController();
       _selectedDate = null;
       _selectedTime = null;
@@ -172,18 +178,24 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
     setState(() {
       if (_selectedCourseId == null && _rubricRepo.courses.isNotEmpty) {
         final target = widget.targetTask;
-        final matched = target != null
+        final resolved = target != null
             ? (_rubricRepo.getCourseById(target.rubricCourseId) ??
                 _rubricRepo.findCourseByTextOrId(_selectedCourseLabel))
             : null;
-        final resolved = matched ??
-            (_selectedCourseLabel.isEmpty ? _rubricRepo.courses.first : null);
         if (resolved != null) {
           _selectedCourseId = resolved.id;
           _selectedCourseLabel = resolved.displayLabel;
-          _selectedComponentId ??= resolved.components.isNotEmpty
-              ? resolved.components.first.id
-              : null;
+          if (target != null && _selectedComponentId == null) {
+            _selectedComponentId = _rubricRepo
+                .resolveComponentForTask(
+                  resolved,
+                  componentId: target.rubricComponentId,
+                  componentName: target.rubricComponentName,
+                  gradeWeightPercent: target.gradeWeightPercent,
+                  tagLabels: target.tags.map((t) => t.label),
+                )
+                ?.id;
+          }
         }
       }
     });
@@ -237,6 +249,17 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
       return;
     }
 
+    if (_isCollegeTask &&
+        _activeRubricCourse == null &&
+        _selectedCourseLabel.trim().isEmpty) {
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Course Required',
+        message: 'Please select a course for this college task.',
+      );
+      return;
+    }
+
     if (_selectedDate == null || _selectedTime == null) {
       PopUpPemberitahuan.warning(
         context,
@@ -281,30 +304,39 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
       activeCourse?.id,
       _selectedComponentId,
     );
-    final effectiveAutomatic = _isCollegeTask && _isAutomaticWeight;
+    final canUseAutomatic = _isCollegeTask &&
+        (_activeRubricCourse != null || _selectedCourseLabel.trim().isNotEmpty);
+    final effectiveAutomatic = canUseAutomatic && _isAutomaticWeight;
     final resolvedWeight = effectiveAutomatic
         ? (_customWeightPercent ?? selectedComp?.weightPercent)
         : null;
     final customTags = TaskTagRepository().toTaskTagModels(_selectedTagLabels);
+    final resolvedCourse = _isCollegeTask
+        ? (course.isNotEmpty
+            ? course
+            : (_isEditing ? widget.targetTask!.course : ''))
+        : '';
     final mergedTags = <TaskTagModel>[
-      if (_isCollegeTask && selectedComp != null)
+      if (_isCollegeTask && resolvedCourse.isNotEmpty)
+        TaskTagModel(
+          label: resolvedCourse.length > 20
+              ? resolvedCourse.substring(0, 20)
+              : resolvedCourse,
+          backgroundColor: const Color(0xFF786FA6),
+          textColor: Colors.white,
+        ),
+      if (effectiveAutomatic && _isCollegeTask && selectedComp != null)
         TaskTagModel(
           label:
               '${selectedComp.name} (${resolvedWeight ?? selectedComp.weightPercent}%)',
-          backgroundColor: _selectedPriority.badgeBg,
+          backgroundColor: const Color(0xFF5B93FF),
           textColor: Colors.white,
         ),
       ...customTags,
-      if (!(_isCollegeTask && selectedComp != null) && customTags.isEmpty)
-        TaskTagModel(
-          label: isPastDeadline ? 'Overdue' : 'Task',
-          backgroundColor:
-              isPastDeadline ? const Color(0xFFFF7D65) : _selectedPriority.badgeBg,
-          textColor: Colors.white,
-        ),
     ];
 
     try {
+      final computedDue = TaskItemModel.computeDueBadge(fullDeadline);
       if (_isEditing) {
         final updated = widget.targetTask!.copyWith(
           title: title,
@@ -315,9 +347,9 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           deadlineDate: fullDeadline,
           formattedDeadline: formattedDeadline,
           priority: _selectedPriority,
-          durationBadge: isPastDeadline ? 'Overdue' : widget.targetTask!.durationBadge,
-          durationBadgeColor: isPastDeadline ? const Color(0xFFFF7D65) : widget.targetTask!.durationBadgeColor,
-          isAutomaticWeight: isPastDeadline ? false : effectiveAutomatic,
+          durationBadge: computedDue.label,
+          durationBadgeColor: computedDue.bgColor,
+          isAutomaticWeight: effectiveAutomatic,
           centroidDefuzzification: isPastDeadline ? 'N/A (Overdue)' : widget.targetTask!.centroidDefuzzification,
           isCollegeTask: _isCollegeTask,
           isAlertEnabled: _isAlertEnabled,
@@ -348,14 +380,10 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           deadlineDate: fullDeadline,
           formattedDeadline: formattedDeadline,
           priority: _selectedPriority,
-          durationBadge: isPastDeadline
-              ? 'Overdue'
-              : (_selectedPriority == TaskPriorityLevel.high ? '12h' : '24h'),
-          durationBadgeColor: isPastDeadline
-              ? const Color(0xFFFF7D65)
-              : const Color(0xFF5B93FF),
-          durationTextColor: Colors.white,
-          isAutomaticWeight: isPastDeadline ? false : effectiveAutomatic,
+          durationBadge: computedDue.label,
+          durationBadgeColor: computedDue.bgColor,
+          durationTextColor: computedDue.textColor,
+          isAutomaticWeight: effectiveAutomatic,
           isCollegeTask: _isCollegeTask,
           isAlertEnabled: _isAlertEnabled,
           rubricCourseId: _isCollegeTask ? activeCourse?.id : null,
@@ -556,10 +584,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                                           _selectedCourseLabel =
                                               courseItem.displayLabel;
                                           _customWeightPercent = null;
-                                          _selectedComponentId = courseItem
-                                                  .components.isNotEmpty
-                                              ? courseItem.components.first.id
-                                              : null;
+                                          _selectedComponentId = null;
                                         });
                                       },
                                       borderRadius: BorderRadius.circular(999),
@@ -656,6 +681,9 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                     selectedPriority: _selectedPriority,
                     isAutomatic: _isAutomaticWeight,
                     isCollegeTask: _isCollegeTask,
+                    canUseAutomatic: _isCollegeTask &&
+                        (_activeRubricCourse != null ||
+                            _selectedCourseLabel.trim().isNotEmpty),
                     rubricComponents: _activeRubricCourse?.components ?? const [],
                     selectedComponentId: _selectedComponentId,
                     customWeightPercent: _customWeightPercent,

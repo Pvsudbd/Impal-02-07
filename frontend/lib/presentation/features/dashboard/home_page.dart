@@ -456,11 +456,11 @@ class _HomePageState extends State<HomePage> {
     final dashboardContent = ImpalGooDropRefresh(
       onRefresh: () async {
         await Future.wait([
-          ScheduleRepository().fetchSchedulesFromApi(),
-          TaskRepository().fetchTasksFromApi(),
-          CourseRubricRepository().fetchCoursesFromApi(),
+          ScheduleRepository().fetchSchedulesFromApi(force: true),
+          TaskRepository().fetchTasksFromApi(force: true),
+          CourseRubricRepository().fetchCoursesFromApi(force: true),
           TeamRepository()
-              .fetchTeamsFromApi()
+              .fetchTeamsFromApi(force: true)
               .then((_) => _syncAssignedTeamTasksFromApi()),
         ]);
         if (mounted) {
@@ -832,12 +832,14 @@ class _HomePageState extends State<HomePage> {
           );
 
     if (newTask != null && mounted) {
-      if (!TaskRepository().tasks.any((t) => t.id == newTask.id)) {
+      if (!TaskRepository().tasks.any((t) => newTask.id.isNotEmpty && t.id == newTask.id)) {
         TaskRepository().addTask(newTask);
       }
-      setState(() {
-        _tasks.insert(0, TaskItem.fromTaskItemModel(newTask));
-      });
+      if (!_tasks.any((t) => newTask.id.isNotEmpty && t.id == newTask.id)) {
+        setState(() {
+          _tasks.insert(0, TaskItem.fromTaskItemModel(newTask));
+        });
+      }
     }
   }
 

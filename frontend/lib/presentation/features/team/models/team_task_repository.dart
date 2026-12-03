@@ -1288,8 +1288,13 @@ class TeamTaskRepository with ChangeNotifier {
     List<TeamModel>? teams,
   }) {
     final source = baseTasks ?? TaskRepository().tasks;
-    final repoTasks =
-        source.where((t) => !t.isTeamTask || t.isAssignedToUser).toList();
+    final seenRepoIds = <String>{};
+    final repoTasks = <TaskItemModel>[];
+    for (final t in source) {
+      if (t.isTeamTask && !t.isAssignedToUser) continue;
+      if (t.id.isNotEmpty && !seenRepoIds.add(t.id)) continue;
+      repoTasks.add(t);
+    }
     final teamTasks = getAssignedTaskItemsForUser(
       userName,
       repoTasks,

@@ -1308,6 +1308,14 @@ class GroupController {
         updates.add('is_completed = @isCompleted');
         params['isCompleted'] = isCompleted;
       }
+      if (body.containsKey('is_fuzzy_auto') ||
+          body.containsKey('isFuzzyAuto')) {
+        final rawAuto = body['isFuzzyAuto'] ?? body['is_fuzzy_auto'];
+        final isFuzzyAuto =
+            rawAuto == true || rawAuto == 1 || rawAuto == 'true';
+        updates.add('is_fuzzy_auto = @isFuzzyAuto');
+        params['isFuzzyAuto'] = isFuzzyAuto;
+      }
 
       updates.add('updated_at = CURRENT_TIMESTAMP');
 
