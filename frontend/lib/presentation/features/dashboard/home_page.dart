@@ -6,6 +6,7 @@ import '../../../core/services/reminder_notification_service.dart';
 import '../notifikasi/models/notification_repository.dart';
 import '../../../core/utils/page_transitions.dart';
 import '../../../core/utils/responsive_context.dart';
+import '../../../core/utils/web_back_guard.dart';
 import '../../../core/widgets/desktop_slide_drawer_pane.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
@@ -587,6 +588,7 @@ class _HomePageState extends State<HomePage> {
     );
 
     final canPop = _currentTab == 0 && _selectedTeam == null;
+    WebBackGuard.syncHomeSubState(!canPop);
     final wrappedHomeContent = PopScope(
       canPop: canPop,
       onPopInvokedWithResult: (didPop, result) {

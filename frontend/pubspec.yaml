@@ -27,6 +27,7 @@ dependencies:
   # Multiplatform & Utilities
   flutter_local_notifications: ^17.0.0
   url_launcher: ^6.3.0
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
