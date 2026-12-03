@@ -5,7 +5,7 @@ import '../../../common_widgets/impal_schedule_card.dart';
 import '../../../common_widgets/impal_section_header.dart';
 import '../../task/widgets/task_filter_bar.dart';
 
-/// Section showing AI Smart Priority summary counters ('High', 'Medium', 'Courses')
+/// Section showing AI Smart Priority summary counters ('High', 'Medium', 'Low')
 /// and the compact Mamdani Engine On/Off toggle pill at the far right of the
 /// first subtitle, matching [TaskTimelineSummary] height and rhythm.
 class SmartPriorityOverviewSummary extends StatelessWidget {
@@ -19,13 +19,13 @@ class SmartPriorityOverviewSummary extends StatelessWidget {
   final VoidCallback onToggleEngine;
   final int highCount;
   final int mediumCount;
-  final int courseCount;
+  final int lowCount;
   final bool isHighSelected;
   final bool isMediumSelected;
-  final bool isCoursesSelected;
+  final bool isLowSelected;
   final VoidCallback onHighTap;
   final VoidCallback onMediumTap;
-  final VoidCallback onCoursesTap;
+  final VoidCallback onLowTap;
 
   const SmartPriorityOverviewSummary({
     super.key,
@@ -33,13 +33,13 @@ class SmartPriorityOverviewSummary extends StatelessWidget {
     required this.onToggleEngine,
     required this.highCount,
     required this.mediumCount,
-    required this.courseCount,
+    required this.lowCount,
     required this.isHighSelected,
     required this.isMediumSelected,
-    required this.isCoursesSelected,
+    required this.isLowSelected,
     required this.onHighTap,
     required this.onMediumTap,
-    required this.onCoursesTap,
+    required this.onLowTap,
   });
 
   @override
@@ -78,10 +78,10 @@ class SmartPriorityOverviewSummary extends StatelessWidget {
             SizedBox(width: context.rSpacing(10)),
             Expanded(
               child: _TactileSmartCounterCard(
-                count: courseCount,
-                label: 'Courses',
-                isSelected: isCoursesSelected,
-                onTap: onCoursesTap,
+                count: lowCount,
+                label: 'Low',
+                isSelected: isLowSelected,
+                onTap: onLowTap,
               ),
             ),
           ],

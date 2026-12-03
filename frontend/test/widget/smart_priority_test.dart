@@ -41,8 +41,7 @@ void main() {
       expect(find.text('YO'), findsOneWidget);
       expect(find.text('Mamdani On'), findsOneWidget);
 
-      // Verify Filter Chips (Home/Task style)
-      expect(find.text('All Priority'), findsOneWidget);
+      // Verify Overview Priority Cards (High, Medium, Low)
       expect(find.text('High'), findsWidgets);
       expect(find.text('Medium'), findsWidgets);
       expect(find.text('Low'), findsOneWidget);
@@ -69,8 +68,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Tap High filter chip
-      await tester.tap(find.text('High').last);
+      // Tap High overview card
+      await tester.tap(find.text('High').first);
       await tester.pumpAndSettle();
 
       // Only High items remain visible

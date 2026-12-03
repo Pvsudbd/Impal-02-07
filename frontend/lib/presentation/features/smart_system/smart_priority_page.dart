@@ -42,12 +42,12 @@ class SmartPriorityPage extends StatefulWidget {
 class _SmartPriorityPageState extends State<SmartPriorityPage> {
   final SmartPriorityRepository _repo = SmartPriorityRepository.instance;
   final CourseRubricRepository _rubricRepo = CourseRubricRepository();
+  final ScrollController _scrollController = ScrollController();
   final FocusNode _searchFocusNode = FocusNode();
   final TextEditingController _searchController = TextEditingController();
 
   SmartPriorityLevel? _selectedFilter;
   late int _activeTab;
-  bool _isCoursesOverviewSelected = false;
   String? _expandedItemId;
   String _searchQuery = '';
   bool _isSearchExpanded = false;
@@ -75,6 +75,7 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
   void dispose() {
     _repo.removeListener(_onRepoChanged);
     _rubricRepo.removeListener(_onRepoChanged);
+    _scrollController.dispose();
     _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();
@@ -137,87 +138,12 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
         .toList();
   }
 
-  Widget _buildPriorityFilterPill(
-    BuildContext context, {
-    required String label,
-    required int count,
-    required bool isSelected,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? AppColors.primary.withValues(alpha: 0.16)
-                : AppColors.bgCard,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: isSelected ? AppColors.primary : AppColors.borderSubtle,
-              width: 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  color: isSelected
-                      ? AppColors.primaryAccent
-                      : AppColors.textMuted,
-                  fontSize: context.rFont(12, min: 11, max: 13),
-                  fontFamily: 'Inter',
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 1.5,
-                ),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? AppColors.primary.withValues(alpha: 0.25)
-                      : AppColors.bgPrimary,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '$count',
-                  style: TextStyle(
-                    color: isSelected ? Colors.white : AppColors.textMuted,
-                    fontSize: context.rFont(10, min: 9.5, max: 11),
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final filteredItems = _applySearch(_repo.getFiltered(_selectedFilter));
     final highCount = _repo.getCount(SmartPriorityLevel.high);
     final mediumCount = _repo.getCount(SmartPriorityLevel.medium);
-    final courseCount = _rubricRepo.courses.length;
-
-    final filterOptions = [
-      (null, 'All Priority', _repo.getCount(null)),
-      (SmartPriorityLevel.high, 'High', highCount),
-      (SmartPriorityLevel.medium, 'Medium', mediumCount),
-      (SmartPriorityLevel.low, 'Low', _repo.getCount(SmartPriorityLevel.low)),
-    ];
+    final lowCount = _repo.getCount(SmartPriorityLevel.low);
 
     final pageBody = ImpalGooDropRefresh(
       onRefresh: () async {
@@ -231,6 +157,7 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
       },
       child: HomeParallaxScroll(
         scrollViewKey: const ValueKey('smart_priority_scroll'),
+        controller: _scrollController,
         parallaxLayerKey:
             const ValueKey('smart_priority_overview_parallax_layer'),
         foregroundSheetKey: const ValueKey('smart_priority_foreground_sheet'),
@@ -255,29 +182,30 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
                 onToggleEngine: _toggleEngine,
                 highCount: highCount,
                 mediumCount: mediumCount,
-                courseCount: courseCount,
+                lowCount: lowCount,
                 isHighSelected:
                     _activeTab == 0 && _selectedFilter == SmartPriorityLevel.high,
                 isMediumSelected: _activeTab == 0 &&
                     _selectedFilter == SmartPriorityLevel.medium,
-                isCoursesSelected: _isCoursesOverviewSelected,
+                isLowSelected:
+                    _activeTab == 0 && _selectedFilter == SmartPriorityLevel.low,
                 onHighTap: () => setState(() {
                   _activeTab = 0;
-                  _isCoursesOverviewSelected = false;
                   _selectedFilter = _selectedFilter == SmartPriorityLevel.high
                       ? null
                       : SmartPriorityLevel.high;
                 }),
                 onMediumTap: () => setState(() {
                   _activeTab = 0;
-                  _isCoursesOverviewSelected = false;
                   _selectedFilter = _selectedFilter == SmartPriorityLevel.medium
                       ? null
                       : SmartPriorityLevel.medium;
                 }),
-                onCoursesTap: () => setState(() {
-                  _activeTab = 1;
-                  _isCoursesOverviewSelected = !_isCoursesOverviewSelected;
+                onLowTap: () => setState(() {
+                  _activeTab = 0;
+                  _selectedFilter = _selectedFilter == SmartPriorityLevel.low
+                      ? null
+                      : SmartPriorityLevel.low;
                 }),
               ),
               const SizedBox(
@@ -292,10 +220,15 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
                 selectedFilter:
                     _activeTab == 0 ? 'Priority Ranking' : 'Course Rubrics',
                 onFilterSelected: (f) {
+                  final nextTab = f == 'Course Rubrics' ? 1 : 0;
+                  if (nextTab == _activeTab) return;
                   setState(() {
-                    _activeTab = f == 'Course Rubrics' ? 1 : 0;
-                    _isCoursesOverviewSelected = false;
+                    _activeTab = nextTab;
+                    _expandedItemId = null;
                   });
+                  if (_scrollController.hasClients) {
+                    _scrollController.jumpTo(0);
+                  }
                 },
               ),
             ],
@@ -356,73 +289,68 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
               ),
             ),
             const SizedBox(height: 5.5),
-            if (_activeTab == 1) ...[
-              CourseRubricManagerPanel(
-                showHeaderBar: false,
-                showAddCourseButton: false,
-                searchQuery: _searchQuery,
-              ),
-            ] else ...[
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                child: Row(
-                  children: filterOptions.map((opt) {
-                    final level = opt.$1;
-                    final label = opt.$2;
-                    final count = opt.$3;
-                    final isSelected = _selectedFilter == level;
-                    return Padding(
-                      padding: EdgeInsets.only(right: context.rSpacing(8)),
-                      child: _buildPriorityFilterPill(
-                        context,
-                        label: label,
-                        count: count,
-                        isSelected: isSelected,
-                        onTap: () => setState(() => _selectedFilter = level),
-                      ),
-                    );
-                  }).toList(),
+            if (_activeTab == 1)
+              KeyedSubtree(
+                key: const ValueKey('smart_rubrics_tab_branch'),
+                child: CourseRubricManagerPanel(
+                  showHeaderBar: false,
+                  showAddCourseButton: false,
+                  searchQuery: _searchQuery,
+                ),
+              )
+            else
+              KeyedSubtree(
+                key: const ValueKey('smart_ranking_tab_branch'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 6),
+                    if (filteredItems.isEmpty)
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: context.rSpacing(36),
+                        ),
+                        child: Center(
+                          child: Text(
+                            _searchQuery.trim().isNotEmpty
+                                ? 'No tasks match "$_searchQuery".'
+                                : 'No tasks in this priority category.',
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: context.rFont(13, min: 11.5, max: 15),
+                              fontFamily: 'Inter',
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      for (int i = 0; i < filteredItems.length; i++)
+                        SmartPriorityTaskCard(
+                          key: ValueKey(filteredItems[i].id),
+                          item: filteredItems[i],
+                          isExpanded: _expandedItemId == filteredItems[i].id,
+                          showExpandChevron: true,
+                          isLast: i == filteredItems.length - 1,
+                          onTap: () => _onTaskCardTap(filteredItems[i]),
+                        ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 12),
-              if (filteredItems.isEmpty)
-                Padding(
-                  padding: EdgeInsets.symmetric(
-                    vertical: context.rSpacing(36),
-                  ),
-                  child: Center(
-                    child: Text(
-                      _searchQuery.trim().isNotEmpty
-                          ? 'No tasks match "$_searchQuery".'
-                          : 'No tasks in this priority category.',
-                      style: TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: context.rFont(13, min: 11.5, max: 15),
-                        fontFamily: 'Inter',
-                      ),
-                    ),
-                  ),
-                )
-              else
-                for (int i = 0; i < filteredItems.length; i++)
-                  SmartPriorityTaskCard(
-                    key: ValueKey(filteredItems[i].id),
-                    item: filteredItems[i],
-                    isExpanded: _expandedItemId == filteredItems[i].id,
-                    showExpandChevron: true,
-                    isLast: i == filteredItems.length - 1,
-                    onTap: () => _onTaskCardTap(filteredItems[i]),
-                  ),
-            ],
-            KeyboardBottomSpacer(minHeight: context.rSpacing(116)),
+            KeyboardBottomSpacer(
+              minHeight: context.rSpacing(132) + MediaQuery.paddingOf(context).bottom,
+              extraInsetPadding: context.rSpacing(24),
+            ),
           ],
         ),
       ),
     );
 
     if (widget.isEmbedded) {
-      return pageBody;
+      return ColoredBox(
+        color: AppColors.bgPrimary,
+        child: pageBody,
+      );
     }
 
     return Scaffold(

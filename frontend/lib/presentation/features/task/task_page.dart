@@ -499,6 +499,7 @@ class _TaskContentViewState extends State<TaskContentView> {
     int lowCount = 0;
 
     for (final task in _allMergedTasks) {
+      if (task.isCompleted) continue;
       switch (task.priority) {
         case TaskPriorityLevel.high:
           highCount++;
