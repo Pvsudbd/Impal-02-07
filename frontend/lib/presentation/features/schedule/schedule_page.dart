@@ -72,7 +72,7 @@ class _SchedulePageState extends State<SchedulePage> {
     final effectiveShowBack =
         widget.showBackButton ?? (widget.isStandalone && canPop);
 
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobile = screenWidth < 600;
 
     final content = Stack(

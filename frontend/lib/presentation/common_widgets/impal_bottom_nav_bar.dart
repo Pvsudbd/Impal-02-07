@@ -217,10 +217,12 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
     );
   }
 
+  static final RegExp _whitespaceRegex = RegExp(r'\s+');
+
   String get _userInitials {
     final trimmed = widget.userName.trim();
     if (trimmed.isEmpty) return 'JS';
-    final parts = trimmed.split(RegExp(r'\s+'));
+    final parts = trimmed.split(_whitespaceRegex);
     if (parts.length >= 2 && parts[0].isNotEmpty && parts[1].isNotEmpty) {
       return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
     }

@@ -37,7 +37,7 @@ class TeamMilestoneCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // If cardWidth is not passed, calculate width matching Home Categories (2 cards + 48dp add button + 2x12dp gaps)
     final effectiveWidth = cardWidth ??
-        ((MediaQuery.of(context).size.width - 40 - 48 - 24) / 2);
+        ((MediaQuery.sizeOf(context).width - 40 - 48 - 24) / 2);
 
     final totalCount = milestone.getTotalCount(allTasks);
     final completedCount = milestone.getCompletedCount(allTasks);

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import '../../schedule/models/schedule_model.dart';
 import '../../schedule/models/schedule_repository.dart';
 import '../../task/models/task_item_model.dart';
@@ -490,8 +491,7 @@ class TeamTaskRepository with ChangeNotifier {
 
   Future<String?> _getToken() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      return await AuthSessionCache.instance.getToken();
     } catch (_) {
       return null;
     }
@@ -1159,11 +1159,14 @@ class TeamTaskRepository with ChangeNotifier {
     }
   }
 
+  static final RegExp _userIdPrefixRegex = RegExp(r'^(member_|usr_|user_)');
+  static final RegExp _nameTokenSplitRegex = RegExp(r'[\s,]+');
+
   String _normalizeUserId(String? raw) {
     if (raw == null) return '';
     final trimmed = raw.trim().toLowerCase();
     if (trimmed.isEmpty) return '';
-    return trimmed.replaceFirst(RegExp(r'^(member_|usr_|user_)'), '');
+    return trimmed.replaceFirst(_userIdPrefixRegex, '');
   }
 
   /// Returns true when [task] is assigned to [userName] or [userId].
@@ -1195,11 +1198,11 @@ class TeamTaskRepository with ChangeNotifier {
         (assignedLower.contains('yoga') || assignedLower.contains('jarvis'))) {
       return true;
     }
-    final parts = userLower.split(RegExp(r'[\s,]+')).where((s) => s.length >= 3);
+    final parts = userLower.split(_nameTokenSplitRegex).where((s) => s.length >= 3);
     for (final p in parts) {
       if (assignedLower.contains(p)) return true;
     }
-    final assignedParts = assignedLower.split(RegExp(r'[\s,]+')).where((s) => s.length >= 3);
+    final assignedParts = assignedLower.split(_nameTokenSplitRegex).where((s) => s.length >= 3);
     for (final ap in assignedParts) {
       if (userLower.contains(ap)) return true;
     }

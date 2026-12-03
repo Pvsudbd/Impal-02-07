@@ -462,7 +462,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobile = screenWidth < 600;
 
     final dashboardContent = ImpalGooDropRefresh(
@@ -492,7 +492,7 @@ class _HomePageState extends State<HomePage> {
           onEditSchedule: _openEditSchedule,
           onToggleAlert: _toggleScheduleAlert,
         ),
-        ongoingSection: _buildOngoingTaskSection(),
+        ongoingSlivers: _buildOngoingTaskSlivers(),
       ),
     );
 
@@ -706,7 +706,7 @@ class _HomePageState extends State<HomePage> {
     return list;
   }
 
-  Widget _buildOngoingTaskSection() {
+  List<Widget> _buildOngoingTaskSlivers() {
     final activeTasks = _tasks.where((t) => !t.isCompleted).toList();
     final displayedTasks = _applyCategoryFilter(
       activeTasks,
@@ -718,64 +718,84 @@ class _HomePageState extends State<HomePage> {
       ..._selectedTagFilters,
     ].join(', ');
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.center,
+    int collegeCount = 0;
+    int personalCount = 0;
+    int teamCount = 0;
+    final usedTagLabels = <String>{};
+    for (final t in activeTasks) {
+      if (t.isCollegeTask) {
+        collegeCount++;
+      } else {
+        personalCount++;
+      }
+      if (t.isTeamTask) teamCount++;
+      for (final tag in t.tags) {
+        usedTagLabels.add(tag.label.trim().toLowerCase());
+      }
+    }
+
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Ongoing Task',
-              style: TextStyle(
-                color: AppColors.textWhite,
-                fontSize: context.rFont(18, min: 16, max: 20),
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
-                height: 1.25,
-              ),
-            ),
-            InkWell(
-              borderRadius: BorderRadius.circular(6),
-              onTap: () {
-                _onTabSelected(1);
-              },
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Text(
-                  'See all',
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  'Ongoing Task',
                   style: TextStyle(
-                    color: Color(0xFFFF7D65),
-                    fontSize: 13,
+                    color: AppColors.textWhite,
+                    fontSize: context.rFont(18, min: 16, max: 20),
                     fontFamily: 'Inter',
                     fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    height: 1.25,
                   ),
                 ),
-              ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () {
+                    _onTabSelected(1);
+                  },
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Text(
+                      'See all',
+                      style: TextStyle(
+                        color: Color(0xFFFF7D65),
+                        fontSize: 13,
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
+            const SizedBox(height: 10),
+            HomeCategoriesSection(
+              categories: _categories,
+              selectedCategory: _selectedCategory,
+              selectedTags: _selectedTagFilters,
+              onCategorySelected: _onCategorySelected,
+              onSelectedTagsChanged: (tags) {
+                setState(() => _selectedTagFilters = tags);
+              },
+              totalCount: activeTasks.length,
+              collegeCount: collegeCount,
+              personalCount: personalCount,
+              teamCount: teamCount,
+              usedTagLabels: usedTagLabels,
+            ),
+            const SizedBox(height: 12),
           ],
         ),
-        const SizedBox(height: 10),
-        HomeCategoriesSection(
-          categories: _categories,
-          selectedCategory: _selectedCategory,
-          selectedTags: _selectedTagFilters,
-          onCategorySelected: _onCategorySelected,
-          onSelectedTagsChanged: (tags) {
-            setState(() => _selectedTagFilters = tags);
-          },
-          totalCount: activeTasks.length,
-          collegeCount: activeTasks.where((t) => t.isCollegeTask).length,
-          personalCount: activeTasks.where((t) => !t.isCollegeTask).length,
-          teamCount: activeTasks.where((t) => t.isTeamTask).length,
-          usedTagLabels: activeTasks
-              .expand((t) => t.tags.map((tag) => tag.label.trim().toLowerCase()))
-              .toSet(),
-        ),
-        const SizedBox(height: 12),
-        if (displayedTasks.isEmpty)
-          Container(
+      ),
+      if (displayedTasks.isEmpty)
+        SliverToBoxAdapter(
+          child: Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
             decoration: BoxDecoration(
@@ -802,26 +822,30 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
             ),
-          )
-        else
-          for (int i = 0; i < displayedTasks.length; i++)
-            RepaintBoundary(
-              child: HomeTaskCard(
-                key: ValueKey('home_task_${displayedTasks[i].id.isNotEmpty ? displayedTasks[i].id : displayedTasks[i].title}'),
-                task: displayedTasks[i],
-                isLast: i == displayedTasks.length - 1,
-                enablePeekHint: i == 0,
-                onEdit: _canEditHomeTask(displayedTasks[i])
-                    ? () => _openEditTask(displayedTasks[i])
-                    : null,
-                onDismissed: () => _handleTaskCompleted(
-                  displayedTasks[i],
-                  showPopup: false,
-                ),
+          ),
+        )
+      else
+        SliverList.builder(
+          itemCount: displayedTasks.length,
+          itemBuilder: (context, i) => RepaintBoundary(
+            child: HomeTaskCard(
+              key: ValueKey(
+                'home_task_${displayedTasks[i].id.isNotEmpty ? displayedTasks[i].id : displayedTasks[i].title}',
+              ),
+              task: displayedTasks[i],
+              isLast: i == displayedTasks.length - 1,
+              enablePeekHint: i == 0,
+              onEdit: _canEditHomeTask(displayedTasks[i])
+                  ? () => _openEditTask(displayedTasks[i])
+                  : null,
+              onDismissed: () => _handleTaskCompleted(
+                displayedTasks[i],
+                showPopup: false,
               ),
             ),
-      ],
-    );
+          ),
+        ),
+    ];
   }
 
   String get _userInitials => widget.userName.trim().length >= 2
@@ -898,8 +922,6 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
 
     if (res['status'] == 'success') {
-      await TeamRepository().fetchTeamsFromApi();
-      if (!mounted) return;
       _syncTeamsFromRepo();
       final teamName = res['data']?['group_name']?.toString() ?? 'Team $code';
       PopUpPemberitahuan.teamJoined(

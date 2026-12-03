@@ -403,7 +403,7 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
       );
     }
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobile = screenWidth < 600;
 
     final scrollContent = CustomScrollView(

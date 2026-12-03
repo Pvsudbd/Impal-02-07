@@ -182,11 +182,13 @@ class ScheduleModel {
     );
   }
 
+  static final RegExp _whitespaceRegex = RegExp(r'\s');
+
   /// Validates an optional meeting link. Empty strings are valid (optional).
   static bool isValidMeetingUrl(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return true;
-    if (trimmed.contains(RegExp(r'\s'))) return false;
+    if (trimmed.contains(_whitespaceRegex)) return false;
     final normalized =
         trimmed.startsWith('http://') || trimmed.startsWith('https://')
             ? trimmed

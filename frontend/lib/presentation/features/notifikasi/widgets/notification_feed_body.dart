@@ -45,12 +45,13 @@ class NotificationFeedBody extends StatelessWidget {
       groups.putIfAbsent(item.dateGroup, () => []).add(item);
     }
 
-    final listView = ListView(
-      shrinkWrap: showScrollbar,
-      physics: const BouncingScrollPhysics(),
-      padding: listPadding,
-      children: [
-        if (filtered.isEmpty)
+    final Widget listView;
+    if (filtered.isEmpty) {
+      listView = ListView(
+        shrinkWrap: showScrollbar,
+        physics: const BouncingScrollPhysics(),
+        padding: listPadding,
+        children: [
           Padding(
             padding: EdgeInsets.symmetric(vertical: context.rSpacing(40)),
             child: Center(
@@ -84,68 +85,84 @@ class NotificationFeedBody extends StatelessWidget {
                 ],
               ),
             ),
-          )
-        else
-          ...groups.entries.map((entry) {
-            final dateGroup = entry.key;
-            final items = entry.value;
-            final dateFormatted = items.first.dateFormatted;
+          ),
+          SizedBox(height: context.rSpacing(16)),
+        ],
+      );
+    } else {
+      final flatRows = <Object>[];
+      for (final entry in groups.entries) {
+        flatRows.add((entry.key, entry.value.first.dateFormatted));
+        flatRows.addAll(entry.value);
+        flatRows.add(const _NotificationGroupSpacer());
+      }
+      flatRows.add(const _NotificationBottomSpacer());
 
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: EdgeInsets.only(
-                    bottom: context.rSpacing(10),
-                    top: context.rSpacing(6),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          dateGroup,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: context.rFont(11.5, min: 10, max: 13),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
+      listView = ListView.builder(
+        shrinkWrap: showScrollbar,
+        physics: const BouncingScrollPhysics(),
+        padding: listPadding,
+        itemCount: flatRows.length,
+        itemBuilder: (context, index) {
+          final row = flatRows[index];
+          if (row is _NotificationGroupSpacer) {
+            return SizedBox(height: context.rSpacing(10));
+          }
+          if (row is _NotificationBottomSpacer) {
+            return SizedBox(height: context.rSpacing(16));
+          }
+          if (row is (String, String)) {
+            final (dateGroup, dateFormatted) = row;
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: context.rSpacing(10),
+                top: context.rSpacing(6),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      dateGroup,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: context.rFont(11.5, min: 10, max: 13),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
                       ),
-                      SizedBox(width: context.rSpacing(8)),
-                      Flexible(
-                        child: Text(
-                          dateFormatted,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.textMuted.withValues(alpha: 0.8),
-                            fontSize: context.rFont(11, min: 9.5, max: 12),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w500,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
+                    ),
+                  ),
+                  SizedBox(width: context.rSpacing(8)),
+                  Flexible(
+                    child: Text(
+                      dateFormatted,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textMuted.withValues(alpha: 0.8),
+                        fontSize: context.rFont(11, min: 9.5, max: 12),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                    ],
+                    ),
                   ),
-                ),
-                ...items.map(
-                  (notif) => NotificationCard(
-                    key: ValueKey(notif.id),
-                    notification: notif,
-                    onActionPressed: onActionPressed,
-                  ),
-                ),
-                SizedBox(height: context.rSpacing(10)),
-              ],
+                ],
+              ),
             );
-          }),
-        SizedBox(height: context.rSpacing(16)),
-      ],
-    );
+          }
+          final notif = row as NotificationModel;
+          return RepaintBoundary(
+            child: NotificationCard(
+              key: ValueKey(notif.id),
+              notification: notif,
+              onActionPressed: onActionPressed,
+            ),
+          );
+        },
+      );
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -600,4 +617,12 @@ class _SessionDetailsContent extends StatelessWidget {
       ],
     );
   }
+}
+
+class _NotificationGroupSpacer {
+  const _NotificationGroupSpacer();
+}
+
+class _NotificationBottomSpacer {
+  const _NotificationBottomSpacer();
 }

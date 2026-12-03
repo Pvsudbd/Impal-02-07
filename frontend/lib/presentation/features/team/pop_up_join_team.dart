@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
@@ -51,8 +52,6 @@ class PopUpJoinTeam extends StatefulWidget {
     if (!context.mounted) return false;
 
     if (res['status'] == 'success') {
-      await TeamRepository().fetchTeamsFromApi();
-      if (!context.mounted) return false;
       final teamName = res['data']?['group_name']?.toString();
       PopUpPemberitahuan.teamJoined(
         context,
@@ -678,22 +677,23 @@ class _BlinkingCodeCursor extends StatefulWidget {
   State<_BlinkingCodeCursor> createState() => _BlinkingCodeCursorState();
 }
 
-class _BlinkingCodeCursorState extends State<_BlinkingCodeCursor>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+class _BlinkingCodeCursorState extends State<_BlinkingCodeCursor> {
+  Timer? _blinkTimer;
+  bool _visible = true;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 550),
-    )..repeat(reverse: true);
+    _blinkTimer = Timer.periodic(const Duration(milliseconds: 550), (_) {
+      if (mounted) {
+        setState(() => _visible = !_visible);
+      }
+    });
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _blinkTimer?.cancel();
     super.dispose();
   }
 
@@ -711,13 +711,9 @@ class _BlinkingCodeCursorState extends State<_BlinkingCodeCursor>
     if (disableMotion) return cursor;
 
     return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _controller,
+      child: Opacity(
+        opacity: _visible ? 1.0 : 0.15,
         child: cursor,
-        builder: (context, child) => Opacity(
-          opacity: _controller.value > 0.45 ? 1.0 : 0.15,
-          child: child,
-        ),
       ),
     );
   }

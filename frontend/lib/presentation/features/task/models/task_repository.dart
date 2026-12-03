@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import 'task_item_model.dart';
 
 /// Centralized repository managing tasks across the IMPAL application.
@@ -49,12 +49,9 @@ class TaskRepository with ChangeNotifier {
 
   Future<String?> _getToken() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
-      debugPrint('[TASK_REPO] _getToken: ${token != null && token.isNotEmpty ? "Token found (${token.length} chars)" : "NO TOKEN FOUND in SharedPreferences!"}');
-      return token;
+      return await AuthSessionCache.instance.getToken();
     } catch (e) {
-      debugPrint('[TASK_REPO] _getToken error: $e');
+      if (kDebugMode) debugPrint('[TASK_REPO] _getToken error: $e');
       return null;
     }
   }
@@ -129,13 +126,17 @@ class TaskRepository with ChangeNotifier {
 
     try {
       final payload = task.toBackendJson();
-      debugPrint('[TASK_REPO] Sending POST /api/task with payload: $payload');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] Sending POST /api/task with payload: $payload');
+      }
       final res = await ApiClient.post(
         '/api/task',
         payload,
         token: token,
       );
-      debugPrint('[TASK_REPO] Response from /api/task: $res');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] Response from /api/task: $res');
+      }
 
       if (res['status'] == 'success' && res['data'] != null) {
         final created = TaskItemModel.fromBackendJson(res['data'] as Map<String, dynamic>);

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import '../../../../data/local/isar_service.dart';
 import '../../smart_system/models/course_rubric_repository.dart';
 import 'tag_model.dart';
@@ -185,8 +186,7 @@ class TaskTagRepository extends ChangeNotifier {
 
   Future<String?> _getToken() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      return await AuthSessionCache.instance.getToken();
     } catch (_) {
       return null;
     }

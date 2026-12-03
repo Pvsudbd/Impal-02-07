@@ -1,6 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import '../../smart_system/models/course_rubric_repository.dart';
 import 'team_member_model.dart';
 import 'team_model.dart';
@@ -75,8 +76,7 @@ class TeamRepository {
 
   Future<String?> _getToken() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      return await AuthSessionCache.instance.getToken();
     } catch (_) {
       return null;
     }
@@ -227,7 +227,9 @@ class TeamRepository {
       try {
         final encodedTarget = Uri.encodeComponent(targetId);
         final res = await ApiClient.get('/api/groups/$encodedTarget', token: token);
-        debugPrint('[TEAM_REPO] fetchGroupMembers res: $res');
+        if (kDebugMode) {
+          debugPrint('[TEAM_REPO] fetchGroupMembers res: $res');
+        }
         if (res['status'] == 'success' && res['data'] is Map<String, dynamic>) {
           final data = res['data'] as Map<String, dynamic>;
           final gId = (data['idGroup'] ?? data['id_group'] ?? targetId).toString();
@@ -736,7 +738,7 @@ class TeamRepository {
             teamsNotifier.value = List.unmodifiable(_teams);
           }
         }
-        await fetchTeamsFromApi();
+        await fetchTeamsFromApi(force: true);
       }
 
       return res;
@@ -781,7 +783,7 @@ class TeamRepository {
           _teams.insert(0, createdTeam);
           teamsNotifier.value = List.unmodifiable(_teams);
         }
-        await fetchTeamsFromApi();
+        await fetchTeamsFromApi(force: true);
       }
 
       return res;
@@ -834,7 +836,7 @@ class TeamRepository {
         token: token,
       );
       if (res['status'] == 'success') {
-        await fetchTeamsFromApi();
+        await fetchTeamsFromApi(force: true);
       }
       return res;
     } catch (e) {

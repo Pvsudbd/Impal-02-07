@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import '../../../../data/local/isar_service.dart';
 
 /// Output mode for deadline alert notifications.
@@ -179,10 +181,12 @@ class CategoryAlertConfig {
     );
   }
 
+  static final RegExp _parenRegex = RegExp(r'\(.*?\)');
+
   String get cleanTimingsSummary {
     if (!enabled) return 'Muted';
     if (timings.isEmpty) return 'Day H';
-    final first = timings.first.replaceAll(RegExp(r'\(.*?\)'), '').trim();
+    final first = timings.first.replaceAll(_parenRegex, '').trim();
     return first.isEmpty ? timings.first : first;
   }
 
@@ -190,7 +194,7 @@ class CategoryAlertConfig {
     if (!enabled) return 'Muted • Tap to configure';
     final timingParts = timings.isNotEmpty
         ? timings.map((t) {
-            final cleaned = t.replaceAll(RegExp(r'\(.*?\)'), '').trim();
+            final cleaned = t.replaceAll(_parenRegex, '').trim();
             return cleaned.isEmpty ? t : cleaned;
           }).join(', ')
         : 'Day H';
@@ -429,10 +433,12 @@ class UserProfileModel {
     }
   }
 
+  static final RegExp _whitespaceSplitRegex = RegExp(r'\s+');
+
   /// Derives initials from the full name if not custom set.
   String get initials {
     if (avatarInitials.trim().isNotEmpty) return avatarInitials.trim();
-    final parts = fullName.trim().split(RegExp(r'\s+'));
+    final parts = fullName.trim().split(_whitespaceSplitRegex);
     if (parts.length >= 2) {
       return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
     }
@@ -643,6 +649,7 @@ class UserProfileRepository with ChangeNotifier {
   UserProfileModel _profile = UserProfileModel.defaultProfile;
   bool _initialized = false;
   String? _activeUserId;
+  Timer? _prefSyncDebounce;
 
   UserProfileModel get profile => _profile;
   bool get isInitialized => _initialized;
@@ -877,10 +884,16 @@ class UserProfileRepository with ChangeNotifier {
 
   void _persistAndSyncPreferences() {
     _saveLocalPreferences(_profile, isSynced: false);
-    _syncPreferencesToBackend(_profile);
+    _prefSyncDebounce?.cancel();
+    _prefSyncDebounce = Timer(const Duration(milliseconds: 600), () {
+      _syncPreferencesToBackend(_profile);
+    });
   }
 
   Future<void> resetForLogout() async {
+    AuthSessionCache.instance.clear();
+    _prefSyncDebounce?.cancel();
+    _prefSyncDebounce = null;
     _profile = UserProfileModel.defaultProfile;
     _initialized = false;
     _activeUserId = null;

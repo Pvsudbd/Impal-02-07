@@ -44,14 +44,14 @@
     - Dengan cache TTL + in-flight guard di repository (poin #2), `initState()` tab tidak akan memukul server ulang bila data masih segar (pull-to-refresh tetap pakai `force: true`).
     - Opsional: pertahankan state tab aktif menggunakan lazy `IndexedStack` (tetap bisa dipadukan efek fade agar tampilan/transisi identik).
 
-- [ ] **4. Aktifkan Connection Pooling / HTTP Keep-Alive di `ApiClient`**
+- [x] **4. Aktifkan Connection Pooling / HTTP Keep-Alive di `ApiClient`**
   - **Lokasi:** `frontend/lib/core/network/api_client.dart` (baris `33–165`)
   - **Masalah:**
     - Method statis `ApiClient.get/post/put/delete/patch` memanggil top-level `http.get/post/...` yang membuat dan langsung menutup `http.Client()` baru di setiap request (tidak ada socket reuse / Keep-Alive).
   - **Saran Perbaikan:**
     - Gunakan satu `static final http.Client _sharedClient = http.Client();` untuk semua method statis di `ApiClient`.
 
-- [ ] **5. Hapus Request Ganda & Request Pasti-404 pada Mutasi Tim & Meeting**
+- [x] **5. Hapus Request Ganda & Request Pasti-404 pada Mutasi Tim & Meeting**
   - **Lokasi:**
     - `frontend/lib/presentation/features/schedule/models/schedule_repository.dart` (baris `291–366`)
     - `frontend/lib/presentation/features/team/team_list_page.dart` (baris `209–214`)
@@ -65,7 +65,7 @@
     - Di `ScheduleRepository.updateSchedule()`, jika `isTeamMeeting == true` dan sudah di-handle `TeamTaskRepository.updateMeeting()`, langsung `return` tanpa memanggil `PUT /api/agenda/<id>`. Hapus panggilan ganda di `team_list_page.dart:212–214`.
     - Hapus `fetchTeamsFromApi()` berulang di `home_page.dart:878` dan `pop_up_join_team.dart:54`.
 
-- [ ] **6. Debounce Sinkronisasi Preferensi Profil**
+- [x] **6. Debounce Sinkronisasi Preferensi Profil**
   - **Lokasi:** `frontend/lib/presentation/features/profile/models/user_profile_model.dart` (baris `784–792`, `878–881`)
   - **Masalah:**
     - Setiap toggle/switch preferensi langsung menembak `PUT /api/profile/preferences` tanpa debounce (jika 4 toggle diubah cepat → 4 request `PUT` beruntun).
@@ -81,7 +81,7 @@
   - **Saran Perbaikan:**
     - Lewati tim yang sudah ada di `_cachedMembers` (dengan TTL), dan lazy-load detail member saat tim dibuka atau saat cek permission dibutuhkan.
 
-- [ ] **8. Bersihkan / Optimalkan `OfflineSyncManager` yang Belum Terpakai**
+- [x] **8. Bersihkan / Optimalkan `OfflineSyncManager` yang Belum Terpakai**
   - **Lokasi:** `frontend/lib/data/local/sync/offline_sync_manager.dart` (baris `58–109`)
   - **Masalah:**
     - `_pushUnsyncedTasks()` melakukan loop `await` sekuensial dan `_pullLatestAgendas()` belum menyimpan hasil ke Isar; kelas ini juga belum dipanggil di mana pun.
@@ -92,21 +92,21 @@
 
 ## Prioritas 2 — Optimasi Keringanan Aplikasi (60 FPS, CPU, RAM, Disk I/O)
 
-- [ ] **9. Hilangkan Frame-by-Frame Rebuild di `ImpalGooDropRefresh`**
+- [x] **9. Hilangkan Frame-by-Frame Rebuild di `ImpalGooDropRefresh`**
   - **Lokasi:** `frontend/lib/presentation/common_widgets/impal_goo_drop_refresh.dart` (baris `51–60`, `87–99`, `204–232`)
   - **Masalah:**
     - `_springController.addListener` dan `_applyDragDelta` memanggil `setState(() => _dragOffset = ...)` sehingga seluruh `widget.child` (halaman utama) ikut di-rebuild di setiap frame drag/spring.
   - **Saran Perbaikan:**
     - Ganti `_dragOffset` dengan `ValueNotifier<double>` dan bungkus hanya indikator goo-drop + `Transform.translate` memakai `ValueListenableBuilder<double>` dengan meneruskan `child: widget.child`.
 
-- [ ] **10. Memoize Perhitungan Task di `TaskContentView`**
+- [x] **10. Memoize Perhitungan Task di `TaskContentView`**
   - **Lokasi:** `frontend/lib/presentation/features/task/task_page.dart` (baris `220–325`, `501–515`)
   - **Masalah:**
     - `_allMergedTasks` dieksekusi **4 kali** dalam 1× `build()` (merge + sort + `RegExp` berulang setiap ketikan search).
   - **Saran Perbaikan:**
     - Hitung `merged`, `scoped`, `active`, dan `completed` **1 kali saja** di awal `build()` (atau cache saat dependensi tidak berubah), dan tambah debounce ringan (`150 ms`) pada input search bila diperlukan.
 
-- [ ] **11. Virtualisasi Daftar Panjang (`SliverList.builder` / `ListView.builder`)**
+- [x] **11. Virtualisasi Daftar Panjang (`SliverList.builder` / `ListView.builder`)**
   - **Lokasi:**
     - `frontend/lib/presentation/features/dashboard/home_page.dart` (baris `786–801`)
     - `frontend/lib/presentation/features/task/task_page.dart` (baris `717–763`)
@@ -117,7 +117,7 @@
   - **Saran Perbaikan:**
     - Ganti ke `SliverList.builder` / `ListView.builder` (untuk `NotificationFeedBody`, flatten header tanggal + item ke satu list model). Tampilan tetap 100% identik.
 
-- [ ] **12. Hentikan Timer Disk I/O 30 Detik di `SwipeHintService` Bila Tidak Perlu**
+- [x] **12. Hentikan Timer Disk I/O 30 Detik di `SwipeHintService` Bila Tidak Perlu**
   - **Lokasi:** `frontend/lib/core/services/swipe_hint_service.dart` (baris `61–65`, `88–103`)
   - **Masalah:**
     - `Timer.periodic(Duration(seconds: 30))` terus menulis ke `SharedPreferences` selamanya bahkan setelah `_hasUsedSwipe == true` atau `_peekSessionsShown >= maxHintSessions`.
@@ -133,7 +133,7 @@
   - **Saran Perbaikan:**
     - Debounce `_onSourceChanged()` di `ReminderNotificationService` (`~500 ms`) dan gunakan dirty flag + `scheduleMicrotask` di `SmartPriorityRepository`.
 
-- [ ] **14. Ganti `MediaQuery.of(context)` ke `sizeOf` / `paddingOf`**
+- [x] **14. Ganti `MediaQuery.of(context)` ke `sizeOf` / `paddingOf`**
   - **Lokasi (13 titik):**
     - `home_page.dart:454`, `schedule_page.dart:75`, `team_list_page.dart:68`, `dashboard_team_page.dart:624`, `profile_page.dart:406`, `edit_profile_page.dart:321`, `team_milestone_card.dart:40`, `top_toast.dart:183`, `pop_up_pemberitahuan.dart:590`, `impal_dropdown_field.dart:139`, `impal_motion_bottom_sheet.dart:201,408`, `main.dart:56` (khusus `main.dart` memang butuh `copyWith`).
   - **Masalah:**
@@ -145,17 +145,17 @@
 
 ## Prioritas 3 — Hygiene Kode, Memori & Ukuran Build
 
-- [ ] **15. Cache Token & `userId` Terpusat (Kurangi 51× `SharedPreferences.getInstance()`)**
+- [x] **15. Cache Token & `userId` Terpusat (Kurangi 51× `SharedPreferences.getInstance()`)**
   - **Lokasi:** `_getToken()` di `TaskRepository`, `ScheduleRepository`, `TeamRepository`, `TeamTaskRepository`, `CourseRubricRepository`, `TaskTagRepository`, `NotificationRepository`, `UserProfileRepository`.
   - **Saran Perbaikan:**
     - Buat satu `AuthSessionCache` in-memory yang diisi saat login/startup dan di-clear saat logout; debounce `_persist()` (`300–500 ms`) di `ScheduleRepository` & `NotificationRepository`.
 
-- [ ] **16. Hoist `RegExp` ke `static final` (55 Lokasi)**
+- [x] **16. Hoist `RegExp` ke `static final` (55 Lokasi)**
   - **Lokasi:** `team_task_repository.dart:1198–1202`, `reminder_notification_service.dart:153–191`, `user_profile_model.dart:185–193`, `impal_bottom_nav_bar.dart:223`, `regist_page.dart:65–89`, dll.
   - **Saran Perbaikan:**
     - Pindahkan `RegExp(...)` dari dalam method/loop menjadi `static final RegExp`.
 
-- [ ] **17. Ringankan `_BlinkingCodeCursor` (60 FPS → 2 Hz)**
+- [x] **17. Ringankan `_BlinkingCodeCursor` (60 FPS → 2 Hz)**
   - **Lokasi:** `frontend/lib/presentation/features/team/pop_up_join_team.dart` (baris `688–721`)
   - **Saran Perbaikan:**
     - Ganti `AnimationController..repeat()` (yang hanya menghasilkan 2 nilai diskrit `1.0` / `0.15`) menjadi `Timer.periodic(const Duration(milliseconds: 550))` + toggle `bool`.
@@ -166,7 +166,7 @@
     - Hapus `window_manager: ^0.3.8` dari `pubspec.yaml` (0 import di `lib/`).
     - Putuskan strategi local storage: hapus koleksi Isar yang tidak terpakai (atau pindahkan cache JSON besar dari `SharedPreferences` ke Isar agar tidak dobel).
 
-- [ ] **19. Guard `debugPrint` Besar dengan `kDebugMode` (78 Lokasi)**
+- [x] **19. Guard `debugPrint` Besar dengan `kDebugMode` (78 Lokasi)**
   - **Lokasi:** Tersebar di repository (termasuk `task_repository.dart:99–105`, `team_repository.dart:201`).
   - **Saran Perbaikan:**
     - Bungkus log payload/response dengan `if (kDebugMode)` agar alokasi string & potensi kebocoran data hilang di build rilis.

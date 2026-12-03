@@ -45,11 +45,13 @@ class HomeCategoriesSection extends StatelessWidget {
     return selectedCategory;
   }
 
+  static final RegExp _digitRegex = RegExp(r'\d+');
+
   int? _countFor(CategoryItem category) {
     final lower = category.name.toLowerCase();
     if (lower == 'college' && collegeCount != null) return collegeCount;
     if (lower == 'personal' && personalCount != null) return personalCount;
-    final match = RegExp(r'\d+').firstMatch(category.count);
+    final match = _digitRegex.firstMatch(category.count);
     return match != null ? int.tryParse(match.group(0)!) : null;
   }
 

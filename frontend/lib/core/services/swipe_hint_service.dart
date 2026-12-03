@@ -59,10 +59,13 @@ class SwipeHintService with WidgetsBindingObserver {
     }
 
     _flushTimer?.cancel();
-    _flushTimer = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => flushUsageTime(),
-    );
+    _flushTimer = null;
+    if (!_hasUsedSwipe && _peekSessionsShown < maxHintSessions) {
+      _flushTimer = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => flushUsageTime(),
+      );
+    }
   }
 
   /// Returns true when the first eligible task card should play the peek hint.
@@ -82,6 +85,10 @@ class SwipeHintService with WidgetsBindingObserver {
     if (_peekShownThisSession) return;
     _peekShownThisSession = true;
     _peekSessionsShown += 1;
+    if (_peekSessionsShown >= maxHintSessions) {
+      _flushTimer?.cancel();
+      _flushTimer = null;
+    }
     await _prefs?.setInt(_keySessionsShown, _peekSessionsShown);
   }
 
@@ -89,6 +96,8 @@ class SwipeHintService with WidgetsBindingObserver {
   Future<void> markSwipeUsed() async {
     if (_hasUsedSwipe) return;
     _hasUsedSwipe = true;
+    _flushTimer?.cancel();
+    _flushTimer = null;
     await _prefs?.setBool(_keyHasUsedSwipe, true);
   }
 

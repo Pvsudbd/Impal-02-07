@@ -24,6 +24,26 @@ class ApiClient {
   }
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////
   static const Duration requestTimeout = Duration(seconds: 15);
+  static final http.Client _sharedClient = http.Client();
+
+  static Map<String, String> _staticHeaders(String? token) => {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      };
+
+  static Map<String, dynamic> _decodeStaticResponse(http.Response response) {
+    try {
+      return jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (_) {
+      return {
+        'status': 'error',
+        'statusCode': response.statusCode,
+        'message': response.body.isNotEmpty
+            ? response.body
+            : 'HTTP ${response.statusCode}',
+      };
+    }
+  }
 
   // ==========================================
   // Static Direct Methods (JSON Map Response)
@@ -36,28 +56,10 @@ class ApiClient {
     String? token,
   }) async {
     final uri = Uri.parse('$baseUrl$endpoint');
-    final headers = {
-      'Content-Type': 'application/json',
-      if (token != null) 'Authorization': 'Bearer $token',
-    };
-
-    final response = await http
-        .post(
-          uri,
-          headers: headers,
-          body: jsonEncode(body),
-        )
+    final response = await _sharedClient
+        .post(uri, headers: _staticHeaders(token), body: jsonEncode(body))
         .timeout(requestTimeout);
-
-    try {
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (_) {
-      return {
-        'status': 'error',
-        'statusCode': response.statusCode,
-        'message': response.body.isNotEmpty ? response.body : 'HTTP ${response.statusCode}',
-      };
-    }
+    return _decodeStaticResponse(response);
   }
 
   static Future<Map<String, dynamic>> get(
@@ -65,21 +67,10 @@ class ApiClient {
     String? token,
   }) async {
     final uri = Uri.parse('$baseUrl$endpoint');
-    final headers = {
-      'Content-Type': 'application/json',
-      if (token != null) 'Authorization': 'Bearer $token',
-    };
-
-    final response = await http.get(uri, headers: headers).timeout(requestTimeout);
-    try {
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (_) {
-      return {
-        'status': 'error',
-        'statusCode': response.statusCode,
-        'message': response.body.isNotEmpty ? response.body : 'HTTP ${response.statusCode}',
-      };
-    }
+    final response = await _sharedClient
+        .get(uri, headers: _staticHeaders(token))
+        .timeout(requestTimeout);
+    return _decodeStaticResponse(response);
   }
 
   static Future<Map<String, dynamic>> put(
@@ -88,28 +79,10 @@ class ApiClient {
     String? token,
   }) async {
     final uri = Uri.parse('$baseUrl$endpoint');
-    final headers = {
-      'Content-Type': 'application/json',
-      if (token != null) 'Authorization': 'Bearer $token',
-    };
-
-    final response = await http
-        .put(
-          uri,
-          headers: headers,
-          body: jsonEncode(body),
-        )
+    final response = await _sharedClient
+        .put(uri, headers: _staticHeaders(token), body: jsonEncode(body))
         .timeout(requestTimeout);
-
-    try {
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (_) {
-      return {
-        'status': 'error',
-        'statusCode': response.statusCode,
-        'message': response.body.isNotEmpty ? response.body : 'HTTP ${response.statusCode}',
-      };
-    }
+    return _decodeStaticResponse(response);
   }
 
   static Future<Map<String, dynamic>> delete(
@@ -117,21 +90,10 @@ class ApiClient {
     String? token,
   }) async {
     final uri = Uri.parse('$baseUrl$endpoint');
-    final headers = {
-      'Content-Type': 'application/json',
-      if (token != null) 'Authorization': 'Bearer $token',
-    };
-
-    final response = await http.delete(uri, headers: headers).timeout(requestTimeout);
-    try {
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (_) {
-      return {
-        'status': 'error',
-        'statusCode': response.statusCode,
-        'message': response.body.isNotEmpty ? response.body : 'HTTP ${response.statusCode}',
-      };
-    }
+    final response = await _sharedClient
+        .delete(uri, headers: _staticHeaders(token))
+        .timeout(requestTimeout);
+    return _decodeStaticResponse(response);
   }
 
   static Future<Map<String, dynamic>> patch(
@@ -140,28 +102,10 @@ class ApiClient {
     String? token,
   }) async {
     final uri = Uri.parse('$baseUrl$endpoint');
-    final headers = {
-      'Content-Type': 'application/json',
-      if (token != null) 'Authorization': 'Bearer $token',
-    };
-
-    final response = await http
-        .patch(
-          uri,
-          headers: headers,
-          body: jsonEncode(body),
-        )
+    final response = await _sharedClient
+        .patch(uri, headers: _staticHeaders(token), body: jsonEncode(body))
         .timeout(requestTimeout);
-
-    try {
-      return jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (_) {
-      return {
-        'status': 'error',
-        'statusCode': response.statusCode,
-        'message': response.body.isNotEmpty ? response.body : 'HTTP ${response.statusCode}',
-      };
-    }
+    return _decodeStaticResponse(response);
   }
 
   // ==========================================
@@ -175,7 +119,7 @@ class ApiClient {
   ApiClient({
     http.Client? client,
     String? baseUrl,
-  })  : _client = client ?? http.Client(),
+  })  : _client = client ?? _sharedClient,
         _instanceBaseUrl = baseUrl ?? ApiEndpoints.baseUrl;
 
   /// Allows explicit token injection (e.g. after login)

@@ -65,7 +65,7 @@ class _TeamListPageState extends State<TeamListPage> {
       return HomePage(userName: widget.userName, initialTab: 2);
     }
 
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobile = screenWidth < 600;
 
     final content = Stack(
@@ -211,9 +211,6 @@ class _TeamListContentViewState extends State<TeamListContentView> {
   void _toggleScheduleAlert(ScheduleModel item) {
     final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
     ScheduleRepository().updateSchedule(updated);
-    if (updated.teamName != null && updated.teamName!.trim().isNotEmpty) {
-      TeamTaskRepository().updateMeeting(updated.teamName!, updated);
-    }
     PopUpPemberitahuan.show(
       context,
       title: updated.isAlertEnabled ? 'Schedule Alert Active' : 'Schedule Alert Muted',

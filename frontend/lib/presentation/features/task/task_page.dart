@@ -221,16 +221,8 @@ class _TaskContentViewState extends State<TaskContentView> {
     if (mounted) setState(() {});
   }
 
-  List<TaskItemModel> get _allMergedTasks =>
-      _teamTaskRepository.mergeVisibleTasksForUser(
-        userName: widget.userName,
-        userId: _currentUserId,
-        baseTasks: _repository.tasks,
-        teams: TeamRepository().teams,
-      );
-
-  List<TaskItemModel> get _scopedTasksBeforeCategoryFilter {
-    var list = _allMergedTasks;
+  List<TaskItemModel> _computeScopedTasks(List<TaskItemModel> allTasks) {
+    var list = allTasks;
     if (_selectedFilter == 'Today') {
       final now = DateTime.now();
       list = list.where((t) {
@@ -275,8 +267,8 @@ class _TaskContentViewState extends State<TaskContentView> {
     return list;
   }
 
-  List<TaskItemModel> get _filteredTasks {
-    var list = _scopedTasksBeforeCategoryFilter;
+  List<TaskItemModel> _applyCategoryAndSearchFilters(List<TaskItemModel> scoped) {
+    var list = scoped;
 
     if (_selectedCategory == 'College') {
       list = list.where((t) => t.isCollegeTask).toList();
@@ -313,18 +305,6 @@ class _TaskContentViewState extends State<TaskContentView> {
     }
 
     return list;
-  }
-
-  List<TaskItemModel> get _activeTasks {
-    final active = _filteredTasks.where((t) => !t.isCompleted).toList();
-    active.sort(TaskItemModel.compareTaskDeadlines);
-    return active;
-  }
-
-  List<TaskItemModel> get _completedTasks {
-    final completed = _filteredTasks.where((t) => t.isCompleted).toList();
-    completed.sort(TaskItemModel.compareTaskDeadlines);
-    return completed;
   }
 
   void _toggleTaskCompletion(TaskItemModel task) {
@@ -499,11 +479,18 @@ class _TaskContentViewState extends State<TaskContentView> {
 
   @override
   Widget build(BuildContext context) {
+    final allMergedTasks = _teamTaskRepository.mergeVisibleTasksForUser(
+      userName: widget.userName,
+      userId: _currentUserId,
+      baseTasks: _repository.tasks,
+      teams: TeamRepository().teams,
+    );
+
     int highCount = 0;
     int mediumCount = 0;
     int lowCount = 0;
 
-    for (final task in _allMergedTasks) {
+    for (final task in allMergedTasks) {
       if (task.isCompleted) continue;
       switch (task.priority) {
         case TaskPriorityLevel.high:
@@ -518,11 +505,27 @@ class _TaskContentViewState extends State<TaskContentView> {
       }
     }
 
-    final scopedActive = _scopedTasksBeforeCategoryFilter
-        .where((t) => !t.isCompleted)
-        .toList();
-    final activeTasks = _activeTasks;
-    final completedTasks = _completedTasks;
+    final scopedTasks = _computeScopedTasks(allMergedTasks);
+    int scopedActiveCount = 0;
+    int scopedCollegeCount = 0;
+    int scopedPersonalCount = 0;
+    int scopedTeamCount = 0;
+    for (final t in scopedTasks) {
+      if (t.isCompleted) continue;
+      scopedActiveCount++;
+      if (t.isCollegeTask) {
+        scopedCollegeCount++;
+      } else {
+        scopedPersonalCount++;
+      }
+      if (t.isTeamTask) scopedTeamCount++;
+    }
+
+    final filteredTasks = _applyCategoryAndSearchFilters(scopedTasks);
+    final activeTasks = filteredTasks.where((t) => !t.isCompleted).toList()
+      ..sort(TaskItemModel.compareTaskDeadlines);
+    final completedTasks = filteredTasks.where((t) => t.isCompleted).toList()
+      ..sort(TaskItemModel.compareTaskDeadlines);
     final hasAnyTasks = activeTasks.isNotEmpty || completedTasks.isNotEmpty;
 
     return ImpalGooDropRefresh(
@@ -578,43 +581,50 @@ class _TaskContentViewState extends State<TaskContentView> {
             ],
           ),
         ),
-        ongoingSection: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // 4. Standardized Section Heading ('Today Task') + Single Search Icon
-            _buildSectionToolbar(context),
-            const SizedBox(height: 5.5),
+        ongoingSlivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // 4. Standardized Section Heading ('Today Task') + Single Search Icon
+                _buildSectionToolbar(context),
+                const SizedBox(height: 5.5),
 
-            // 5. Inline Category & Tag Filter Strip matching HomePage
-            HomeCategoriesSection(
-              categories: _categoryRoots,
-              selectedCategory: _selectedCategory,
-              selectedTags: _selectedTagFilters,
-              allTabKey: const ValueKey('tag_filter_all'),
-              onCategorySelected: (cat) {
-                setState(() {
-                  if (cat == 'All') {
-                    _selectedCategory = 'All';
-                    _selectedTagFilters = const [];
-                  } else {
-                    _selectedCategory = _selectedCategory == cat ? 'All' : cat;
-                  }
-                });
-              },
-              onSelectedTagsChanged: (tags) {
-                setState(() => _selectedTagFilters = tags);
-              },
-              totalCount: scopedActive.length,
-              collegeCount: scopedActive.where((t) => t.isCollegeTask).length,
-              personalCount: scopedActive.where((t) => !t.isCollegeTask).length,
-              teamCount: scopedActive.where((t) => t.isTeamTask).length,
+                // 5. Inline Category & Tag Filter Strip matching HomePage
+                HomeCategoriesSection(
+                  categories: _categoryRoots,
+                  selectedCategory: _selectedCategory,
+                  selectedTags: _selectedTagFilters,
+                  allTabKey: const ValueKey('tag_filter_all'),
+                  onCategorySelected: (cat) {
+                    setState(() {
+                      if (cat == 'All') {
+                        _selectedCategory = 'All';
+                        _selectedTagFilters = const [];
+                      } else {
+                        _selectedCategory =
+                            _selectedCategory == cat ? 'All' : cat;
+                      }
+                    });
+                  },
+                  onSelectedTagsChanged: (tags) {
+                    setState(() => _selectedTagFilters = tags);
+                  },
+                  totalCount: scopedActiveCount,
+                  collegeCount: scopedCollegeCount,
+                  personalCount: scopedPersonalCount,
+                  teamCount: scopedTeamCount,
+                ),
+                const SizedBox(height: 12),
+              ],
             ),
-            const SizedBox(height: 12),
+          ),
 
-            // 6. Active Task Cards + Collapsible Completed (N) Drawer
-            if (!hasAnyTasks)
-              Padding(
+          // 6. Active Task Cards + Collapsible Completed (N) Drawer
+          if (!hasAnyTasks)
+            SliverToBoxAdapter(
+              child: Padding(
                 padding: EdgeInsets.symmetric(vertical: context.rSpacing(20)),
                 child: Container(
                   width: double.infinity,
@@ -717,58 +727,60 @@ class _TaskContentViewState extends State<TaskContentView> {
                     ],
                   ),
                 ),
-              )
-            else ...[
-              if (activeTasks.isNotEmpty)
-                for (int i = 0; i < activeTasks.length; i++)
-                  Builder(
-                    builder: (context) {
-                      final isFocus = _isFocusTask(activeTasks[i]);
-                      if (isFocus && !_didScrollToFocus) {
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (!mounted || _didScrollToFocus) return;
-                          final ctx = _focusTaskKey.currentContext;
-                          if (ctx != null && _scrollController.hasClients) {
-                            _didScrollToFocus = true;
-                            final box = ctx.findRenderObject() as RenderBox?;
-                            if (box != null) {
-                              final pos = box.localToGlobal(Offset.zero);
-                              final target = (_scrollController.offset +
-                                      pos.dy -
-                                      140.0)
-                                  .clamp(
-                                0.0,
-                                _scrollController.position.maxScrollExtent,
-                              );
-                              _scrollController.animateTo(
-                                target,
-                                duration: const Duration(milliseconds: 350),
-                                curve: Curves.easeOutCubic,
-                              );
-                            }
-                          }
-                        });
+              ),
+            )
+          else ...[
+            if (activeTasks.isNotEmpty)
+              SliverList.builder(
+                itemCount: activeTasks.length,
+                itemBuilder: (context, i) {
+                  final isFocus = _isFocusTask(activeTasks[i]);
+                  if (isFocus && !_didScrollToFocus) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted || _didScrollToFocus) return;
+                      final ctx = _focusTaskKey.currentContext;
+                      if (ctx != null && _scrollController.hasClients) {
+                        _didScrollToFocus = true;
+                        final box = ctx.findRenderObject() as RenderBox?;
+                        if (box != null) {
+                          final pos = box.localToGlobal(Offset.zero);
+                          final target = (_scrollController.offset +
+                                  pos.dy -
+                                  140.0)
+                              .clamp(
+                            0.0,
+                            _scrollController.position.maxScrollExtent,
+                          );
+                          _scrollController.animateTo(
+                            target,
+                            duration: const Duration(milliseconds: 350),
+                            curve: Curves.easeOutCubic,
+                          );
+                        }
                       }
-                      return RepaintBoundary(
-                        child: TaskExpandableCard(
-                          key: isFocus
-                              ? _focusTaskKey
-                              : ValueKey('task_card_${activeTasks[i].id}'),
-                          task: activeTasks[i],
-                          isInitiallyExpanded: isFocus,
-                          isLast: i == activeTasks.length - 1,
-                          enablePeekHint: i == 0,
-                          onEdit: _canEditTaskItem(activeTasks[i])
-                              ? () => _openEditTask(activeTasks[i])
-                              : null,
-                          onToggleCompletion: () =>
-                              _toggleTaskCompletion(activeTasks[i]),
-                        ),
-                      );
-                    },
-                  )
-              else
-                Padding(
+                    });
+                  }
+                  return RepaintBoundary(
+                    child: TaskExpandableCard(
+                      key: isFocus
+                          ? _focusTaskKey
+                          : ValueKey('task_card_${activeTasks[i].id}'),
+                      task: activeTasks[i],
+                      isInitiallyExpanded: isFocus,
+                      isLast: i == activeTasks.length - 1,
+                      enablePeekHint: i == 0,
+                      onEdit: _canEditTaskItem(activeTasks[i])
+                          ? () => _openEditTask(activeTasks[i])
+                          : null,
+                      onToggleCompletion: () =>
+                          _toggleTaskCompletion(activeTasks[i]),
+                    ),
+                  );
+                },
+              )
+            else
+              SliverToBoxAdapter(
+                child: Padding(
                   padding: EdgeInsets.fromLTRB(
                     0,
                     context.rSpacing(8),
@@ -797,21 +809,25 @@ class _TaskContentViewState extends State<TaskContentView> {
                     ],
                   ),
                 ),
+              ),
 
-              if (completedTasks.isNotEmpty)
-                Padding(
+            if (completedTasks.isNotEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
                   padding: const EdgeInsets.only(top: 14),
                   child: _buildCompletedSection(context, completedTasks),
                 ),
-            ],
+              ),
+          ],
 
-            // Bottom clearance for the floating navigation bar & software keyboard
-            KeyboardBottomSpacer(
+          // Bottom clearance for the floating navigation bar & software keyboard
+          SliverToBoxAdapter(
+            child: KeyboardBottomSpacer(
               minHeight: context.rSpacing(116),
               extraInsetPadding: context.rSpacing(24),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
 }

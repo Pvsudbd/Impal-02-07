@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import 'notification_model.dart';
 
 class NotificationRepository extends ChangeNotifier {
@@ -20,6 +22,7 @@ class NotificationRepository extends ChangeNotifier {
   bool _initializedForSession = false;
   Future<void>? _inFlightFetch;
   DateTime? _lastFetchedAt;
+  Timer? _persistDebounce;
 
   List<NotificationModel> get notifications => List.unmodifiable(_notifications);
 
@@ -158,15 +161,18 @@ class NotificationRepository extends ChangeNotifier {
   }
 
   Future<void> _persistLocal() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final owner = prefs.getString('user_id') ?? prefs.getString('auth_user') ?? '';
-      if (owner.isNotEmpty) {
-        await prefs.setString(_ownerKey, owner);
-      }
-      final encoded = _notifications.take(100).map((n) => n.toApiMap()).toList();
-      await prefs.setString(_storageKey, jsonEncode(encoded));
-    } catch (_) {}
+    _persistDebounce?.cancel();
+    _persistDebounce = Timer(const Duration(milliseconds: 400), () async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final owner = await AuthSessionCache.instance.getUserId();
+        if (owner.isNotEmpty) {
+          await prefs.setString(_ownerKey, owner);
+        }
+        final encoded = _notifications.take(100).map((n) => n.toApiMap()).toList();
+        await prefs.setString(_storageKey, jsonEncode(encoded));
+      } catch (_) {}
+    });
   }
 
   Future<void> fetchFromApi({bool force = false}) {

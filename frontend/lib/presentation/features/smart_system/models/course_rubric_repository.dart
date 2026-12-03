@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import 'course_rubric_model.dart';
 
 /// Operation status returned by [CourseRubricRepository] mutations.
@@ -153,8 +154,7 @@ class CourseRubricRepository extends ChangeNotifier {
 
   Future<String?> _getToken() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      return await AuthSessionCache.instance.getToken();
     } catch (_) {
       return null;
     }

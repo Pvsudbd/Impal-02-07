@@ -109,11 +109,13 @@ class TeamMemberModel {
 
   bool hasPermission(String key) => isLeader || (permissions[key] ?? false);
 
+  static final RegExp _whitespaceRegex = RegExp(r'\s+');
+
   /// 2-letter uppercase initials derived from [name] (e.g. 'Yoga Perkasa' -> 'YP').
   String get initials {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return 'MB';
-    final parts = trimmed.split(RegExp(r'\s+'));
+    final parts = trimmed.split(_whitespaceRegex);
     if (parts.length >= 2) {
       return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
     }

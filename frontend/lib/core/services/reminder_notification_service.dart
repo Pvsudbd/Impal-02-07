@@ -28,6 +28,12 @@ class ReminderNotificationService {
   static const String _dedupStorageKey = 'triggered_reminder_keys_v1';
   static const String _channelId = 'impal_reminders';
   static const String _channelName = 'IMPAL Reminders & Schedule';
+  static final RegExp _hDayRegex = RegExp(r'^h-(\d+)\s*$');
+  static final RegExp _numRegex = RegExp(r'(\d+)');
+  static final RegExp _shortHourRegex = RegExp(r'\d+\s*h\b');
+  static final RegExp _shortMinRegex = RegExp(r'\d+\s*m\b');
+  static final RegExp _clockRegex = RegExp(r'(\d{1,2}):(\d{2})');
+  static final RegExp _parenRegex = RegExp(r'\(.*?\)');
 
   final FlutterLocalNotificationsPlugin _localPlugin =
       FlutterLocalNotificationsPlugin();
@@ -155,7 +161,7 @@ class ReminderNotificationService {
       return Duration.zero;
     }
 
-    final hDayMatch = RegExp(r'^h-(\d+)\s*$').firstMatch(low);
+    final hDayMatch = _hDayRegex.firstMatch(low);
     if (hDayMatch != null) {
       final days = int.tryParse(hDayMatch.group(1)!) ?? 0;
       return Duration(days: days);
@@ -166,24 +172,28 @@ class ReminderNotificationService {
       return const Duration(hours: 24);
     }
 
-    final numMatch = RegExp(r'(\d+)').firstMatch(low);
+    final numMatch = _numRegex.firstMatch(low);
     final value = int.tryParse(numMatch?.group(1) ?? '');
     if (value == null) return null;
 
     if (low.contains('day') || low.contains('hari')) {
       return Duration(days: value);
     }
-    if (low.contains('hour') || low.contains('jam') || RegExp(r'\d+\s*h\b').hasMatch(low)) {
+    if (low.contains('hour') ||
+        low.contains('jam') ||
+        _shortHourRegex.hasMatch(low)) {
       return Duration(hours: value);
     }
-    if (low.contains('min') || low.contains('menit') || RegExp(r'\d+\s*m\b').hasMatch(low)) {
+    if (low.contains('min') ||
+        low.contains('menit') ||
+        _shortMinRegex.hasMatch(low)) {
       return Duration(minutes: value);
     }
     return null;
   }
 
   static TimeOfDay _parseClock(String raw, {TimeOfDay fallback = const TimeOfDay(hour: 7, minute: 0)}) {
-    final match = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(raw);
+    final match = _clockRegex.firstMatch(raw);
     if (match != null) {
       final h = (int.tryParse(match.group(1)!) ?? fallback.hour).clamp(0, 23);
       final m = (int.tryParse(match.group(2)!) ?? fallback.minute).clamp(0, 59);
@@ -193,7 +203,7 @@ class ReminderNotificationService {
   }
 
   static String _cleanTimingName(String raw) {
-    final cleaned = raw.replaceAll(RegExp(r'\(.*?\)'), '').trim();
+    final cleaned = raw.replaceAll(_parenRegex, '').trim();
     return cleaned.isEmpty ? raw : cleaned;
   }
 

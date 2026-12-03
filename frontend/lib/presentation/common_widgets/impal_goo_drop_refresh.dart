@@ -33,7 +33,7 @@ class ImpalGooDropRefresh extends StatefulWidget {
 
 class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
     with TickerProviderStateMixin {
-  double _dragOffset = 0.0;
+  final ValueNotifier<double> _dragOffset = ValueNotifier<double>(0.0);
   bool _isRefreshing = false;
 
   late final AnimationController _springController;
@@ -41,9 +41,6 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
   late final AnimationController _clock;
   bool _loadingClockActive = false;
   bool _reducedMotion = false;
-
-  double get _pullProgress =>
-      (_dragOffset / widget.triggerThreshold).clamp(0.0, 1.6);
 
   @override
   void initState() {
@@ -53,9 +50,7 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
       duration: const Duration(milliseconds: 320),
     )..addListener(() {
         if (_springAnimation != null && mounted) {
-          setState(() {
-            _dragOffset = _springAnimation!.value;
-          });
+          _dragOffset.value = _springAnimation!.value;
         }
       });
 
@@ -67,6 +62,7 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
 
   @override
   void dispose() {
+    _dragOffset.dispose();
     _springController.dispose();
     _clock.dispose();
     super.dispose();
@@ -87,14 +83,13 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
   void _applyDragDelta(double delta) {
     if (_isRefreshing || delta == 0.0) return;
     _springController.stop();
+    final current = _dragOffset.value;
     final resistance =
-        (1.0 - (_dragOffset / (widget.maxDragOffset * 1.5))).clamp(0.25, 1.0);
+        (1.0 - (current / (widget.maxDragOffset * 1.5))).clamp(0.25, 1.0);
     final next =
-        (_dragOffset + (delta * resistance)).clamp(0.0, widget.maxDragOffset);
-    if (next != _dragOffset) {
-      setState(() {
-        _dragOffset = next;
-      });
+        (current + (delta * resistance)).clamp(0.0, widget.maxDragOffset);
+    if (next != current) {
+      _dragOffset.value = next;
     }
   }
 
@@ -104,7 +99,7 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
     int durationMs = 320,
   }) {
     _springAnimation = Tween<double>(
-      begin: _dragOffset,
+      begin: _dragOffset.value,
       end: target,
     ).animate(CurvedAnimation(
       parent: _springController,
@@ -162,21 +157,23 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
     } else if (notification is ScrollUpdateNotification) {
       if (!_isRefreshing) {
         final minExtent = notification.metrics.minScrollExtent;
+        final currentOffset = _dragOffset.value;
         if (notification.metrics.pixels < minExtent &&
             notification.dragDetails != null) {
           final delta = -(notification.scrollDelta ?? 0.0);
-          if (delta > 0 || _dragOffset > 0) {
+          if (delta > 0 || currentOffset > 0) {
             _applyDragDelta(delta);
           }
         } else if (notification.metrics.pixels > minExtent &&
-            _dragOffset > 0 &&
+            currentOffset > 0 &&
             notification.dragDetails != null) {
           _applyDragDelta(-(notification.scrollDelta ?? 0.0));
         }
       }
     } else if (notification is ScrollEndNotification) {
-      if (!_isRefreshing && _dragOffset > 0) {
-        if (_dragOffset >= widget.triggerThreshold) {
+      final currentOffset = _dragOffset.value;
+      if (!_isRefreshing && currentOffset > 0) {
+        if (currentOffset >= widget.triggerThreshold) {
           _triggerRefresh();
         } else {
           _animateTo(0.0, curve: Curves.easeOutCubic);
@@ -194,42 +191,50 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
     final primary = widget.primaryColor ?? AppColors.primary;
     final secondary = widget.secondaryColor ?? AppColors.primaryLight;
     final spinner = widget.spinnerColor ?? Colors.white;
-    final pull = _isRefreshing ? 1.0 : _pullProgress.clamp(0.0, 1.0);
 
     return NotificationListener<ScrollNotification>(
       onNotification: _handleScrollNotification,
-      child: Stack(
-        clipBehavior: Clip.hardEdge,
-        children: [
-          if (_dragOffset > 2.0)
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: _dragOffset,
-              child: RepaintBoundary(
-                child: AnimatedBuilder(
-                  animation: _clock,
-                  builder: (context, _) => CustomPaint(
-                    key: const ValueKey('goo_drop_refresh_indicator'),
-                    size: Size(double.infinity, _dragOffset),
-                    painter: _GooDropPainter(
-                      pull: pull,
-                      time: reduced ? 0.25 : _clock.value,
-                      loading: _isRefreshing,
-                      primaryColor: primary,
-                      secondaryColor: secondary,
-                      spinnerColor: spinner,
+      child: ValueListenableBuilder<double>(
+        valueListenable: _dragOffset,
+        child: widget.child,
+        builder: (context, offset, child) {
+          final pull = _isRefreshing
+              ? 1.0
+              : (offset / widget.triggerThreshold).clamp(0.0, 1.0);
+          return Stack(
+            clipBehavior: Clip.hardEdge,
+            children: [
+              if (offset > 2.0)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: offset,
+                  child: RepaintBoundary(
+                    child: AnimatedBuilder(
+                      animation: _clock,
+                      builder: (context, _) => CustomPaint(
+                        key: const ValueKey('goo_drop_refresh_indicator'),
+                        size: Size(double.infinity, offset),
+                        painter: _GooDropPainter(
+                          pull: pull,
+                          time: reduced ? 0.25 : _clock.value,
+                          loading: _isRefreshing,
+                          primaryColor: primary,
+                          secondaryColor: secondary,
+                          spinnerColor: spinner,
+                        ),
+                      ),
                     ),
                   ),
                 ),
+              Transform.translate(
+                offset: Offset(0, offset),
+                child: child,
               ),
-            ),
-          Transform.translate(
-            offset: Offset(0, _dragOffset),
-            child: widget.child,
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

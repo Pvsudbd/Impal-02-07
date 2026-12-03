@@ -587,7 +587,7 @@ class _PopUpPemberitahuanWidgetState extends State<_PopUpPemberitahuanWidget>
 
   @override
   Widget build(BuildContext context) {
-    final topPadding = MediaQuery.of(context).padding.top;
+    final topPadding = MediaQuery.paddingOf(context).top;
 
     return Positioned(
       top: topPadding + 14,

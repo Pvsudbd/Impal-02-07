@@ -232,6 +232,8 @@ class TaskItemModel {
     return '$dayName ${dt.day} $monthName ${dt.year}, $h: $m WIB';
   }
 
+  static final RegExp _gradeTagSuffixRegex = RegExp(r'\(\d+%\)$');
+
   /// Deserializes a backend JSON Map (from GET /api/task or POST /api/task) into TaskItemModel.
   factory TaskItemModel.fromBackendJson(Map<String, dynamic> json) {
     DateTime parseDate(dynamic val) {
@@ -271,7 +273,7 @@ class TaskItemModel {
           if (label.isEmpty) continue;
           final already = tags.any((t) => t.label.toLowerCase() == label.toLowerCase());
           if (!already) {
-            final isGradeTag = RegExp(r'\(\d+%\)$').hasMatch(label);
+            final isGradeTag = _gradeTagSuffixRegex.hasMatch(label);
             tags.add(
               TaskTagModel(
                 label: label,

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import '../../team/models/team_task_repository.dart';
 import 'schedule_model.dart';
 
@@ -22,6 +24,7 @@ class ScheduleRepository {
   bool _initialized = false;
   Future<void>? _inFlightFetch;
   DateTime? _lastFetchedAt;
+  Timer? _persistDebounce;
 
   Future<void> _ensureMutedIdsLoaded() async {
     if (_mutedIdsLoaded) return;
@@ -55,8 +58,7 @@ class ScheduleRepository {
 
   Future<String?> _getToken() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      return await AuthSessionCache.instance.getToken();
     } catch (_) {
       return null;
     }
@@ -314,6 +316,7 @@ class ScheduleRepository {
       } catch (e) {
         debugPrint('[SCHEDULE_REPO] updateSchedule team meeting error: $e');
       }
+      return null;
     }
 
     try {
@@ -543,11 +546,14 @@ class ScheduleRepository {
   }
 
   Future<void> _persist() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final list = schedulesNotifier.value.map((s) => s.toMap()).toList();
-      await prefs.setString(_storageKey, json.encode(list));
-    } catch (_) {}
+    _persistDebounce?.cancel();
+    _persistDebounce = Timer(const Duration(milliseconds: 400), () async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final list = schedulesNotifier.value.map((s) => s.toMap()).toList();
+        await prefs.setString(_storageKey, json.encode(list));
+      } catch (_) {}
+    });
   }
 
   static List<ScheduleModel> get _defaultSchedules {
