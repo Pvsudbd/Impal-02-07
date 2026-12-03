@@ -473,7 +473,7 @@ class _HomeTaskCardState extends State<HomeTaskCard>
       taskTitle: task.title,
       enabled: widget.onDismissed != null,
       isCompleted: task.isCompleted,
-      isActionLocked: task.isTeamTask,
+      isActionLocked: task.isTeamTask && !task.id.startsWith('team_task_'),
       enablePeekHint: widget.enablePeekHint,
       margin: EdgeInsets.only(bottom: widget.isLast ? 0 : 10),
       onEdit: widget.onEdit,

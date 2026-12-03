@@ -11,7 +11,7 @@ class TeamRepository {
   factory TeamRepository() => _instance;
 
   TeamRepository._internal() {
-    _teams = List<TeamModel>.from(_defaultTeams);
+    _teams = [];
   }
 
   static const List<TeamModel> _defaultTeams = [
@@ -58,6 +58,8 @@ class TeamRepository {
   ];
 
   late List<TeamModel> _teams;
+  bool _hasFetchedFromApi = false;
+  bool get hasFetchedFromApi => _hasFetchedFromApi;
   final ValueNotifier<List<TeamModel>> teamsNotifier =
       ValueNotifier<List<TeamModel>>([]);
 
@@ -93,6 +95,7 @@ class TeamRepository {
 
         // Selalu sinkronisasikan _teams dengan data milik akun yang sedang aktif
         _teams = fetched;
+        _hasFetchedFromApi = true;
         teamsNotifier.value = List.unmodifiable(_teams);
 
         for (final item in raw) {
@@ -163,6 +166,7 @@ class TeamRepository {
   /// Membersihkan data tim di memori saat logout
   void clear() {
     _teams = [];
+    _hasFetchedFromApi = false;
     _cachedMembers.clear();
     teamsNotifier.value = [];
     CourseRubricRepository().clearSharedTeamRubrics();
@@ -175,7 +179,7 @@ class TeamRepository {
     String teamCodeOrId, {
     String? fallbackUserName,
   }) async {
-    if (_teams.isEmpty) {
+    if (_teams.isEmpty && !_hasFetchedFromApi) {
       await fetchTeamsFromApi();
     }
 
@@ -548,7 +552,7 @@ class TeamRepository {
   }
 
   Future<void> preloadAllTeamMembers({String? fallbackUserName}) async {
-    if (_teams.isEmpty) {
+    if (_teams.isEmpty && !_hasFetchedFromApi) {
       await fetchTeamsFromApi();
     }
     await Future.wait([
@@ -864,6 +868,7 @@ class TeamRepository {
   /// Resets teams to the default fixture.
   void reset() {
     _teams = List<TeamModel>.from(_defaultTeams);
+    _hasFetchedFromApi = false;
     teamsNotifier.value = List.unmodifiable(_teams);
   }
 }

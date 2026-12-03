@@ -8,7 +8,7 @@
 
 ## Prioritas 1 — Optimasi Beban Server & Jaringan (Dampak Tertinggi)
 
-- [ ] **1. Hapus Request ID Dummy (`1..4`) & Triple-Sync Saat Startup**
+- [x] **1. Hapus Request ID Dummy (`1..4`) & Triple-Sync Saat Startup**
   - **Lokasi:**
     - `frontend/lib/presentation/features/team/models/team_repository.dart` (baris `13–58`)
     - `frontend/lib/presentation/features/dashboard/home_page.dart` (baris `107–111`, `146–194`)

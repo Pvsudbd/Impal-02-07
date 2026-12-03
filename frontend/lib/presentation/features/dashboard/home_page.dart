@@ -189,7 +189,6 @@ class _HomePageState extends State<HomePage> {
       _desktopTeams.clear();
       _desktopTeams.addAll(updated);
     });
-    _syncAssignedTeamTasksFromApi();
     _syncTasksFromRepo();
   }
 
