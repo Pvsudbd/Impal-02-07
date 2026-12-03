@@ -79,9 +79,9 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
   final ValueNotifier<double> _offsetNotifier = ValueNotifier<double>(0.0);
 
   late final AnimationController _slideController;
-  late final AnimationController _undoTransitionController;
-  late final AnimationController _undoClockController;
-  late final AnimationController _collapseController;
+  AnimationController? _undoTransitionController;
+  AnimationController? _undoClockController;
+  AnimationController? _collapseController;
 
   double _slideStart = 0.0;
   double _slideEnd = 0.0;
@@ -121,21 +121,24 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
     super.initState();
     _slideController = AnimationController(vsync: this)
       ..addListener(_handleSlideTick);
-    _undoTransitionController = AnimationController(
+    _activeOpenToken.addListener(_handleExternalOpenChange);
+    _schedulePeekHintIfEligible();
+  }
+
+  void _ensureUndoControllers() {
+    _undoTransitionController ??= AnimationController(
       vsync: this,
       duration: _undoMorphDuration,
     )..addStatusListener(_handleUndoTransitionStatus);
-    _undoClockController = AnimationController(
+    _undoClockController ??= AnimationController(
       vsync: this,
       duration: _undoDuration - _undoMorphDuration,
     );
-    _collapseController = AnimationController(
+    _collapseController ??= AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 180),
       value: 1.0,
     );
-    _activeOpenToken.addListener(_handleExternalOpenChange);
-    _schedulePeekHintIfEligible();
   }
 
   @override
@@ -169,9 +172,9 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
     }
     _offsetNotifier.dispose();
     _slideController.dispose();
-    _undoTransitionController.dispose();
-    _undoClockController.dispose();
-    _collapseController.dispose();
+    _undoTransitionController?.dispose();
+    _undoClockController?.dispose();
+    _collapseController?.dispose();
     super.dispose();
   }
 
@@ -194,7 +197,7 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
     if (_undoStage == _UndoStage.active &&
         status == AnimationStatus.completed) {
       if (!MediaQuery.disableAnimationsOf(context)) {
-        _undoClockController.forward(from: 0.0);
+        _undoClockController?.forward(from: 0.0);
       }
     } else if (_undoStage == _UndoStage.restoring &&
         status == AnimationStatus.dismissed) {
@@ -376,8 +379,9 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
       _activeOpenToken.value = null;
     }
     _undoTimer?.cancel();
-    _collapseController.value = 1.0;
-    _undoClockController.value = 0.0;
+    _ensureUndoControllers();
+    _collapseController!.value = 1.0;
+    _undoClockController!.value = 0.0;
 
     setState(() {
       _isOpen = false;
@@ -386,10 +390,10 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
     });
 
     if (MediaQuery.disableAnimationsOf(context)) {
-      _undoTransitionController.value = 1.0;
+      _undoTransitionController!.value = 1.0;
     } else {
-      _undoTransitionController.duration = _undoMorphDuration;
-      _undoTransitionController.forward(from: 0.0);
+      _undoTransitionController!.duration = _undoMorphDuration;
+      _undoTransitionController!.forward(from: 0.0);
     }
     _undoTimer = Timer(_undoDuration, _beginCollapseAndCommit);
   }
@@ -397,11 +401,11 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
   Future<void> _beginCollapseAndCommit() async {
     if (!mounted || _undoStage != _UndoStage.active || _committedUndo) return;
     _undoTimer?.cancel();
-    _undoClockController.stop();
+    _undoClockController?.stop();
     setState(() => _undoStage = _UndoStage.collapsing);
 
-    if (!MediaQuery.disableAnimationsOf(context)) {
-      await _collapseController.reverse(from: 1.0);
+    if (!MediaQuery.disableAnimationsOf(context) && _collapseController != null) {
+      await _collapseController!.reverse(from: 1.0);
     }
     if (!mounted || _committedUndo) return;
 
@@ -418,9 +422,10 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
     if (_undoStage != _UndoStage.active) return;
     HapticFeedback.selectionClick();
     _undoTimer?.cancel();
-    _undoClockController.stop();
+    _undoClockController?.stop();
 
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MediaQuery.disableAnimationsOf(context) ||
+        _undoTransitionController == null) {
       setState(() {
         _undoStage = _UndoStage.none;
         _committedUndo = false;
@@ -434,9 +439,9 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
       _undoStage = _UndoStage.restoring;
       _committedUndo = false;
     });
-    _undoTransitionController.duration = _undoRestoreDuration;
-    _undoTransitionController.reverse(
-      from: _undoTransitionController.value.clamp(0.01, 1.0),
+    _undoTransitionController!.duration = _undoRestoreDuration;
+    _undoTransitionController!.reverse(
+      from: _undoTransitionController!.value.clamp(0.01, 1.0),
     );
   }
 
@@ -589,21 +594,30 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
   /// 2. Container smoothly shrinks to the compact Undo bar as it fades in.
   /// 3. Bottom cyan progress line counts down; tapping Undo expands & slides card back.
   Widget _buildMorphingUndoTransition(BuildContext context) {
+    _ensureUndoControllers();
+    final transitionCtrl = _undoTransitionController!;
+    final collapseCtrl = _collapseController!;
     final colors = _resolveActionColors();
     final disableMotion = MediaQuery.disableAnimationsOf(context);
     final cachedCard = RepaintBoundary(child: widget.child);
+    final cachedStrip = RepaintBoundary(
+      child: _buildInlineUndoStripContent(
+        context,
+        disableMotion: disableMotion,
+      ),
+    );
 
     return SizeTransition(
       sizeFactor: CurvedAnimation(
-        parent: _collapseController,
+        parent: collapseCtrl,
         curve: Curves.easeInOutCubic,
       ),
       alignment: Alignment.topCenter,
       child: AnimatedBuilder(
-        animation: _undoTransitionController,
+        animation: transitionCtrl,
         child: cachedCard,
         builder: (context, cardChild) {
-          final rawT = _undoTransitionController.value.clamp(0.0, 1.0);
+          final rawT = transitionCtrl.value.clamp(0.0, 1.0);
           final isRestoring = _undoStage == _UndoStage.restoring;
 
           // Entering: 0..0.55 card exits left, 0.50..1.0 strip reveals & height shrinks.
@@ -655,12 +669,9 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
                       ),
                     ),
                     // Compact InlineUndo strip fading in smoothly.
-                    Opacity(
-                      opacity: stripOpacity,
-                      child: _buildInlineUndoStripContent(
-                        context,
-                        disableMotion: disableMotion,
-                      ),
+                    FadeTransition(
+                      opacity: AlwaysStoppedAnimation<double>(stripOpacity),
+                      child: cachedStrip,
                     ),
                     // Exiting / restoring foreground card sliding left.
                     if (showCard)
@@ -675,8 +686,9 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
                             width: _capturedCardWidth,
                             child: Transform.translate(
                               offset: Offset(cardOffsetX, 0.0),
-                              child: Opacity(
-                                opacity: cardOpacity,
+                              child: FadeTransition(
+                                opacity:
+                                    AlwaysStoppedAnimation<double>(cardOpacity),
                                 child: cardChild,
                               ),
                             ),
@@ -763,7 +775,7 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
               ),
             ),
           ),
-          if (!disableMotion)
+          if (!disableMotion && _undoClockController != null)
             Padding(
               padding: EdgeInsets.fromLTRB(
                 context.rSpacing(12),
@@ -772,22 +784,22 @@ class _TaskSwipeRevealActionState extends State<TaskSwipeRevealAction>
                 6,
               ),
               child: AnimatedBuilder(
-                animation: _undoClockController,
-                builder: (context, _) {
+                animation: _undoClockController!,
+                child: Container(
+                  width: double.infinity,
+                  height: 2.0,
+                  decoration: BoxDecoration(
+                    color: _undoAccentCyan,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                builder: (context, barChild) {
                   final remaining =
-                      (1.0 - _undoClockController.value).clamp(0.0, 1.0);
-                  return Align(
+                      (1.0 - _undoClockController!.value).clamp(0.0, 1.0);
+                  return Transform.scale(
+                    scaleX: remaining,
                     alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: remaining,
-                      child: Container(
-                        height: 2.0,
-                        decoration: BoxDecoration(
-                          color: _undoAccentCyan,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ),
+                    child: barChild,
                   );
                 },
               ),

@@ -107,10 +107,9 @@ class _ImpalMotionBottomSheetState extends State<ImpalMotionBottomSheet>
   late final List<double> _fallbackSnaps;
   late final double _clampedMax;
 
-  late double _activeSnapFraction;
-  double _dragOffsetY = 0.0;
+  late final ValueNotifier<({double snapFraction, double offsetY, double rubber})>
+      _sheetMotion;
   double _rubberBandRawUp = 0.0;
-  double _rubberBandStretch = 0.0;
   double _animStartOffsetY = 0.0;
   double _animEndOffsetY = 0.0;
   double _animStartRubber = 0.0;
@@ -119,6 +118,10 @@ class _ImpalMotionBottomSheetState extends State<ImpalMotionBottomSheet>
   double _animEndFraction = 0.0;
   bool _animatingSnap = false;
   bool _hasPopped = false;
+
+  double get _activeSnapFraction => _sheetMotion.value.snapFraction;
+  double get _dragOffsetY => _sheetMotion.value.offsetY;
+  double get _rubberBandStretch => _sheetMotion.value.rubber;
 
   @override
   void initState() {
@@ -132,10 +135,15 @@ class _ImpalMotionBottomSheetState extends State<ImpalMotionBottomSheet>
         .toList()
       ..sort();
     _fallbackSnaps = sorted.isEmpty ? [_clampedMax] : sorted;
-    _activeSnapFraction = widget.initialChildSize.clamp(
+    final initialFraction = widget.initialChildSize.clamp(
       _fallbackSnaps.first,
       _clampedMax,
     );
+    _sheetMotion = ValueNotifier((
+      snapFraction: initialFraction,
+      offsetY: 0.0,
+      rubber: 0.0,
+    ));
 
     _animController = AnimationController(
       vsync: this,
@@ -157,6 +165,7 @@ class _ImpalMotionBottomSheetState extends State<ImpalMotionBottomSheet>
   @override
   void dispose() {
     widget.snapToSectionNotifier?.removeListener(_handleSnapToSectionRequest);
+    _sheetMotion.dispose();
     _animController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -165,16 +174,13 @@ class _ImpalMotionBottomSheetState extends State<ImpalMotionBottomSheet>
   void _onAnimTick() {
     if (!mounted) return;
     final t = Curves.easeOutCubic.transform(_animController.value);
-    setState(() {
-      if (_animatingSnap) {
-        _activeSnapFraction =
-            _animStartFraction + (_animEndFraction - _animStartFraction) * t;
-      }
-      _dragOffsetY =
-          _animStartOffsetY + (_animEndOffsetY - _animStartOffsetY) * t;
-      _rubberBandStretch =
-          _animStartRubber + (_animEndRubber - _animStartRubber) * t;
-    });
+    _sheetMotion.value = (
+      snapFraction: _animatingSnap
+          ? _animStartFraction + (_animEndFraction - _animStartFraction) * t
+          : _activeSnapFraction,
+      offsetY: _animStartOffsetY + (_animEndOffsetY - _animStartOffsetY) * t,
+      rubber: _animStartRubber + (_animEndRubber - _animStartRubber) * t,
+    );
   }
 
   double _currentSheetHeight() {
@@ -198,8 +204,9 @@ class _ImpalMotionBottomSheetState extends State<ImpalMotionBottomSheet>
         _sheetBoxKey.currentContext?.findRenderObject() as RenderBox?;
     if (sheetBox == null || !sheetBox.hasSize) return _fallbackSnaps;
 
-    final media = MediaQuery.of(context);
-    final availableH = media.size.height - media.viewInsets.bottom;
+    final screenH = MediaQuery.sizeOf(context).height;
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+    final availableH = screenH - viewInsetsBottom;
     if (availableH <= 0) return _fallbackSnaps;
 
     final sheetTopGlobalY = sheetBox.localToGlobal(Offset.zero).dy;
@@ -215,7 +222,7 @@ class _ImpalMotionBottomSheetState extends State<ImpalMotionBottomSheet>
       footerAndBottomPadding =
           math.max(footerBox.size.height, sheetBottomGlobalY - footerTopY);
     } else {
-      footerAndBottomPadding = 20.0 + media.viewPadding.bottom;
+      footerAndBottomPadding = 20.0 + MediaQuery.viewPaddingOf(context).bottom;
     }
 
     final fractions = <double>[];
@@ -262,12 +269,12 @@ class _ImpalMotionBottomSheetState extends State<ImpalMotionBottomSheet>
     final nextFraction = targetFraction ?? _activeSnapFraction;
     if (disableMotion) {
       _animController.stop();
-      setState(() {
-        _activeSnapFraction = nextFraction;
-        _dragOffsetY = targetOffsetY;
-        _rubberBandStretch = targetRubber;
-        _rubberBandRawUp = 0.0;
-      });
+      _rubberBandRawUp = 0.0;
+      _sheetMotion.value = (
+        snapFraction: nextFraction,
+        offsetY: targetOffsetY,
+        rubber: targetRubber,
+      );
       onComplete?.call();
       return;
     }
@@ -305,25 +312,31 @@ class _ImpalMotionBottomSheetState extends State<ImpalMotionBottomSheet>
     // smooth damped rubber-band stretch.
     if (dy < 0 && _dragOffsetY <= 0.0) {
       if (_hasScrollOverflow() && _activeSnapFraction < maxSnap) {
-        setState(() {
-          _activeSnapFraction =
-              (_activeSnapFraction - dy / screenH).clamp(minSnap, maxSnap);
-        });
+        _sheetMotion.value = (
+          snapFraction:
+              (_activeSnapFraction - dy / screenH).clamp(minSnap, maxSnap),
+          offsetY: _dragOffsetY,
+          rubber: _rubberBandStretch,
+        );
       } else {
-        setState(() {
-          _rubberBandRawUp += -dy;
-          _rubberBandStretch = _applyRubberBand(_rubberBandRawUp);
-        });
+        _rubberBandRawUp += -dy;
+        _sheetMotion.value = (
+          snapFraction: _activeSnapFraction,
+          offsetY: _dragOffsetY,
+          rubber: _applyRubberBand(_rubberBandRawUp),
+        );
       }
       return;
     }
 
     // Releasing rubber-band upward stretch smoothly when pulling back down
     if (dy > 0 && _rubberBandRawUp > 0.0) {
-      setState(() {
-        _rubberBandRawUp = math.max(0.0, _rubberBandRawUp - dy);
-        _rubberBandStretch = _applyRubberBand(_rubberBandRawUp);
-      });
+      _rubberBandRawUp = math.max(0.0, _rubberBandRawUp - dy);
+      _sheetMotion.value = (
+        snapFraction: _activeSnapFraction,
+        offsetY: _dragOffsetY,
+        rubber: _applyRubberBand(_rubberBandRawUp),
+      );
       return;
     }
 
@@ -332,19 +345,21 @@ class _ImpalMotionBottomSheetState extends State<ImpalMotionBottomSheet>
         _dragOffsetY <= 0.0 &&
         _activeSnapFraction > minSnap &&
         _hasScrollOverflow()) {
-      setState(() {
-        _activeSnapFraction = (_activeSnapFraction - dy / screenH).clamp(
-          minSnap,
-          maxSnap,
-        );
-      });
+      _sheetMotion.value = (
+        snapFraction:
+            (_activeSnapFraction - dy / screenH).clamp(minSnap, maxSnap),
+        offsetY: _dragOffsetY,
+        rubber: _rubberBandStretch,
+      );
       return;
     }
 
     // Damped downward pull for Drag-to-Close
-    setState(() {
-      _dragOffsetY = math.max(0.0, _dragOffsetY + dy * 0.92);
-    });
+    _sheetMotion.value = (
+      snapFraction: _activeSnapFraction,
+      offsetY: math.max(0.0, _dragOffsetY + dy * 0.92),
+      rubber: _rubberBandStretch,
+    );
   }
 
   void _handleDragEnd(DragEndDetails details) {
@@ -405,64 +420,74 @@ class _ImpalMotionBottomSheetState extends State<ImpalMotionBottomSheet>
 
   @override
   Widget build(BuildContext context) {
-    final media = MediaQuery.of(context);
-    final screenH = media.size.height;
-    final viewInsetsBottom = media.viewInsets.bottom;
-    final disableMotion = media.disableAnimations;
-    final effectiveFraction = viewInsetsBottom > 0
-        ? math.max(_activeSnapFraction, _clampedMax)
-        : _activeSnapFraction;
-    final maxAllowedHeight =
-        ((screenH - viewInsetsBottom) * effectiveFraction)
-            .clamp(160.0, screenH * _clampedMax);
+    final screenH = MediaQuery.sizeOf(context).height;
+    final viewInsetsBottom = MediaQuery.viewInsetsOf(context).bottom;
+    final disableMotion = MediaQuery.disableAnimationsOf(context);
+    final builtContent = RepaintBoundary(
+      child: widget.builder(context, _scrollController),
+    );
 
-    Widget sheetContent = Padding(
-      padding: EdgeInsets.only(bottom: viewInsetsBottom),
-      child: Transform.translate(
-        offset: Offset(0, _dragOffsetY - _rubberBandStretch),
-        child: ConstrainedBox(
-          key: _sheetBoxKey,
-          constraints: BoxConstraints(maxHeight: maxAllowedHeight),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: widget.backgroundColor,
-              borderRadius: widget.borderRadius,
-            ),
-            child: ClipRRect(
-              borderRadius: widget.borderRadius,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (widget.showDragHandle)
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onVerticalDragUpdate: _handleDragUpdate,
-                      onVerticalDragEnd: _handleDragEnd,
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 28,
-                        child: Center(
-                          child: Container(
-                            width: 40,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF434A59),
-                              borderRadius: BorderRadius.circular(2),
+    Widget sheetContent = ValueListenableBuilder<
+        ({double snapFraction, double offsetY, double rubber})>(
+      valueListenable: _sheetMotion,
+      child: builtContent,
+      builder: (context, motion, cachedChild) {
+        final effectiveFraction = viewInsetsBottom > 0
+            ? math.max(motion.snapFraction, _clampedMax)
+            : motion.snapFraction;
+        final maxAllowedHeight =
+            ((screenH - viewInsetsBottom) * effectiveFraction)
+                .clamp(160.0, screenH * _clampedMax);
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: viewInsetsBottom),
+          child: Transform.translate(
+            offset: Offset(0, motion.offsetY - motion.rubber),
+            child: ConstrainedBox(
+              key: _sheetBoxKey,
+              constraints: BoxConstraints(maxHeight: maxAllowedHeight),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: widget.backgroundColor,
+                  borderRadius: widget.borderRadius,
+                ),
+                child: ClipRRect(
+                  borderRadius: widget.borderRadius,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.showDragHandle)
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onVerticalDragUpdate: _handleDragUpdate,
+                          onVerticalDragEnd: _handleDragEnd,
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: 28,
+                            child: Center(
+                              child: Container(
+                                width: 40,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF434A59),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
                             ),
                           ),
                         ),
+                      Flexible(
+                        fit: FlexFit.loose,
+                        child: cachedChild!,
                       ),
-                    ),
-                  Flexible(
-                    fit: FlexFit.loose,
-                    child: widget.builder(context, _scrollController),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
 
     if (widget.isCoveredNotifier != null) {

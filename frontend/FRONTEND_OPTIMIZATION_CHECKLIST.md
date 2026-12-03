@@ -19,7 +19,7 @@ Daftar optimasi khusus **Mobile (Android & iOS)** hasil audit statis seluruh cod
   - **Masalah:** `Offstage(offstage: true)` tetap membangun seluruh Element/RenderObject dan menghitung layout ~150 baris detail (Group Member, Course, Rubric, Notes, Date Created, Centroid, tombol Edit) untuk semua kartu yang sedang tertutup. `_shouldShowDeleteRestrictionNotice()` juga mengeksekusi lookup `TeamRepository().resolveTeamForTask` + `hasTeamPermission` di setiap build kartu terlipat.
   - **Optimasi:** Terima `WidgetBuilder` pada `TaskAccordionReveal` dan kembalikan `const SizedBox.shrink()` saat `p <= 0.001` agar subtree detail & pengecekan izin hanya dijalankan ketika kartu mulai dibuka.
 
-- [ ] **3. Lazy-init `AnimationController` & optimasi animasi undo di `TaskSwipeRevealAction`**
+- [x] **3. Lazy-init `AnimationController` & optimasi animasi undo di `TaskSwipeRevealAction`**
   - **Lokasi:** `lib/core/widgets/task_swipe_reveal_action.dart` (baris 120–139, 658–682, 774–794)
   - **Masalah:**
     - Setiap kartu task/schedule langsung mengalokasikan 4 `AnimationController` di `initState()` (+1 dari `OneAtATimeAccordionMixin` = 5 controller per kartu), padahal sebagian besar kartu tidak pernah masuk fase undo/collapse.
@@ -29,7 +29,7 @@ Daftar optimasi khusus **Mobile (Android & iOS)** hasil audit statis seluruh cod
     - Hoist child undo strip di luar `AnimatedBuilder` dan ganti `Opacity` ke `FadeTransition`.
     - Ganti `FractionallySizedBox` pada countdown bar ke `Transform.scale(scaleX: remaining, alignment: Alignment.centerLeft)` agar murni compositor-only.
 
-- [ ] **4. Hilangkan `setState()` 60 FPS saat drag/snap di `ImpalMotionBottomSheet`**
+- [x] **4. Hilangkan `setState()` 60 FPS saat drag/snap di `ImpalMotionBottomSheet`**
   - **Lokasi:** `lib/presentation/common_widgets/impal_motion_bottom_sheet.dart` (baris 168–178, 201, 407–460)
   - **Masalah:** Setiap tick animasi/drag memanggil `setState()` yang memanggil ulang `widget.builder(context, _scrollController)`, me-rebuild seluruh isi bottom sheet (`TeamMembersSheet`, `DeadlineAlertSettingsModal`, `DailyBriefingSettingsModal`, `TeamSettingsSheet`, dll.) 60 kali per detik. Juga memakai `MediaQuery.of(context)` yang terlalu luas.
   - **Optimasi:** Pindahkan `_dragOffsetY`, `_rubberBandStretch`, dan `_activeSnapFraction` ke `ValueNotifier` + `ValueListenableBuilder` dengan meng-cache hasil `widget.builder(...)` sebagai `child:`. Ganti `MediaQuery.of(context)` ke `MediaQuery.sizeOf`, `viewInsetsOf`, `viewPaddingOf`, dan `disableAnimationsOf`.
