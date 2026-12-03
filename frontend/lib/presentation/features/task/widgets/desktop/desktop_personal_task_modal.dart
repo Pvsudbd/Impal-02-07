@@ -115,6 +115,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
           .where((t) {
             final lower = t.label.trim().toLowerCase();
             return lower != 'task' &&
+                lower != 'college' &&
                 !t.label.contains('%') &&
                 (courseLower.isEmpty ||
                     (lower != courseLower && lower != shortCourseLower));
@@ -123,12 +124,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
           .toList();
       final matched = _rubricRepo.getCourseById(existing.rubricCourseId) ??
           _rubricRepo.findCourseByTextOrId(existing.course);
-      final fallbackCourse = matched == null &&
-              existing.course.trim().isEmpty &&
-              _rubricRepo.courses.isNotEmpty
-          ? _rubricRepo.courses.first
-          : null;
-      final resolvedCourse = matched ?? fallbackCourse;
+      final resolvedCourse = matched;
       _selectedCourseId = resolvedCourse?.id;
       _selectedCourseLabel =
           resolvedCourse?.displayLabel ?? existing.course.trim();
@@ -293,16 +289,6 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   Future<void> _handleSubmit() async {
     if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
-    if (_isCollegeTask &&
-        _activeRubricCourse == null &&
-        _selectedCourseLabel.trim().isEmpty) {
-      PopUpPemberitahuan.warning(
-        context,
-        title: 'Course Required',
-        message: 'Please select a course for this college task.',
-      );
-      return;
-    }
     if (_selectedDate == null || _selectedTime == null) {
       PopUpPemberitahuan.warning(
         context,
@@ -344,11 +330,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         ? (_customWeightPercent ?? selectedComp?.weightPercent)
         : null;
     final customTags = TaskTagRepository().toTaskTagModels(_selectedTagLabels);
-    final resolvedCourse = _isCollegeTask
-        ? (course.isNotEmpty
-            ? course
-            : (_isEditing ? widget.task!.course : ''))
-        : '';
+    final resolvedCourse = _isCollegeTask ? course : '';
     final mergedTags = <TaskTagModel>[
       if (_isCollegeTask && resolvedCourse.isNotEmpty)
         TaskTagModel(
@@ -356,6 +338,12 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
               ? resolvedCourse.substring(0, 20)
               : resolvedCourse,
           backgroundColor: const Color(0xFF786FA6),
+          textColor: Colors.white,
+        )
+      else if (_isCollegeTask)
+        const TaskTagModel(
+          label: 'College',
+          backgroundColor: Color(0xFF786FA6),
           textColor: Colors.white,
         ),
       if (effectiveAutomatic && _isCollegeTask && selectedComp != null)
@@ -373,9 +361,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
       if (_isEditing) {
         final updated = widget.task!.copyWith(
           title: title,
-          course: course.isNotEmpty
-              ? course
-              : (_isCollegeTask ? widget.task!.course : ''),
+          course: _isCollegeTask ? course : '',
           notes: notes,
           deadlineDate: fullDeadline,
           formattedDeadline: formattedDeadline,
@@ -407,9 +393,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
       final newTask = TaskItemModel(
         id: '',
         title: title,
-        course: _isCollegeTask
-            ? (course.isNotEmpty ? course : 'General Course')
-            : '',
+        course: _isCollegeTask ? course : '',
         notes: notes,
         deadlineDate: fullDeadline,
         formattedDeadline: formattedDeadline,

@@ -310,7 +310,8 @@ class TaskItemModel {
       notes: notes,
       isAutomaticWeight: isAutomaticWeight,
       isCompleted: isCompleted,
-      isCollegeTask: course.isNotEmpty,
+      isCollegeTask: course.isNotEmpty ||
+          tags.any((t) => t.label.trim().toLowerCase() == 'college'),
       centroidDefuzzification: centroidStr,
       centroidScale: 'scale(0-100)',
       warningNotice: '*This task is assigned to you',

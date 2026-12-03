@@ -1,185 +1,146 @@
-# Checklist Optimasi Frontend Flutter (Keringanan Aplikasi & Beban Server)
+# Frontend Mobile Optimization Checklist (IMPAL Smart To-Do List)
 
-**Tanggal Audit:** 2026-12-02  
-**Target:** Mengurangi beban request ke server Dart Frog/PostgreSQL serta meringankan CPU, RAM, disk I/O, dan menjaga 60 FPS di frontend **tanpa mengubah tampilan UI**.  
-**Cakupan:** `frontend/lib/` (`194` file Dart), `frontend/pubspec.yaml`, `frontend/web/index.html`.
+Daftar optimasi khusus **Mobile (Android & iOS)** hasil audit statis seluruh codebase `frontend/`. Seluruh item dirancang untuk meningkatkan performa (**60 FPS HP Kentang**, pengurangan rebuild, efisiensi memori/jaringan, dan ukuran APK) **tanpa menurunkan kualitas UI/UX** sedikit pun.
 
 ---
 
-## Prioritas 1 — Optimasi Beban Server & Jaringan (Dampak Tertinggi)
+## Fase 1 — Prioritas Tinggi (60 FPS Rendering, Rebuild Scope & Memori Kartu)
 
-- [x] **1. Hapus Request ID Dummy (`1..4`) & Triple-Sync Saat Startup**
+- [x] **1. Isolasi build tab Mobile & gabung double `setState()` di `HomePage`**
+  - **Lokasi:** `lib/presentation/features/dashboard/home_page.dart` (baris 192–197, 469–563)
+  - **Masalah:** `dashboardContent` dan `_buildOngoingTaskSlivers()` tetap di-build di setiap `HomePage.build()` meskipun pengguna sedang berada di tab lain (`_currentTab != 0`). Selain itu, `_syncTeamsFromRepo()` memanggil `setState()` lalu langsung memanggil `_syncTasksFromRepo()` yang memanggil `setState()` kedua kali secara sinkron.
+  - **Optimasi:** Pindahkan konten tab Home ke sub-widget/builder terpisah agar hanya rebuild saat data Home berubah, dan gabungkan pembaruan state di `_syncTeamsFromRepo()` + `_syncTasksFromRepo()` menjadi satu `setState()`.
+
+- [x] **2. Ubah `TaskAccordionReveal` dari `Offstage` menjadi Lazy `WidgetBuilder`**
   - **Lokasi:**
-    - `frontend/lib/presentation/features/team/models/team_repository.dart` (baris `13–58`)
-    - `frontend/lib/presentation/features/dashboard/home_page.dart` (baris `107–111`, `146–194`)
-  - **Masalah:**
-    1. `TeamRepository` mengisi `_teams` dengan 4 tim dummy (`id: '1'..'4'`). Saat `HomePage.initState()` memanggil `_syncTeamsFromRepo()`, `apiTeams.isNotEmpty` bernilai `true` lalu memanggil `_syncAssignedTeamTasksFromApi()` → mengirim `GET /api/groups/1..4/tasks` dan `GET /api/groups/1..4` ke server untuk ID fiktif.
-    2. Setelah `fetchTeamsFromApi()` selesai, `teamsNotifier` memicu `_syncTeamsFromRepo()` (panggilan ke-2) dan callback `.then((_) => _syncAssignedTeamTasksFromApi())` memanggilnya lagi (panggilan ke-3).
-  - **Saran Perbaikan:**
-    - Kosongkan `_teams` secara default di runtime API (gunakan fixture hanya saat offline/testing) dan tambahkan flag `_hasFetchedFromApi`.
-    - Hapus pemanggilan ganda `_syncAssignedTeamTasksFromApi()` di `.then(...)` atau pastikan sinkronisasi hanya berjalan 1× setelah `fetchTeamsFromApi()` sukses.
+    - `lib/core/widgets/task_accordion_reveal.dart` (baris 82–128)
+    - `lib/presentation/features/dashboard/widgets/home_task_card.dart` (baris 53–70, 227–400)
+    - `lib/presentation/features/task/widgets/task_expandable_card.dart` (baris 62–79, 260–400)
+  - **Masalah:** `Offstage(offstage: true)` tetap membangun seluruh Element/RenderObject dan menghitung layout ~150 baris detail (Group Member, Course, Rubric, Notes, Date Created, Centroid, tombol Edit) untuk semua kartu yang sedang tertutup. `_shouldShowDeleteRestrictionNotice()` juga mengeksekusi lookup `TeamRepository().resolveTeamForTask` + `hasTeamPermission` di setiap build kartu terlipat.
+  - **Optimasi:** Terima `WidgetBuilder` pada `TaskAccordionReveal` dan kembalikan `const SizedBox.shrink()` saat `p <= 0.001` agar subtree detail & pengecekan izin hanya dijalankan ketika kartu mulai dibuka.
 
-- [x] **2. Hentikan Badai Duplikasi `GET /api/courses?scope=mine` (6–10× per Load)**
-  - **Lokasi:**
-    - `frontend/lib/presentation/features/smart_system/models/course_rubric_repository.dart` (baris `225–229`)
-    - `frontend/lib/presentation/features/team/models/team_repository.dart` (baris `84`, `197`, `401`, `444`)
-    - `frontend/lib/presentation/features/smart_system/smart_priority_page.dart` (baris `59–67`)
+- [ ] **3. Lazy-init `AnimationController` & optimasi animasi undo di `TaskSwipeRevealAction`**
+  - **Lokasi:** `lib/core/widgets/task_swipe_reveal_action.dart` (baris 120–139, 658–682, 774–794)
   - **Masalah:**
-    - `CourseRubricRepository.init()` selalu memanggil `fetchCoursesFromApi()` meskipun `_initialized == true`.
-    - `TeamRepository` memanggil `await CourseRubricRepository().init()` di `fetchTeamsFromApi()`, `fetchGroupMembers()`, `kickMember()`, dan `updateMemberPermissions()`.
-    - Saat `preloadAllTeamMembers()` memuat `N` tim paralel, endpoint `/api/courses?scope=mine` ditembak `N + 2` kali bersamaan. Di `SmartPriorityPage.initState()`, endpoint yang sama ditembak 3× beruntun.
-  - **Saran Perbaikan:**
-    - Pisahkan `ensureLocalLoaded()` (baca local storage 1×) dari `fetchCoursesFromApi({bool force = false})`.
-    - Tambahkan **in-flight deduplication** (`Future<void>? _inFlightFetch`) + **cache TTL** (misal `30–60 detik`) di semua repository (`CourseRubricRepository`, `ScheduleRepository`, `TaskRepository`, `TaskTagRepository`, `TeamRepository`, `NotificationRepository`).
+    - Setiap kartu task/schedule langsung mengalokasikan 4 `AnimationController` di `initState()` (+1 dari `OneAtATimeAccordionMixin` = 5 controller per kartu), padahal sebagian besar kartu tidak pernah masuk fase undo/collapse.
+    - Pada animasi undo, 2 widget `Opacity` memicu offscreen `saveLayer` GPU, `_buildInlineUndoStripContent` di-rebuild tiap frame, dan progress bar memakai `FractionallySizedBox(widthFactor: remaining)` yang memicu re-layout di 60 FPS.
+  - **Optimasi:**
+    - Lazy-init `_undoTransitionController`, `_undoClockController`, dan `_collapseController` hanya saat `_enterUndoFlow()` dipanggil.
+    - Hoist child undo strip di luar `AnimatedBuilder` dan ganti `Opacity` ke `FadeTransition`.
+    - Ganti `FractionallySizedBox` pada countdown bar ke `Transform.scale(scaleX: remaining, alignment: Alignment.centerLeft)` agar murni compositor-only.
 
-- [x] **3. Cegah Badai API Saat Pindah Tab (`HomePage`)**
-  - **Lokasi:**
-    - `frontend/lib/presentation/features/dashboard/home_page.dart` (baris `493–541`)
-    - `frontend/lib/presentation/features/task/task_page.dart` (baris `174–188`)
-    - `frontend/lib/presentation/features/team/team_list_page.dart` (baris `195–202`)
-    - `frontend/lib/presentation/features/schedule/schedule_page.dart` (baris `241`)
-  - **Masalah:**
-    - `HomePage` memakai `AnimatedSwitcher` yang men-dispose tab lama setiap pindah tab, lalu tab baru menjalankan `initState()` dari nol dan memicu 3–10 HTTP request baru.
-  - **Saran Perbaikan:**
-    - Dengan cache TTL + in-flight guard di repository (poin #2), `initState()` tab tidak akan memukul server ulang bila data masih segar (pull-to-refresh tetap pakai `force: true`).
-    - Opsional: pertahankan state tab aktif menggunakan lazy `IndexedStack` (tetap bisa dipadukan efek fade agar tampilan/transisi identik).
-
-- [x] **4. Aktifkan Connection Pooling / HTTP Keep-Alive di `ApiClient`**
-  - **Lokasi:** `frontend/lib/core/network/api_client.dart` (baris `33–165`)
-  - **Masalah:**
-    - Method statis `ApiClient.get/post/put/delete/patch` memanggil top-level `http.get/post/...` yang membuat dan langsung menutup `http.Client()` baru di setiap request (tidak ada socket reuse / Keep-Alive).
-  - **Saran Perbaikan:**
-    - Gunakan satu `static final http.Client _sharedClient = http.Client();` untuk semua method statis di `ApiClient`.
-
-- [x] **5. Hapus Request Ganda & Request Pasti-404 pada Mutasi Tim & Meeting**
-  - **Lokasi:**
-    - `frontend/lib/presentation/features/schedule/models/schedule_repository.dart` (baris `291–366`)
-    - `frontend/lib/presentation/features/team/team_list_page.dart` (baris `209–214`)
-    - `frontend/lib/presentation/features/team/models/team_repository.dart` (baris `676`)
-    - `frontend/lib/presentation/features/dashboard/home_page.dart` (baris `878`)
-    - `frontend/lib/presentation/features/team/pop_up_join_team.dart` (baris `54`)
-  - **Masalah:**
-    - Saat update/toggle alert meeting tim, `ScheduleRepository.updateSchedule()` memanggil `PUT /api/groups/<id>/meetings/<id>` lalu tetap menembak `PUT /api/agenda/<id>` yang berujung `404`. Di `team_list_page.dart`, `_toggleScheduleAlert()` memanggil `ScheduleRepository().updateSchedule()` sekaligus `TeamTaskRepository().updateMeeting()` (total 3 HTTP request untuk 1 klik).
-    - `joinTeamApi()` sudah memanggil `fetchTeamsFromApi()`, namun pemanggilnya di `home_page.dart:878` dan `pop_up_join_team.dart:54` memanggilnya lagi.
-  - **Saran Perbaikan:**
-    - Di `ScheduleRepository.updateSchedule()`, jika `isTeamMeeting == true` dan sudah di-handle `TeamTaskRepository.updateMeeting()`, langsung `return` tanpa memanggil `PUT /api/agenda/<id>`. Hapus panggilan ganda di `team_list_page.dart:212–214`.
-    - Hapus `fetchTeamsFromApi()` berulang di `home_page.dart:878` dan `pop_up_join_team.dart:54`.
-
-- [x] **6. Debounce Sinkronisasi Preferensi Profil**
-  - **Lokasi:** `frontend/lib/presentation/features/profile/models/user_profile_model.dart` (baris `784–792`, `878–881`)
-  - **Masalah:**
-    - Setiap toggle/switch preferensi langsung menembak `PUT /api/profile/preferences` tanpa debounce (jika 4 toggle diubah cepat → 4 request `PUT` beruntun).
-  - **Saran Perbaikan:**
-    - Tambahkan debounce `500–800 ms` pada `_syncPreferencesToBackend()` sambil tetap memperbarui UI & cache lokal secara instan.
-
-- [x] **7. Kurangi N+1 Request di `preloadAllTeamMembers()` & `fetchTasksForTeams()`**
-  - **Lokasi:**
-    - `frontend/lib/presentation/features/team/models/team_repository.dart` (baris `550–561`)
-    - `frontend/lib/presentation/features/team/models/team_task_repository.dart` (baris `530–554`)
-  - **Masalah:**
-    - Memanggil `GET /api/groups/<id>` dan `GET /api/groups/<id>/tasks` per tim (`2 × N` request) dan `preloadAllTeamMembers()` tetap menembak ulang meski anggota tim sudah ada di `_cachedMembers`.
-  - **Saran Perbaikan:**
-    - Lewati tim yang sudah ada di `_cachedMembers` (dengan TTL), dan lazy-load detail member saat tim dibuka atau saat cek permission dibutuhkan.
-
-- [x] **8. Bersihkan / Optimalkan `OfflineSyncManager` yang Belum Terpakai**
-  - **Lokasi:** `frontend/lib/data/local/sync/offline_sync_manager.dart` (baris `58–109`)
-  - **Masalah:**
-    - `_pushUnsyncedTasks()` melakukan loop `await` sekuensial dan `_pullLatestAgendas()` belum menyimpan hasil ke Isar; kelas ini juga belum dipanggil di mana pun.
-  - **Saran Perbaikan:**
-    - Hapus/arsipkan jika belum digunakan, atau ubah ke batch sync saat diaktifkan nanti.
+- [ ] **4. Hilangkan `setState()` 60 FPS saat drag/snap di `ImpalMotionBottomSheet`**
+  - **Lokasi:** `lib/presentation/common_widgets/impal_motion_bottom_sheet.dart` (baris 168–178, 201, 407–460)
+  - **Masalah:** Setiap tick animasi/drag memanggil `setState()` yang memanggil ulang `widget.builder(context, _scrollController)`, me-rebuild seluruh isi bottom sheet (`TeamMembersSheet`, `DeadlineAlertSettingsModal`, `DailyBriefingSettingsModal`, `TeamSettingsSheet`, dll.) 60 kali per detik. Juga memakai `MediaQuery.of(context)` yang terlalu luas.
+  - **Optimasi:** Pindahkan `_dragOffsetY`, `_rubberBandStretch`, dan `_activeSnapFraction` ke `ValueNotifier` + `ValueListenableBuilder` dengan meng-cache hasil `widget.builder(...)` sebagai `child:`. Ganti `MediaQuery.of(context)` ke `MediaQuery.sizeOf`, `viewInsetsOf`, `viewPaddingOf`, dan `disableAnimationsOf`.
 
 ---
 
-## Prioritas 2 — Optimasi Keringanan Aplikasi (60 FPS, CPU, RAM, Disk I/O)
+## Fase 2 — Prioritas Menengah (Animasi GPU, Virtualisasi List & Komputasi `build()`)
 
-- [x] **9. Hilangkan Frame-by-Frame Rebuild di `ImpalGooDropRefresh`**
-  - **Lokasi:** `frontend/lib/presentation/common_widgets/impal_goo_drop_refresh.dart` (baris `51–60`, `87–99`, `204–232`)
-  - **Masalah:**
-    - `_springController.addListener` dan `_applyDragDelta` memanggil `setState(() => _dragOffset = ...)` sehingga seluruh `widget.child` (halaman utama) ikut di-rebuild di setiap frame drag/spring.
-  - **Saran Perbaikan:**
-    - Ganti `_dragOffset` dengan `ValueNotifier<double>` dan bungkus hanya indikator goo-drop + `Transform.translate` memakai `ValueListenableBuilder<double>` dengan meneruskan `child: widget.child`.
+- [ ] **5. Optimasi animasi compositor di `ImpalBottomNavBar` (Speed Dial)**
+  - **Lokasi:** `lib/presentation/common_widgets/impal_bottom_nav_bar.dart` (baris 446–500)
+  - **Masalah:** Di dalam `AnimatedBuilder(_fanController)`, posisi item mengubah `Positioned(bottom: animatedBottom)` (memicu re-layout tiap frame), memakai `Opacity` (`saveLayer`), dan me-rebuild seluruh `Material`/`InkWell`/`Row`/`Container` tiap frame.
+  - **Optimasi:** Gunakan `Positioned` tetap + `Transform.translate` untuk pergerakan vertikal, ganti `Opacity` ke `FadeTransition`, dan hoist struktur tombol speed dial ke `child:`.
 
-- [x] **10. Memoize Perhitungan Task di `TaskContentView`**
-  - **Lokasi:** `frontend/lib/presentation/features/task/task_page.dart` (baris `220–325`, `501–515`)
-  - **Masalah:**
-    - `_allMergedTasks` dieksekusi **4 kali** dalam 1× `build()` (merge + sort + `RegExp` berulang setiap ketikan search).
-  - **Saran Perbaikan:**
-    - Hitung `merged`, `scoped`, `active`, dan `completed` **1 kali saja** di awal `build()` (atau cache saat dependensi tidak berubah), dan tambah debounce ringan (`150 ms`) pada input search bila diperlukan.
+- [ ] **6. Optimasi animasi expand/collapse di `IconExpandSearchToolbar`**
+  - **Lokasi:** `lib/presentation/common_widgets/icon_expand_search_toolbar.dart` (baris 223–370)
+  - **Masalah:** Memakai 3 `Opacity(...)` (`saveLayer`) sekaligus di dalam `AnimatedBuilder` dan me-rebuild `leadingToolbar`, tombol close, dan `TextField` pada setiap frame transisi.
+  - **Optimasi:** Ganti `Opacity` ke `FadeTransition` (dengan `Animation` turunan) dan hoist widget statis (`leadingToolbar`, tombol close, `TextField`) agar tidak di-rebuild tiap frame.
 
-- [x] **11. Virtualisasi Daftar Panjang (`SliverList.builder` / `ListView.builder`)**
+- [ ] **7. Virtualisasi & optimasi opacity carousel jadwal di `ImpalScheduleCard`**
+  - **Lokasi:** `lib/presentation/common_widgets/impal_schedule_card.dart` (baris 541–637)
+  - **Masalah:** Carousel horizontal memakai `SingleChildScrollView` + `Row` (seluruh kartu di-mount sekaligus) dan tiap kartu memasang `AnimatedBuilder` + `Opacity` (`saveLayer`) pada `_scrollController`.
+  - **Optimasi:** Konversi ke `ListView.builder(scrollDirection: Axis.horizontal)` dengan `itemExtent` tetap (jika seragam) dan lewati `Opacity` saat `distance == 0` (kartu fokus penuh).
+
+- [ ] **8. Clamp offset & gabungkan `Transform` di `HomeParallaxScroll`**
+  - **Lokasi:** `lib/presentation/features/dashboard/widgets/home_parallax_scroll.dart` (baris 67–105)
+  - **Masalah:** Saat pengguna menggulir daftar panjang ke bawah, `AnimatedBuilder` tetap mengeksekusi transform pada setiap piksel scroll (`parallaxY` naik tanpa batas) walau header sudah di luar layar, dan memakai 2 nested `Transform` (`Transform.translate` + `Transform.scale`).
+  - **Optimasi:** Clamp `offset` (maksimal ~350–400dp) sehingga tidak ada pembaruan layer saat header offscreen, dan gabungkan translate + scale ke satu `Transform(transform: Matrix4...)`.
+
+- [ ] **9. Virtualisasi list di `TeamListContentView` & `DashboardTeamPage`**
   - **Lokasi:**
-    - `frontend/lib/presentation/features/dashboard/home_page.dart` (baris `786–801`)
-    - `frontend/lib/presentation/features/task/task_page.dart` (baris `717–763`)
-    - `frontend/lib/presentation/features/schedule/schedule_page.dart` (baris `668`)
-    - `frontend/lib/presentation/features/notifikasi/widgets/notification_feed_body.dart` (baris `48–95`)
-  - **Masalah:**
-    - Loop `for` di dalam `Column` / `ListView(children: [...])` membangun seluruh kartu sekaligus meski di luar layar.
-  - **Saran Perbaikan:**
-    - Ganti ke `SliverList.builder` / `ListView.builder` (untuk `NotificationFeedBody`, flatten header tanggal + item ke satu list model). Tampilan tetap 100% identik.
+    - `lib/presentation/features/team/team_list_page.dart` (baris 304, 463)
+    - `lib/presentation/features/team/dashboard_team_page.dart` (baris 767–785, 1243, 1518)
+  - **Masalah:** Keduanya masih mengirim `ongoingSection: Column(...)` ke `HomeParallaxScroll` sehingga seluruh kartu tim/tugas tim di-build sekaligus, berbeda dari `HomePage`, `TaskPage`, dan `SchedulePage` yang sudah memakai `ongoingSlivers: [SliverList.builder(...)]`.
+  - **Optimasi:** Migrasi keduanya ke `ongoingSlivers` menggunakan `SliverList.builder` dan bungkus tiap item dengan `RepaintBoundary`.
 
-- [x] **12. Hentikan Timer Disk I/O 30 Detik di `SwipeHintService` Bila Tidak Perlu**
-  - **Lokasi:** `frontend/lib/core/services/swipe_hint_service.dart` (baris `61–65`, `88–103`)
-  - **Masalah:**
-    - `Timer.periodic(Duration(seconds: 30))` terus menulis ke `SharedPreferences` selamanya bahkan setelah `_hasUsedSwipe == true` atau `_peekSessionsShown >= maxHintSessions`.
-  - **Saran Perbaikan:**
-    - Jangan jalankan `_flushTimer` jika hint tidak akan pernah tampil lagi, panggil `_flushTimer?.cancel()` di `markSwipeUsed()`, dan cukup flush saat lifecycle `paused`/`inactive`.
-
-- [x] **13. Coalesce / Debounce Evaluasi `ReminderNotificationService` & `SmartPriorityRepository`**
+- [ ] **10. Kurangi komputasi berulang di `build()` & perbaiki deduplikasi $O(N^2)$**
   - **Lokasi:**
-    - `frontend/lib/core/services/reminder_notification_service.dart` (baris `58–74`, `202–253`)
-    - `frontend/lib/presentation/features/smart_system/models/smart_priority_repository.dart` (baris `16–23`, `56–59`)
+    - `lib/presentation/features/task/task_page.dart` (baris 482–529)
+    - `lib/presentation/features/profile/profile_page.dart` (baris 91–123)
+    - `lib/presentation/features/team/models/team_task_repository.dart` (baris 169–193)
+    - `lib/presentation/features/team/widgets/pop_up_create_milestone.dart` (baris 396) & `submission_deadline_picker.dart` (baris 52)
   - **Masalah:**
-    - `ReminderNotificationService` menjalankan `evaluateNow()` penuh pada setiap `notifyListeners()` dari 4 repo (~8–12× saat startup). `SmartPriorityRepository` juga rebuild sinkron pada setiap notifikasi 5 repo.
-  - **Saran Perbaikan:**
-    - Debounce `_onSourceChanged()` di `ReminderNotificationService` (`~500 ms`) dan gunakan dirty flag + `scheduleMicrotask` di `SmartPriorityRepository`.
-
-- [x] **14. Ganti `MediaQuery.of(context)` ke `sizeOf` / `paddingOf`**
-  - **Lokasi (13 titik):**
-    - `home_page.dart:454`, `schedule_page.dart:75`, `team_list_page.dart:68`, `dashboard_team_page.dart:624`, `profile_page.dart:406`, `edit_profile_page.dart:321`, `team_milestone_card.dart:40`, `top_toast.dart:183`, `pop_up_pemberitahuan.dart:590`, `impal_dropdown_field.dart:139`, `impal_motion_bottom_sheet.dart:201,408`, `main.dart:56` (khusus `main.dart` memang butuh `copyWith`).
-  - **Masalah:**
-    - `MediaQuery.of(context)` menyebabkan widget rebuild di setiap frame animasi keyboard (`viewInsets`).
-  - **Saran Perbaikan:**
-    - Ganti menjadi `MediaQuery.sizeOf(context)` (atau `context.screenWidth`) dan `MediaQuery.paddingOf(context)`.
+    - `TaskContentView.build()` dan `ProfilePage._withLiveStats()` menjalankan `mergeVisibleTasksForUser` + sorting + beberapa pass `.where()` ulang pada setiap rebuild.
+    - `TeamTaskRepository.allMeetings` & `allTasks` melakukan deduplikasi pakai `list.any(...)` di dalam nested loop ($O(N^2)$).
+    - `DateFormat('EEE dd MMM yyyy')` diinstansiasi berulang di dalam `build()`/formatter.
+  - **Optimasi:** Cache hasil merge/filter/counter saat state repo atau filter berubah (hitung counter dalam 1 pass), gunakan `Set<String>` ($O(N)$) pada `allMeetings` & `allTasks`, dan pindahkan `DateFormat` ke `static final`.
 
 ---
 
-## Prioritas 3 — Hygiene Kode, Memori & Ukuran Build
+## Fase 3 — Network, Caching, Storage & Background Efficiency
 
-- [x] **15. Cache Token & `userId` Terpusat (Kurangi 51× `SharedPreferences.getInstance()`)**
-  - **Lokasi:** `_getToken()` di `TaskRepository`, `ScheduleRepository`, `TeamRepository`, `TeamTaskRepository`, `CourseRubricRepository`, `TaskTagRepository`, `NotificationRepository`, `UserProfileRepository`.
-  - **Saran Perbaikan:**
-    - Buat satu `AuthSessionCache` in-memory yang diisi saat login/startup dan di-clear saat logout; debounce `_persist()` (`300–500 ms`) di `ScheduleRepository` & `NotificationRepository`.
+- [ ] **11. Tambahkan TTL & `_inFlightFetch` deduplication pada Repository yang belum terlindungi**
+  - **Lokasi:**
+    - `lib/presentation/features/profile/models/user_profile_model.dart` (baris 690–697, 744–812)
+    - `lib/presentation/features/team/models/team_task_repository.dart` (baris 196–726)
+    - `lib/presentation/features/team/models/team_repository.dart` (baris 203–420)
+  - **Masalah:**
+    - `UserProfileRepository.init()` tidak mengecek `_initialized`, tidak punya TTL, dan tidak punya `_inFlightFetch` — tiap membuka `ProfilePage` selalu membaca ulang storage lokal + menembak `GET /api/profile` (+ `/preferences`) + menulis ulang lokal + `notifyListeners()` 2x.
+    - `TeamTaskRepository` (`fetchTasksFromApi`, `fetchMilestonesFromApi`, `fetchMeetingsFromApi`) dan `TeamRepository.fetchGroupMembers()` belum memiliki map TTL & in-flight per `teamCode`, sehingga tap Edit di `HomePage`/`TaskPage` atau app resume di `DashboardTeamPage` selalu menembak API ulang.
+  - **Optimasi:** Tambahkan `_fetchTtl` (mis. 45 detik) dan `Map<String, Future<...>> _inFlight` per `teamCode` (serta guard pada `UserProfileRepository.init()`/`fetchProfileFromApi()`).
 
-- [x] **16. Hoist `RegExp` ke `static final` (55 Lokasi)**
-  - **Lokasi:** `team_task_repository.dart:1198–1202`, `reminder_notification_service.dart:153–191`, `user_profile_model.dart:185–193`, `impal_bottom_nav_bar.dart:223`, `regist_page.dart:65–89`, dll.
-  - **Saran Perbaikan:**
-    - Pindahkan `RegExp(...)` dari dalam method/loop menjadi `static final RegExp`.
+- [ ] **12. Seragamkan akses token/userId lewat `AuthSessionCache`**
+  - **Lokasi:**
+    - `lib/core/services/reminder_notification_service.dart` (baris 218)
+    - `lib/presentation/features/notifikasi/models/notification_repository.dart` (baris 196, 258, 298, 324)
+    - `lib/presentation/features/profile/models/user_profile_model.dart` (baris 746, 858, 914)
+    - `lib/presentation/features/team/models/team_task_repository.dart` (baris 503)
+    - `lib/presentation/features/task/models/tag_repository.dart` (baris 197)
+  - **Masalah:** Masih memanggil `SharedPreferences.getInstance()` berulang kali pada jalur rutin (termasuk timer 45 detik di `ReminderNotificationService`) padahal `AuthSessionCache` sudah tersedia.
+  - **Optimasi:** Arahkan seluruh pembacaan token/userId ke `AuthSessionCache.instance`.
 
-- [x] **17. Ringankan `_BlinkingCodeCursor` (60 FPS → 2 Hz)**
-  - **Lokasi:** `frontend/lib/presentation/features/team/pop_up_join_team.dart` (baris `688–721`)
-  - **Saran Perbaikan:**
-    - Ganti `AnimationController..repeat()` (yang hanya menghasilkan 2 nilai diskrit `1.0` / `0.15`) menjadi `Timer.periodic(const Duration(milliseconds: 550))` + toggle `bool`.
+- [ ] **13. Batch persistensi & indeks $O(1)$ pada `ReminderNotificationService` dan `NotificationRepository`**
+  - **Lokasi:**
+    - `lib/core/services/reminder_notification_service.dart` (baris 227–267, 509–547)
+    - `lib/presentation/features/notifikasi/models/notification_repository.dart` (baris 220–222)
+  - **Masalah:** Saat beberapa reminder jatuh tempo sekaligus, `_saveTriggeredKeys()` men-serialize seluruh 250 key JSON ke `SharedPreferences` pada tiap iterasi loop. `NotificationRepository.hasDedupKey()` juga melakukan linear scan `.any()`.
+  - **Optimasi:** Simpan `_saveTriggeredKeys()` cukup 1x di akhir `evaluateNow()` jika ada key baru yang ditambahkan, dan pelihara `Set<String>` index untuk `dedupKey` di `NotificationRepository`.
 
-- [ ] **18. Bersihkan Dependency Tak Terpakai & Koleksi Isar**
-  - **Lokasi:** `frontend/pubspec.yaml` (baris `24–29`), `frontend/lib/data/local/collections/`
-  - **Saran Perbaikan:**
-    - Hapus `window_manager: ^0.3.8` dari `pubspec.yaml` (0 import di `lib/`).
-    - Putuskan strategi local storage: hapus koleksi Isar yang tidak terpakai (atau pindahkan cache JSON besar dari `SharedPreferences` ke Isar agar tidak dobel).
+- [ ] **14. Ganti `MediaQuery.of(context)` yang terlalu luas**
+  - **Lokasi:**
+    - `lib/main.dart` (baris 58–63)
+    - `lib/presentation/common_widgets/impal_dropdown_field.dart` (baris 139, 155)
+  - **Masalah:** `MediaQuery.of(context)` di root `MaterialApp.builder` berlangganan seluruh perubahan `MediaQuery` (termasuk setiap frame animasi `viewInsets` keyboard).
+  - **Optimasi:** Gunakan granular lookup (`MediaQuery.sizeOf`, `paddingOf`, `viewInsetsOf`, `disableAnimationsOf`) di komponen yang hanya butuh properti tertentu, dan evaluasi ulang kebutuhan override `alwaysUse24HourFormat` di root builder (atau pindahkan hanya ke `showTimePicker` / picker kustom).
 
-- [x] **19. Guard `debugPrint` Besar dengan `kDebugMode` (78 Lokasi)**
-  - **Lokasi:** Tersebar di repository (termasuk `task_repository.dart:99–105`, `team_repository.dart:201`).
-  - **Saran Perbaikan:**
-    - Bungkus log payload/response dengan `if (kDebugMode)` agar alokasi string & potensi kebocoran data hilang di build rilis.
+- [ ] **15. Satukan pembersihan Timer & Cache pada semua jalur Logout Mobile**
+  - **Lokasi:**
+    - `lib/presentation/features/team/dashboard_team_page.dart` (baris 913–929)
+    - `lib/presentation/features/dashboard/widgets/home_header.dart` (baris 70–89)
+  - **Masalah:** Jalur logout di standalone `DashboardTeamPage` tidak menghentikan `ReminderNotificationService().stopAndReset()` (timer 45 detik tetap berjalan setelah logout) dan tidak membersihkan `AuthSessionCache`, `UserProfileRepository`, `NotificationRepository`, `ScheduleRepository`, maupun `TaskTagRepository`.
+  - **Optimasi:** Buat satu helper terpusat (mis. `SessionLogoutService.logout()`) agar semua jalur logout membersihkan timer, cache memori, dan preferensi secara konsisten.
 
 ---
 
-## Verifikasi Setelah Perbaikan
+## Fase 4 — Ukuran APK, Dead Code, Android Build & Production Logging
 
-Jalankan perintah berikut dari folder `frontend/` setelah setiap fase perubahan:
+- [ ] **16. Bersihkan skema Isar DB yang tidak terpakai**
+  - **Lokasi:** `lib/data/local/isar_service_io.dart` (baris 47–60) & `lib/data/local/collections/*.dart`
+  - **Masalah:** `Isar.open()` memuat 7 koleksi (~14.000 baris `.g.dart`), padahal 5 koleksi (`Task`, `Agenda`, `Course`, `TodoItem`, `Group`) memiliki **0 pemanggil** di luar `data/local/`. Hanya `TagCollection` dan `UserCollection.preferencesJson` yang dipakai (dan keduanya sudah punya fallback `SharedPreferences`).
+  - **Optimasi:** Hapus 5 koleksi yang tidak digunakan (atau konsolidasi ke satu mekanisme penyimpanan lokal jika Isar belum digunakan untuk offline-first penuh) guna mempercepat startup `Isar.open()`, waktu kompilasi, dan memangkas ukuran APK (`isar_flutter_libs`).
 
-```powershell
-flutter analyze
-flutter test
-```
+- [ ] **17. Hapus dependency tidak terpakai, aktifkan R8 Shrinking Android, bundle font Inter lokal & guard `debugPrint`**
+  - **Dependency:** Hapus `flutter_localizations` di `pubspec.yaml` (baris 13–14) karena memiliki **0 import** di `lib/`.
+  - **Android Release Build:** Aktifkan `isMinifyEnabled = true` dan `isShrinkResources = true` pada `buildTypes.release` di `android/app/build.gradle.kts` (baris 32–38).
+  - **Local Font:** Daftarkan file font `Inter` (`Regular`, `Medium`, `SemiBold`, `Bold`, `ExtraBold`) di `assets/fonts/` dan `pubspec.yaml` agar render teks di mobile langsung konsisten (0ms, tanpa fallback font sistem).
+  - **Logging Produksi:** Bungkus seluruh 69 pemanggilan `debugPrint(...)` di repository (`team_task_repository.dart`, `task_repository.dart`, `team_repository.dart`, `schedule_repository.dart`, `course_rubric_repository.dart`, `user_profile_model.dart`, `notification_repository.dart`, `tag_repository.dart`, `reminder_notification_service.dart`, `isar_service_io.dart`) dengan `if (kDebugMode)` agar interpolasi string tidak berjalan di release build dan tidak membocorkan log.
 
-Pastikan `flutter analyze` menghasilkan **0 error dan 0 warning**, serta seluruh unit/widget test lulus tanpa perubahan tampilan UI.
+---
+
+## Kriteria Verifikasi Setelah Implementasi
+
+- [ ] `flutter analyze` → **0 Error, 0 Warning**
+- [ ] `flutter test` → seluruh unit & widget test lulus tanpa regresi UI/UX
+- [ ] Uji manual pada viewport sempit (`320–360 dp`) dan standar (`390 dp`) → **0 overflow**, animasi 60 FPS halus di mode profile/release

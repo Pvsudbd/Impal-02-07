@@ -112,7 +112,7 @@ class _HomePageState extends State<HomePage> {
       if (mounted) _syncAssignedTeamTasksFromApi();
     });
     TeamRepository().teamsNotifier.addListener(_syncTeamsFromRepo);
-    _syncTeamsFromRepo();
+    _applyTeamsFromRepo(notify: false);
     TeamTaskRepository().init();
     TaskRepository().fetchTasksFromApi();
     TaskRepository().addListener(_syncTasksFromRepo);
@@ -122,7 +122,7 @@ class _HomePageState extends State<HomePage> {
       _currentUserId = id;
       _syncTasksFromRepo();
     });
-    _syncTasksFromRepo();
+    _tasks = _computeMergedTasks();
     SharedPreferences.getInstance().then((prefs) {
       prefs.setBool('is_logged_in', true);
       prefs.setString('auth_user', widget.userName);
@@ -135,19 +135,26 @@ class _HomePageState extends State<HomePage> {
     if (mounted) setState(() {});
   }
 
-  void _syncTasksFromRepo() {
-    if (!mounted) return;
+  List<TaskItem> _computeMergedTasks() {
     final merged = TeamTaskRepository().mergeVisibleTasksForUser(
       userName: widget.userName,
       userId: _currentUserId,
       teams: TeamRepository().teams,
     )..sort(TaskItemModel.compareTaskDeadlines);
+    return merged.map(TaskItem.fromTaskItemModel).toList();
+  }
+
+  void _syncTasksFromRepo() {
+    if (!mounted) return;
+    final nextTasks = _computeMergedTasks();
     setState(() {
-      _tasks = merged.map(TaskItem.fromTaskItemModel).toList();
+      _tasks = nextTasks;
     });
   }
 
-  void _syncTeamsFromRepo() {
+  void _syncTeamsFromRepo() => _applyTeamsFromRepo(notify: true);
+
+  void _applyTeamsFromRepo({bool notify = true}) {
     if (!mounted) return;
     final apiTeams = TeamRepository().teams;
     if (apiTeams.isEmpty) return;
@@ -189,11 +196,20 @@ class _HomePageState extends State<HomePage> {
         updated.add(d);
       }
     }
+    final nextTasks = _computeMergedTasks();
+    if (!notify) {
+      _desktopTeams
+        ..clear()
+        ..addAll(updated);
+      _tasks = nextTasks;
+      return;
+    }
     setState(() {
-      _desktopTeams.clear();
-      _desktopTeams.addAll(updated);
+      _desktopTeams
+        ..clear()
+        ..addAll(updated);
+      _tasks = nextTasks;
     });
-    _syncTasksFromRepo();
   }
 
   @override
@@ -461,12 +477,8 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final isMobile = screenWidth < 600;
-
-    final dashboardContent = ImpalGooDropRefresh(
+  Widget _buildMobileDashboardContent() {
+    return ImpalGooDropRefresh(
       onRefresh: () async {
         await Future.wait([
           ScheduleRepository().fetchSchedulesFromApi(force: true),
@@ -477,14 +489,19 @@ class _HomePageState extends State<HomePage> {
               .then((_) => _syncAssignedTeamTasksFromApi()),
         ]);
         if (mounted) {
-          _syncTasksFromRepo();
-          _syncTeamsFromRepo();
-          setState(() {});
+          _applyTeamsFromRepo(notify: false);
+          final nextTasks = _computeMergedTasks();
+          setState(() {
+            _tasks = nextTasks;
+          });
         }
       },
       child: HomeParallaxScroll(
         scrollViewKey: const ValueKey('home_dashboard_scroll'),
         controller: _tabScrollControllers[0],
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: ClampingScrollPhysics(),
+        ),
         header: HomeHeader(userName: widget.userName),
         scheduleSection: HomeScheduleSection(
           horizontalPadding: 20.0,
@@ -496,6 +513,19 @@ class _HomePageState extends State<HomePage> {
         ongoingSlivers: _buildOngoingTaskSlivers(),
       ),
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canPop = _currentTab == 0 && _selectedTeam == null;
+    WebBackGuard.syncHomeSubState(!canPop);
+
+    if (context.isDesktop) {
+      return _buildDesktopShell(context, canPop);
+    }
+
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isMobile = screenWidth < 600;
 
     final mobileTabIndex = _currentTab == 5
         ? 4
@@ -508,7 +538,7 @@ class _HomePageState extends State<HomePage> {
           index: mobileTabIndex,
           children: [
             _visitedMobileTabs.contains(0)
-                ? dashboardContent
+                ? _buildMobileDashboardContent()
                 : const SizedBox.shrink(),
             _visitedMobileTabs.contains(1)
                 ? TaskContentView(
@@ -587,8 +617,6 @@ class _HomePageState extends State<HomePage> {
       ],
     );
 
-    final canPop = _currentTab == 0 && _selectedTeam == null;
-    WebBackGuard.syncHomeSubState(!canPop);
     final wrappedHomeContent = PopScope(
       canPop: canPop,
       onPopInvokedWithResult: (didPop, result) {
@@ -612,10 +640,6 @@ class _HomePageState extends State<HomePage> {
           child: wrappedHomeContent,
         ),
       );
-    }
-
-    if (context.isDesktop) {
-      return _buildDesktopShell(context, canPop);
     }
 
     return Scaffold(

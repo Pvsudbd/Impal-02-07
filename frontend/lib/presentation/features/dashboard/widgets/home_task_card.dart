@@ -223,10 +223,10 @@ class _HomeTaskCardState extends State<HomeTaskCard>
                   ),
                 ],
 
-                // 2. EXPANDED DETAIL SECTION (One-at-a-Time smooth glide)
+                // 2. EXPANDED DETAIL SECTION (One-at-a-Time smooth glide, lazy-built)
                 TaskAccordionReveal(
                   animation: accordionAnimation,
-                  child: Padding(
+                  builder: (context) => Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,

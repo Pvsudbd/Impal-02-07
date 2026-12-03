@@ -99,6 +99,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           .where((t) {
             final lower = t.label.trim().toLowerCase();
             return lower != 'task' &&
+                lower != 'college' &&
                 !t.label.contains('%') &&
                 (courseLower.isEmpty ||
                     (lower != courseLower && lower != shortCourseLower));
@@ -107,12 +108,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           .toList();
       final matched = _rubricRepo.getCourseById(task.rubricCourseId) ??
           _rubricRepo.findCourseByTextOrId(task.course);
-      final fallbackCourse = matched == null &&
-              task.course.trim().isEmpty &&
-              _rubricRepo.courses.isNotEmpty
-          ? _rubricRepo.courses.first
-          : null;
-      final resolvedCourse = matched ?? fallbackCourse;
+      final resolvedCourse = matched;
       _selectedCourseId = resolvedCourse?.id;
       _selectedCourseLabel = resolvedCourse?.displayLabel ?? task.course.trim();
       final resolvedComp = _rubricRepo.resolveComponentForTask(
@@ -249,17 +245,6 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
       return;
     }
 
-    if (_isCollegeTask &&
-        _activeRubricCourse == null &&
-        _selectedCourseLabel.trim().isEmpty) {
-      PopUpPemberitahuan.warning(
-        context,
-        title: 'Course Required',
-        message: 'Please select a course for this college task.',
-      );
-      return;
-    }
-
     if (_selectedDate == null || _selectedTime == null) {
       PopUpPemberitahuan.warning(
         context,
@@ -311,11 +296,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
         ? (_customWeightPercent ?? selectedComp?.weightPercent)
         : null;
     final customTags = TaskTagRepository().toTaskTagModels(_selectedTagLabels);
-    final resolvedCourse = _isCollegeTask
-        ? (course.isNotEmpty
-            ? course
-            : (_isEditing ? widget.targetTask!.course : ''))
-        : '';
+    final resolvedCourse = _isCollegeTask ? course : '';
     final mergedTags = <TaskTagModel>[
       if (_isCollegeTask && resolvedCourse.isNotEmpty)
         TaskTagModel(
@@ -323,6 +304,12 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
               ? resolvedCourse.substring(0, 20)
               : resolvedCourse,
           backgroundColor: const Color(0xFF786FA6),
+          textColor: Colors.white,
+        )
+      else if (_isCollegeTask)
+        const TaskTagModel(
+          label: 'College',
+          backgroundColor: Color(0xFF786FA6),
           textColor: Colors.white,
         ),
       if (effectiveAutomatic && _isCollegeTask && selectedComp != null)
@@ -340,9 +327,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
       if (_isEditing) {
         final updated = widget.targetTask!.copyWith(
           title: title,
-          course: course.isNotEmpty
-              ? course
-              : (_isCollegeTask ? widget.targetTask!.course : ''),
+          course: _isCollegeTask ? course : '',
           notes: notes,
           deadlineDate: fullDeadline,
           formattedDeadline: formattedDeadline,
@@ -373,9 +358,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
         final newTask = TaskItemModel(
           id: '',
           title: title,
-          course: _isCollegeTask
-              ? (course.isNotEmpty ? course : 'General Course')
-              : '',
+          course: _isCollegeTask ? course : '',
           notes: notes,
           deadlineDate: fullDeadline,
           formattedDeadline: formattedDeadline,

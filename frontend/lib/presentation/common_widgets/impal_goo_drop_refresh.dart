@@ -34,7 +34,7 @@ class ImpalGooDropRefresh extends StatefulWidget {
 class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
     with TickerProviderStateMixin {
   final ValueNotifier<double> _dragOffset = ValueNotifier<double>(0.0);
-  bool _isRefreshing = false;
+  final ValueNotifier<bool> _isRefreshingNotifier = ValueNotifier<bool>(false);
 
   late final AnimationController _springController;
   Animation<double>? _springAnimation;
@@ -47,7 +47,7 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
     super.initState();
     _springController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 320),
+      duration: const Duration(milliseconds: 300),
     )..addListener(() {
         if (_springAnimation != null && mounted) {
           _dragOffset.value = _springAnimation!.value;
@@ -56,13 +56,14 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
 
     _clock = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1600),
+      duration: const Duration(milliseconds: 1400),
     );
   }
 
   @override
   void dispose() {
     _dragOffset.dispose();
+    _isRefreshingNotifier.dispose();
     _springController.dispose();
     _clock.dispose();
     super.dispose();
@@ -81,7 +82,7 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
   }
 
   void _applyDragDelta(double delta) {
-    if (_isRefreshing || delta == 0.0) return;
+    if (_isRefreshingNotifier.value || delta == 0.0) return;
     _springController.stop();
     final current = _dragOffset.value;
     final resistance =
@@ -95,8 +96,8 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
 
   void _animateTo(
     double target, {
-    Curve curve = Curves.easeOutBack,
-    int durationMs = 320,
+    Curve curve = Curves.easeOutCubic,
+    int durationMs = 280,
   }) {
     _springAnimation = Tween<double>(
       begin: _dragOffset.value,
@@ -113,29 +114,27 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
   }
 
   Future<void> _triggerRefresh() async {
-    if (_isRefreshing) return;
+    if (_isRefreshingNotifier.value) return;
     final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    setState(() {
-      _isRefreshing = true;
-    });
-    _animateTo(widget.refreshHeight, curve: Curves.easeOutQuad, durationMs: 250);
+    _isRefreshingNotifier.value = true;
+    _syncClock(true, reduced);
+    _animateTo(widget.refreshHeight, curve: Curves.easeOutCubic, durationMs: 240);
 
     try {
       await Future.wait([
         widget.onRefresh(),
-        if (!reduced) Future.delayed(const Duration(milliseconds: 450)),
+        if (!reduced) Future.delayed(const Duration(milliseconds: 420)),
       ]);
     } finally {
       if (mounted) {
-        _animateTo(0.0, curve: Curves.easeInOutCubic, durationMs: 360);
+        _animateTo(0.0, curve: Curves.easeInOutCubic, durationMs: 300);
         final settleDelay = reduced
             ? Duration.zero
-            : const Duration(milliseconds: 360);
+            : const Duration(milliseconds: 300);
         Future.delayed(settleDelay, () {
           if (mounted) {
-            setState(() {
-              _isRefreshing = false;
-            });
+            _isRefreshingNotifier.value = false;
+            _syncClock(false, reduced);
           }
         });
       }
@@ -149,30 +148,27 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
     }
 
     if (notification is OverscrollNotification) {
-      if (!_isRefreshing &&
+      if (!_isRefreshingNotifier.value &&
           notification.overscroll < 0 &&
           notification.metrics.pixels <= notification.metrics.minScrollExtent) {
         _applyDragDelta(-notification.overscroll);
       }
     } else if (notification is ScrollUpdateNotification) {
-      if (!_isRefreshing) {
+      if (!_isRefreshingNotifier.value && notification.dragDetails != null) {
         final minExtent = notification.metrics.minScrollExtent;
         final currentOffset = _dragOffset.value;
-        if (notification.metrics.pixels < minExtent &&
-            notification.dragDetails != null) {
-          final delta = -(notification.scrollDelta ?? 0.0);
+        final delta = -(notification.scrollDelta ?? 0.0);
+        if (notification.metrics.pixels < minExtent) {
           if (delta > 0 || currentOffset > 0) {
             _applyDragDelta(delta);
           }
-        } else if (notification.metrics.pixels > minExtent &&
-            currentOffset > 0 &&
-            notification.dragDetails != null) {
-          _applyDragDelta(-(notification.scrollDelta ?? 0.0));
+        } else if (currentOffset > 0 && delta != 0.0) {
+          _applyDragDelta(delta);
         }
       }
     } else if (notification is ScrollEndNotification) {
       final currentOffset = _dragOffset.value;
-      if (!_isRefreshing && currentOffset > 0) {
+      if (!_isRefreshingNotifier.value && currentOffset > 0) {
         if (currentOffset >= widget.triggerThreshold) {
           _triggerRefresh();
         } else {
@@ -186,19 +182,21 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
   @override
   Widget build(BuildContext context) {
     final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    _syncClock(_isRefreshing, reduced);
+    _syncClock(_isRefreshingNotifier.value, reduced);
 
     final primary = widget.primaryColor ?? AppColors.primary;
     final secondary = widget.secondaryColor ?? AppColors.primaryLight;
     final spinner = widget.spinnerColor ?? Colors.white;
+    final cachedChild = RepaintBoundary(child: widget.child);
 
     return NotificationListener<ScrollNotification>(
       onNotification: _handleScrollNotification,
       child: ValueListenableBuilder<double>(
         valueListenable: _dragOffset,
-        child: widget.child,
+        child: cachedChild,
         builder: (context, offset, child) {
-          final pull = _isRefreshing
+          final isRefreshing = _isRefreshingNotifier.value;
+          final pull = isRefreshing
               ? 1.0
               : (offset / widget.triggerThreshold).clamp(0.0, 1.0);
           return Stack(
@@ -209,20 +207,23 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: offset,
-                  child: RepaintBoundary(
-                    child: AnimatedBuilder(
-                      animation: _clock,
-                      builder: (context, _) => CustomPaint(
-                        key: const ValueKey('goo_drop_refresh_indicator'),
-                        size: Size(double.infinity, offset),
-                        painter: _GooDropPainter(
-                          pull: pull,
-                          time: reduced ? 0.25 : _clock.value,
-                          loading: _isRefreshing,
-                          primaryColor: primary,
-                          secondaryColor: secondary,
-                          spinnerColor: spinner,
+                  height: widget.maxDragOffset,
+                  child: IgnorePointer(
+                    child: RepaintBoundary(
+                      child: AnimatedBuilder(
+                        animation: Listenable.merge([_clock, _isRefreshingNotifier]),
+                        builder: (context, _) => CustomPaint(
+                          key: const ValueKey('goo_drop_refresh_indicator'),
+                          size: Size(double.infinity, widget.maxDragOffset),
+                          painter: _GooDropPainter(
+                            pull: pull,
+                            currentHeight: offset,
+                            time: reduced ? 0.25 : _clock.value,
+                            loading: _isRefreshingNotifier.value,
+                            primaryColor: primary,
+                            secondaryColor: secondary,
+                            spinnerColor: spinner,
+                          ),
                         ),
                       ),
                     ),
@@ -242,6 +243,7 @@ class _ImpalGooDropRefreshState extends State<ImpalGooDropRefresh>
 
 class _GooDropPainter extends CustomPainter {
   final double pull;
+  final double currentHeight;
   final double time;
   final bool loading;
   final Color primaryColor;
@@ -250,6 +252,7 @@ class _GooDropPainter extends CustomPainter {
 
   _GooDropPainter({
     required this.pull,
+    required this.currentHeight,
     required this.time,
     required this.loading,
     required this.primaryColor,
@@ -259,7 +262,7 @@ class _GooDropPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
+    final c = Offset(size.width / 2, currentHeight / 2);
     final phase = time * math.pi * 2;
     final paint = Paint()
       ..shader = LinearGradient(colors: [primaryColor, secondaryColor])
@@ -289,6 +292,7 @@ class _GooDropPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _GooDropPainter oldDelegate) {
     return oldDelegate.pull != pull ||
+        oldDelegate.currentHeight != currentHeight ||
         oldDelegate.time != time ||
         oldDelegate.loading != loading ||
         oldDelegate.primaryColor != primaryColor ||

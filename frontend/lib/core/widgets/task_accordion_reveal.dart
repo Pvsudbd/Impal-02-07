@@ -77,47 +77,93 @@ mixin OneAtATimeAccordionMixin<T extends StatefulWidget>
 }
 
 /// Smoothly reveals or collapses an accordion body using `heightFactor` and
-/// `Opacity` (identical to `ReferenceAccordion._reveal`), removing hidden
-/// children from layout/semantics when collapsed.
-class TaskAccordionReveal extends StatelessWidget {
+/// `FadeTransition`, lazily building its subtree only while expanded (`> 0.001`)
+/// and unmounting it when collapsed so hidden cards incur zero layout cost.
+class TaskAccordionReveal extends StatefulWidget {
   final Animation<double> animation;
-  final Widget child;
+  final Widget? child;
+  final WidgetBuilder? builder;
 
   const TaskAccordionReveal({
     super.key,
     required this.animation,
-    required this.child,
-  });
+    this.child,
+    this.builder,
+  }) : assert(
+          child != null || builder != null,
+          'Either child or builder must be provided.',
+        );
+
+  @override
+  State<TaskAccordionReveal> createState() => _TaskAccordionRevealState();
+}
+
+class _TaskAccordionRevealState extends State<TaskAccordionReveal> {
+  late bool _isVisible;
+
+  @override
+  void initState() {
+    super.initState();
+    _isVisible = widget.animation.value > 0.001;
+    widget.animation.addListener(_onAnimationTick);
+  }
+
+  @override
+  void didUpdateWidget(covariant TaskAccordionReveal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      oldWidget.animation.removeListener(_onAnimationTick);
+      widget.animation.addListener(_onAnimationTick);
+      _isVisible = widget.animation.value > 0.001;
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeListener(_onAnimationTick);
+    super.dispose();
+  }
+
+  void _onAnimationTick() {
+    final nextVisible = widget.animation.value > 0.001;
+    if (nextVisible != _isVisible && mounted) {
+      setState(() => _isVisible = nextVisible);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (!_isVisible) {
+      return const SizedBox.shrink();
+    }
+
+    final content =
+        widget.builder != null ? widget.builder!(context) : widget.child!;
+
     return AnimatedBuilder(
-      animation: animation,
+      animation: widget.animation,
       child: FadeTransition(
-        opacity: animation,
+        opacity: widget.animation,
         child: RepaintBoundary(
           child: SizedBox(
             width: double.infinity,
-            child: child,
+            child: content,
           ),
         ),
       ),
       builder: (context, cachedChild) {
-        final p = animation.value.clamp(0.0, 1.0);
-        return Offstage(
-          offstage: p <= 0.001,
-          child: ClipRect(
-            child: Align(
-              alignment: Alignment.topCenter,
-              heightFactor: p,
-              child: IgnorePointer(
-                ignoring: p < 0.999,
-                child: ExcludeFocus(
+        final p = widget.animation.value.clamp(0.0, 1.0);
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: p,
+            child: IgnorePointer(
+              ignoring: p < 0.999,
+              child: ExcludeFocus(
+                excluding: p < 0.999,
+                child: ExcludeSemantics(
                   excluding: p < 0.999,
-                  child: ExcludeSemantics(
-                    excluding: p < 0.999,
-                    child: cachedChild,
-                  ),
+                  child: cachedChild,
                 ),
               ),
             ),

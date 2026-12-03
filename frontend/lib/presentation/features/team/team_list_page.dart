@@ -285,7 +285,9 @@ class _TeamListContentViewState extends State<TeamListContentView> {
         parallaxLayerKey: const ValueKey('team_schedule_parallax_layer'),
         foregroundSheetKey: const ValueKey('team_list_foreground_sheet'),
         foregroundPadding: const EdgeInsets.fromLTRB(20, 7.5, 20, 0),
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: ClampingScrollPhysics(),
+        ),
         controller: widget.scrollController,
         header: TeamHeader(
           userName: widget.userName,
