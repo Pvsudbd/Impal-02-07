@@ -524,8 +524,8 @@ class _TaskContentViewState extends State<TaskContentView> {
     return ImpalGooDropRefresh(
       onRefresh: () async {
         await Future.wait([
-          _repository.fetchTasksFromApi(),
-          TeamRepository().fetchTeamsFromApi().then((_) async {
+          _repository.fetchTasksFromApi(force: true),
+          TeamRepository().fetchTeamsFromApi(force: true).then((_) async {
             await _teamTaskRepository.syncTeamsTasksIfNeeded(
               TeamRepository().teams,
               force: true,

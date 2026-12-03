@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../profile/models/user_profile_model.dart';
 import '../../task/models/task_item_model.dart';
@@ -24,6 +25,7 @@ class SmartPriorityRepository extends ChangeNotifier {
 
   late List<SmartPriorityModel> _items;
   String? _currentUserId;
+  bool _rebuildScheduled = false;
 
   List<SmartPriorityModel> get items => List.unmodifiable(_items);
 
@@ -54,8 +56,13 @@ class SmartPriorityRepository extends ChangeNotifier {
   }
 
   void _onSourceChanged() {
-    _rebuildItems();
-    notifyListeners();
+    if (_rebuildScheduled) return;
+    _rebuildScheduled = true;
+    scheduleMicrotask(() {
+      _rebuildScheduled = false;
+      _rebuildItems();
+      notifyListeners();
+    });
   }
 
   static bool _isSprintOrMilestone(String title) {

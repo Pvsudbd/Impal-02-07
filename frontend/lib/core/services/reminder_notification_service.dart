@@ -69,8 +69,13 @@ class ReminderNotificationService {
     await evaluateNow();
   }
 
+  Timer? _debounceTimer;
+
   void _onSourceChanged() {
-    evaluateNow();
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(milliseconds: 500), () {
+      evaluateNow();
+    });
   }
 
   Future<void> _initLocalPlugin() async {

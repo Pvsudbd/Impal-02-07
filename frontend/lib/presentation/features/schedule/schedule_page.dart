@@ -500,8 +500,8 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
         return ImpalGooDropRefresh(
           onRefresh: () async {
             await Future.wait([
-              ScheduleRepository().fetchSchedulesFromApi(),
-              TeamRepository().fetchTeamsFromApi().then((_) async {
+              ScheduleRepository().fetchSchedulesFromApi(force: true),
+              TeamRepository().fetchTeamsFromApi(force: true).then((_) async {
                 await TeamTaskRepository().syncTeamsTasksIfNeeded(
                   TeamRepository().teams,
                   force: true,
@@ -551,158 +551,182 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
                 ],
               ),
             ),
-            ongoingSection: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                LayoutBuilder(
-                  builder: (context, constraints) => IconExpandSearchToolbar(
-                    maxWidth: constraints.maxWidth,
-                    height: 36,
-                    collapsedSize: 36,
-                    expandedHeight: 40,
-                    isExpanded: _isSearchExpanded,
-                    focusNode: _searchFocusNode,
-                    controller: _searchController,
-                    hintText: 'Search schedule by title, course, location...',
-                    expandButtonKey:
-                        const ValueKey('schedule_search_expand_btn'),
-                    expandedBoxKey:
-                        const ValueKey('schedule_toolbar_search_expanded'),
-                    textFieldKey: const ValueKey('schedule_search_bar'),
-                    clearButtonKey:
-                        const ValueKey('schedule_search_clear_btn'),
-                    collapseButtonKey:
-                        const ValueKey('schedule_search_collapse_btn'),
-                    onExpand: () => setState(() => _isSearchExpanded = true),
-                    onCollapse: () {
-                      _searchFocusNode.unfocus();
-                      _searchController.clear();
-                      setState(() {
-                        _searchQuery = '';
-                        _isSearchExpanded = false;
-                      });
-                    },
-                    onQueryChanged: (q) => setState(() => _searchQuery = q),
-                    leadingToolbar: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 26),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'Schedule',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.textWhite,
-                            fontSize: context.rFont(18, min: 16, max: 20),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2,
-                            height: 1.25,
+            ongoingSlivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) => IconExpandSearchToolbar(
+                        maxWidth: constraints.maxWidth,
+                        height: 36,
+                        collapsedSize: 36,
+                        expandedHeight: 40,
+                        isExpanded: _isSearchExpanded,
+                        focusNode: _searchFocusNode,
+                        controller: _searchController,
+                        hintText: 'Search schedule by title, course, location...',
+                        expandButtonKey:
+                            const ValueKey('schedule_search_expand_btn'),
+                        expandedBoxKey:
+                            const ValueKey('schedule_toolbar_search_expanded'),
+                        textFieldKey: const ValueKey('schedule_search_bar'),
+                        clearButtonKey:
+                            const ValueKey('schedule_search_clear_btn'),
+                        collapseButtonKey:
+                            const ValueKey('schedule_search_collapse_btn'),
+                        onExpand: () => setState(() => _isSearchExpanded = true),
+                        onCollapse: () {
+                          _searchFocusNode.unfocus();
+                          _searchController.clear();
+                          setState(() {
+                            _searchQuery = '';
+                            _isSearchExpanded = false;
+                          });
+                        },
+                        onQueryChanged: (q) => setState(() => _searchQuery = q),
+                        leadingToolbar: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 26),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Schedule',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.textWhite,
+                                fontSize: context.rFont(18, min: 16, max: 20),
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
+                                height: 1.25,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 5.5),
+                    if (groups.isEmpty)
+                      if (_searchQuery.trim().isNotEmpty)
+                        _buildSearchEmptyState()
+                      else
+                        const ScheduleEmptyState(),
+                  ],
                 ),
-                const SizedBox(height: 5.5),
-                if (groups.isEmpty)
-                  if (_searchQuery.trim().isNotEmpty)
-                    _buildSearchEmptyState()
-                  else
-                    const ScheduleEmptyState()
-                else
-                  ...groups.asMap().entries.map((indexedEntry) {
-                    final index = indexedEntry.key;
-                    final group = indexedEntry.value;
-                    return _buildScheduleGroup(
-                      group,
-                      isFirstGroup: index == 0,
-                    );
-                  }),
-                KeyboardBottomSpacer(minHeight: context.rSpacing(116)),
-              ],
-            ),
+              ),
+              if (groups.isNotEmpty)
+                ..._buildVirtualizedScheduleSliver(groups),
+              SliverToBoxAdapter(
+                child: KeyboardBottomSpacer(minHeight: context.rSpacing(116)),
+              ),
+            ],
           ),
         );
       },
     );
   }
 
-  Widget _buildScheduleGroup(
-    _ScheduleDateGroup group, {
-    bool isFirstGroup = false,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(top: isFirstGroup ? 4 : 14, bottom: 8),
-          child: Row(
-            children: [
-              if (group.isToday) ...[
-                Container(
-                  width: 8,
-                  height: 8,
-                  margin: const EdgeInsets.only(right: 6),
-                  decoration: const BoxDecoration(
-                    color: AppColors.primary,
-                    shape: BoxShape.circle,
+  List<Widget> _buildVirtualizedScheduleSliver(List<_ScheduleDateGroup> groups) {
+    final rows = <({
+      _ScheduleDateGroup? headerGroup,
+      bool isFirstGroup,
+      ScheduleModel? item,
+      bool isLastInGroup,
+    })>[];
+    for (int g = 0; g < groups.length; g++) {
+      final group = groups[g];
+      rows.add((
+        headerGroup: group,
+        isFirstGroup: g == 0,
+        item: null,
+        isLastInGroup: false,
+      ));
+      for (int i = 0; i < group.items.length; i++) {
+        rows.add((
+          headerGroup: null,
+          isFirstGroup: false,
+          item: group.items[i],
+          isLastInGroup: i == group.items.length - 1,
+        ));
+      }
+    }
+
+    return [
+      SliverList.builder(
+        itemCount: rows.length,
+        itemBuilder: (context, index) {
+          final row = rows[index];
+          if (row.headerGroup != null) {
+            final group = row.headerGroup!;
+            return Padding(
+              padding: EdgeInsets.only(top: row.isFirstGroup ? 4 : 14, bottom: 8),
+              child: Row(
+                children: [
+                  if (group.isToday) ...[
+                    Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.only(right: 6),
+                      decoration: const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ],
+                  Text(
+                    group.header,
+                    style: TextStyle(
+                      color: group.isToday ? Colors.white : AppColors.textMuted,
+                      fontSize: 13.5,
+                      fontFamily: 'Inter',
+                      fontWeight: group.isToday ? FontWeight.w700 : FontWeight.w600,
+                      letterSpacing: 0.2,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
-              ],
-              Text(
-                group.header,
-                style: TextStyle(
-                  color: group.isToday ? Colors.white : AppColors.textMuted,
-                  fontSize: 13.5,
-                  fontFamily: 'Inter',
-                  fontWeight: group.isToday ? FontWeight.w700 : FontWeight.w600,
-                  letterSpacing: 0.2,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+                ],
               ),
-            ],
-          ),
-        ),
-        for (int i = 0; i < group.items.length; i++)
-          Builder(
-            builder: (context) {
-              final isFocus = _isFocusSchedule(group.items[i]);
-              if (isFocus && !_didScrollToFocus) {
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!mounted || _didScrollToFocus) return;
-                  final ctx = _focusScheduleKey.currentContext;
-                  if (ctx != null && _scrollController.hasClients) {
-                    _didScrollToFocus = true;
-                    final box = ctx.findRenderObject() as RenderBox?;
-                    if (box != null) {
-                      final pos = box.localToGlobal(Offset.zero);
-                      final target =
-                          (_scrollController.offset + pos.dy - 140.0).clamp(
-                        0.0,
-                        _scrollController.position.maxScrollExtent,
-                      );
-                      _scrollController.animateTo(
-                        target,
-                        duration: const Duration(milliseconds: 350),
-                        curve: Curves.easeOutCubic,
-                      );
-                    }
-                  }
-                });
+            );
+          }
+
+          final scheduleItem = row.item!;
+          final isFocus = _isFocusSchedule(scheduleItem);
+          if (isFocus && !_didScrollToFocus) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted || _didScrollToFocus) return;
+              final ctx = _focusScheduleKey.currentContext;
+              if (ctx != null && _scrollController.hasClients) {
+                _didScrollToFocus = true;
+                final box = ctx.findRenderObject() as RenderBox?;
+                if (box != null) {
+                  final pos = box.localToGlobal(Offset.zero);
+                  final target = (_scrollController.offset + pos.dy - 140.0).clamp(
+                    0.0,
+                    _scrollController.position.maxScrollExtent,
+                  );
+                  _scrollController.animateTo(
+                    target,
+                    duration: const Duration(milliseconds: 350),
+                    curve: Curves.easeOutCubic,
+                  );
+                }
               }
-              return Padding(
-                key: isFocus ? _focusScheduleKey : null,
-                padding: EdgeInsets.only(bottom: i == group.items.length - 1 ? 0 : 10),
-                child: TaskSwipeRevealAction(
-                  key: ValueKey('schedule_swipe_${group.items[i].id}'),
-              taskTitle: group.items[i].title,
+            });
+          }
+
+          return Padding(
+            key: isFocus ? _focusScheduleKey : null,
+            padding: EdgeInsets.only(bottom: row.isLastInGroup ? 0 : 10),
+            child: TaskSwipeRevealAction(
+              key: ValueKey('schedule_swipe_${scheduleItem.id}'),
+              taskTitle: scheduleItem.title,
               enabled: true,
               immediateDoneAction: true,
               margin: EdgeInsets.zero,
-              onEdit: () => _openEditSchedule(group.items[i]),
-              onDone: () => _deleteSchedule(_resolveMasterSchedule(group.items[i])),
+              onEdit: () => _openEditSchedule(scheduleItem),
+              onDone: () => _deleteSchedule(_resolveMasterSchedule(scheduleItem)),
               doneLabel: 'Delete',
               doneIcon: Icons.delete_outline_rounded,
               doneBackgroundColor: Color.alphaBlend(
@@ -712,11 +736,11 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
               doneForegroundColor: const Color(0xFFFA6144),
               borderRadius: 12.0,
               child: ImpalScheduleCard(
-                schedule: group.items[i],
+                schedule: scheduleItem,
                 isLast: true,
                 disableCardTap: true,
                 onToggleAlert: () {
-                  final item = _resolveMasterSchedule(group.items[i]);
+                  final item = _resolveMasterSchedule(scheduleItem);
                   final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
                   ScheduleRepository().updateSchedule(updated);
                   final typeStr = item.type.toLowerCase();
@@ -747,10 +771,9 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
               ),
             ),
           );
-            },
-          ),
-      ],
-    );
+        },
+      ),
+    ];
   }
 
   Widget _buildSearchEmptyState() {

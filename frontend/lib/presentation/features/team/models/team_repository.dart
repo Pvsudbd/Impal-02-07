@@ -191,11 +191,13 @@ class TeamRepository {
     _inFlightFetch = null;
     _lastFetchedAt = null;
     _cachedMembers.clear();
+    _memberFetchedAt.clear();
     teamsNotifier.value = [];
     CourseRubricRepository().clearSharedTeamRubrics();
   }
 
   final Map<String, List<TeamMemberModel>> _cachedMembers = {};
+  final Map<String, DateTime> _memberFetchedAt = {};
 
   /// Mengambil daftar anggota grup dari Backend (GET /api/groups/<idGroup>)
   Future<List<TeamMemberModel>> fetchGroupMembers(
@@ -343,24 +345,39 @@ class TeamRepository {
               );
             }
             if (members.isNotEmpty) {
+              final now = DateTime.now();
               _cachedMembers[teamCodeOrId] = members;
               _cachedMembers[targetId] = members;
+              _memberFetchedAt[teamCodeOrId] = now;
+              _memberFetchedAt[targetId] = now;
               final groupMeta = data['group'] is Map<String, dynamic>
                   ? data['group'] as Map<String, dynamic>
                   : data;
               final realId = groupMeta['id_group']?.toString() ?? groupMeta['id']?.toString();
               final inviteCode = groupMeta['invite_code']?.toString();
               final groupName = groupMeta['group_name']?.toString() ?? groupMeta['name']?.toString();
-              if (realId != null && realId.isNotEmpty) _cachedMembers[realId] = members;
-              if (inviteCode != null && inviteCode.isNotEmpty) _cachedMembers[inviteCode] = members;
-              if (groupName != null && groupName.isNotEmpty) _cachedMembers[groupName] = members;
+              if (realId != null && realId.isNotEmpty) {
+                _cachedMembers[realId] = members;
+                _memberFetchedAt[realId] = now;
+              }
+              if (inviteCode != null && inviteCode.isNotEmpty) {
+                _cachedMembers[inviteCode] = members;
+                _memberFetchedAt[inviteCode] = now;
+              }
+              if (groupName != null && groupName.isNotEmpty) {
+                _cachedMembers[groupName] = members;
+                _memberFetchedAt[groupName] = now;
+              }
 
               if (matchedTeam != null) {
                 _cachedMembers[matchedTeam.id] = members;
+                _memberFetchedAt[matchedTeam.id] = now;
                 if (matchedTeam.inviteCode != null) {
                   _cachedMembers[matchedTeam.inviteCode!] = members;
+                  _memberFetchedAt[matchedTeam.inviteCode!] = now;
                 }
                 _cachedMembers[matchedTeam.name] = members;
+                _memberFetchedAt[matchedTeam.name] = now;
               }
               return members;
             }
@@ -574,12 +591,31 @@ class TeamRepository {
     return true;
   }
 
-  Future<void> preloadAllTeamMembers({String? fallbackUserName}) async {
+  Future<void> preloadAllTeamMembers({
+    String? fallbackUserName,
+    bool force = false,
+  }) async {
     if (_teams.isEmpty && !_hasFetchedFromApi) {
       await fetchTeamsFromApi();
     }
+    final now = DateTime.now();
+    final teamsToFetch = <TeamModel>[];
+    for (final team in _teams) {
+      final key = lookupKeyForTeam(team);
+      final cached = _cachedMembers[key];
+      final fetchedAt = _memberFetchedAt[key];
+      final isFresh = cached != null &&
+          cached.isNotEmpty &&
+          fetchedAt != null &&
+          now.difference(fetchedAt) < _fetchTtl;
+      if (force || !isFresh) {
+        teamsToFetch.add(team);
+      }
+    }
+    if (teamsToFetch.isEmpty) return;
+
     await Future.wait([
-      for (final team in _teams)
+      for (final team in teamsToFetch)
         fetchGroupMembers(
           lookupKeyForTeam(team),
           fallbackUserName: fallbackUserName,
@@ -894,6 +930,7 @@ class TeamRepository {
     _hasFetchedFromApi = false;
     _inFlightFetch = null;
     _lastFetchedAt = null;
+    _memberFetchedAt.clear();
     teamsNotifier.value = List.unmodifiable(_teams);
   }
 }

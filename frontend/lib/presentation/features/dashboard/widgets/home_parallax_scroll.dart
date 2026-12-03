@@ -9,6 +9,7 @@ class HomeParallaxScroll extends StatefulWidget {
   final Widget header;
   final Widget scheduleSection;
   final Widget ongoingSection;
+  final List<Widget>? ongoingSlivers;
   final Key? scrollViewKey;
   final Key parallaxLayerKey;
   final Key foregroundSheetKey;
@@ -20,7 +21,8 @@ class HomeParallaxScroll extends StatefulWidget {
     super.key,
     required this.header,
     required this.scheduleSection,
-    required this.ongoingSection,
+    this.ongoingSection = const SizedBox.shrink(),
+    this.ongoingSlivers,
     this.scrollViewKey,
     this.parallaxLayerKey = const ValueKey('home_schedule_parallax_layer'),
     this.foregroundSheetKey = const ValueKey('home_ongoing_foreground_sheet'),
@@ -102,16 +104,30 @@ class _HomeParallaxScrollState extends State<HomeParallaxScroll> {
             },
           ),
         ),
-        SliverToBoxAdapter(
-          child: Container(
+        if (widget.ongoingSlivers != null)
+          DecoratedSliver(
             key: widget.foregroundSheetKey,
-            padding: widget.foregroundPadding,
             decoration: const BoxDecoration(
               color: AppColors.bgPrimary,
             ),
-            child: widget.ongoingSection,
+            sliver: SliverPadding(
+              padding: widget.foregroundPadding,
+              sliver: SliverMainAxisGroup(
+                slivers: widget.ongoingSlivers!,
+              ),
+            ),
+          )
+        else
+          SliverToBoxAdapter(
+            child: Container(
+              key: widget.foregroundSheetKey,
+              padding: widget.foregroundPadding,
+              decoration: const BoxDecoration(
+                color: AppColors.bgPrimary,
+              ),
+              child: widget.ongoingSection,
+            ),
           ),
-        ),
       ],
     );
   }

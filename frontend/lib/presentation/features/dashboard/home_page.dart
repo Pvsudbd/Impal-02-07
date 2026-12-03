@@ -78,6 +78,7 @@ class _HomePageState extends State<HomePage> {
   String _selectedCategory = 'All';
   List<String> _selectedTagFilters = const [];
   TeamModel? _selectedTeam;
+  final Set<int> _visitedMobileTabs = <int>{};
   final GlobalKey<DashboardTeamPageState> _teamDashboardKey =
       GlobalKey<DashboardTeamPageState>();
   String _selectedTeamCode = '7X29';
@@ -486,57 +487,62 @@ class _HomePageState extends State<HomePage> {
     final mobileTabIndex = _currentTab == 5
         ? 4
         : ((_currentTab >= 0 && _currentTab <= 3) ? _currentTab : 0);
+    _visitedMobileTabs.add(mobileTabIndex);
 
     final homeContent = Stack(
       children: [
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 260),
-          switchInCurve: Curves.easeInOut,
-          switchOutCurve: Curves.easeInOut,
-          transitionBuilder: (child, animation) {
-            return FadeTransition(opacity: animation, child: child);
-          },
-          child: mobileTabIndex == 4
-              ? SmartPriorityPage(
-                  key: const ValueKey('smart_priority_tab_content'),
-                  userName: widget.userName,
-                  isEmbedded: true,
-                )
-              : (mobileTabIndex == 3
-                  ? ScheduleContentView(
-                      key: const ValueKey('schedule_tab_content'),
-                      userName: widget.userName,
-                      showBackButton: false,
-                    )
-                  : (mobileTabIndex == 2
-                      ? (_selectedTeam != null
-                          ? DashboardTeamPage(
-                              key: _teamDashboardKey,
-                              userName: widget.userName,
-                              teamName: _selectedTeam!.name,
-                              teamId: _selectedTeam!.id,
-                              teamCode: (_selectedTeam!.inviteCode != null &&
-                                      _selectedTeam!.inviteCode!.isNotEmpty)
-                                  ? _selectedTeam!.inviteCode!
-                                  : _selectedTeam!.id,
-                              memberColors: _selectedTeam!.memberColors,
-                              isStandalone: false,
-                              onBack: () => setState(() => _selectedTeam = null),
-                            )
-                          : TeamListContentView(
-                              key: const ValueKey('team_tab_content'),
-                              userName: widget.userName,
-                              showBackButton: false,
-                              onOpenSchedule: () => setState(() => _currentTab = 3),
-                              onTeamSelected: (team) => setState(() => _selectedTeam = team),
-                            ))
-                      : (mobileTabIndex == 1
-                          ? TaskContentView(
-                              key: const ValueKey('task_tab_content'),
-                              userName: widget.userName,
-                              showBackButton: false,
-                            )
-                          : dashboardContent))),
+        IndexedStack(
+          index: mobileTabIndex,
+          children: [
+            _visitedMobileTabs.contains(0)
+                ? dashboardContent
+                : const SizedBox.shrink(),
+            _visitedMobileTabs.contains(1)
+                ? TaskContentView(
+                    key: const ValueKey('task_tab_content'),
+                    userName: widget.userName,
+                    showBackButton: false,
+                  )
+                : const SizedBox.shrink(),
+            _visitedMobileTabs.contains(2)
+                ? (_selectedTeam != null
+                    ? DashboardTeamPage(
+                        key: _teamDashboardKey,
+                        userName: widget.userName,
+                        teamName: _selectedTeam!.name,
+                        teamId: _selectedTeam!.id,
+                        teamCode: (_selectedTeam!.inviteCode != null &&
+                                _selectedTeam!.inviteCode!.isNotEmpty)
+                            ? _selectedTeam!.inviteCode!
+                            : _selectedTeam!.id,
+                        memberColors: _selectedTeam!.memberColors,
+                        isStandalone: false,
+                        onBack: () => setState(() => _selectedTeam = null),
+                      )
+                    : TeamListContentView(
+                        key: const ValueKey('team_tab_content'),
+                        userName: widget.userName,
+                        showBackButton: false,
+                        onOpenSchedule: () => setState(() => _currentTab = 3),
+                        onTeamSelected: (team) =>
+                            setState(() => _selectedTeam = team),
+                      ))
+                : const SizedBox.shrink(),
+            _visitedMobileTabs.contains(3)
+                ? ScheduleContentView(
+                    key: const ValueKey('schedule_tab_content'),
+                    userName: widget.userName,
+                    showBackButton: false,
+                  )
+                : const SizedBox.shrink(),
+            _visitedMobileTabs.contains(4)
+                ? SmartPriorityPage(
+                    key: const ValueKey('smart_priority_tab_content'),
+                    userName: widget.userName,
+                    isEmbedded: true,
+                  )
+                : const SizedBox.shrink(),
+          ],
         ),
         Positioned(
           left: 0,

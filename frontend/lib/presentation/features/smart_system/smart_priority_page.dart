@@ -147,8 +147,8 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
     final pageBody = ImpalGooDropRefresh(
       onRefresh: () async {
         await Future.wait([
-          _rubricRepo.fetchCoursesFromApi(),
-          TaskRepository().fetchTasksFromApi(),
+          _rubricRepo.fetchCoursesFromApi(force: true),
+          TaskRepository().fetchTasksFromApi(force: true),
         ]);
         if (mounted) {
           setState(() {});
@@ -233,80 +233,78 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
             ],
           ),
         ),
-        ongoingSection: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            LayoutBuilder(
-              builder: (context, constraints) => IconExpandSearchToolbar(
-                maxWidth: constraints.maxWidth,
-                height: 36,
-                collapsedSize: 36,
-                expandedHeight: 40,
-                isExpanded: _isSearchExpanded,
-                focusNode: _searchFocusNode,
-                controller: _searchController,
-                hintText: _activeTab == 0
-                    ? 'Search ranked tasks...'
-                    : 'Search course rubrics...',
-                expandButtonKey: const ValueKey('smart_search_expand_btn'),
-                expandedBoxKey:
-                    const ValueKey('smart_toolbar_search_expanded'),
-                textFieldKey: const ValueKey('smart_search_bar'),
-                clearButtonKey: const ValueKey('smart_search_clear_btn'),
-                collapseButtonKey:
-                    const ValueKey('smart_search_collapse_btn'),
-                onExpand: () => setState(() => _isSearchExpanded = true),
-                onCollapse: () {
-                  _searchFocusNode.unfocus();
-                  _searchController.clear();
-                  setState(() {
-                    _searchQuery = '';
-                    _isSearchExpanded = false;
-                  });
-                },
-                onQueryChanged: (q) => setState(() => _searchQuery = q),
-                leadingToolbar: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 26),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      _activeTab == 0 ? 'Priority Ranking' : 'Course Rubrics',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.textWhite,
-                        fontSize: context.rFont(18, min: 16, max: 20),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
-                        height: 1.25,
+        ongoingSlivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) => IconExpandSearchToolbar(
+                    maxWidth: constraints.maxWidth,
+                    height: 36,
+                    collapsedSize: 36,
+                    expandedHeight: 40,
+                    isExpanded: _isSearchExpanded,
+                    focusNode: _searchFocusNode,
+                    controller: _searchController,
+                    hintText: _activeTab == 0
+                        ? 'Search ranked tasks...'
+                        : 'Search course rubrics...',
+                    expandButtonKey: const ValueKey('smart_search_expand_btn'),
+                    expandedBoxKey:
+                        const ValueKey('smart_toolbar_search_expanded'),
+                    textFieldKey: const ValueKey('smart_search_bar'),
+                    clearButtonKey: const ValueKey('smart_search_clear_btn'),
+                    collapseButtonKey:
+                        const ValueKey('smart_search_collapse_btn'),
+                    onExpand: () => setState(() => _isSearchExpanded = true),
+                    onCollapse: () {
+                      _searchFocusNode.unfocus();
+                      _searchController.clear();
+                      setState(() {
+                        _searchQuery = '';
+                        _isSearchExpanded = false;
+                      });
+                    },
+                    onQueryChanged: (q) => setState(() => _searchQuery = q),
+                    leadingToolbar: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 26),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _activeTab == 0 ? 'Priority Ranking' : 'Course Rubrics',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.textWhite,
+                            fontSize: context.rFont(18, min: 16, max: 20),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                            height: 1.25,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 5.5),
-            if (_activeTab == 1)
-              KeyedSubtree(
-                key: const ValueKey('smart_rubrics_tab_branch'),
-                child: CourseRubricManagerPanel(
-                  showHeaderBar: false,
-                  showAddCourseButton: false,
-                  searchQuery: _searchQuery,
-                ),
-              )
-            else
-              KeyedSubtree(
-                key: const ValueKey('smart_ranking_tab_branch'),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(height: 6),
-                    if (filteredItems.isEmpty)
-                      Padding(
+                const SizedBox(height: 5.5),
+                if (_activeTab == 1)
+                  KeyedSubtree(
+                    key: const ValueKey('smart_rubrics_tab_branch'),
+                    child: CourseRubricManagerPanel(
+                      showHeaderBar: false,
+                      showAddCourseButton: false,
+                      searchQuery: _searchQuery,
+                    ),
+                  )
+                else ...[
+                  const SizedBox(height: 6),
+                  if (filteredItems.isEmpty)
+                    KeyedSubtree(
+                      key: const ValueKey('smart_ranking_tab_branch'),
+                      child: Padding(
                         padding: EdgeInsets.symmetric(
                           vertical: context.rSpacing(36),
                         ),
@@ -322,26 +320,33 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
                             ),
                           ),
                         ),
-                      )
-                    else
-                      for (int i = 0; i < filteredItems.length; i++)
-                        SmartPriorityTaskCard(
-                          key: ValueKey(filteredItems[i].id),
-                          item: filteredItems[i],
-                          isExpanded: _expandedItemId == filteredItems[i].id,
-                          showExpandChevron: true,
-                          isLast: i == filteredItems.length - 1,
-                          onTap: () => _onTaskCardTap(filteredItems[i]),
-                        ),
-                  ],
-                ),
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+          if (_activeTab == 0 && filteredItems.isNotEmpty)
+            SliverList.builder(
+              key: const ValueKey('smart_ranking_tab_branch'),
+              itemCount: filteredItems.length,
+              itemBuilder: (context, i) => SmartPriorityTaskCard(
+                key: ValueKey(filteredItems[i].id),
+                item: filteredItems[i],
+                isExpanded: _expandedItemId == filteredItems[i].id,
+                showExpandChevron: true,
+                isLast: i == filteredItems.length - 1,
+                onTap: () => _onTaskCardTap(filteredItems[i]),
               ),
-            KeyboardBottomSpacer(
-              minHeight: context.rSpacing(132) + MediaQuery.paddingOf(context).bottom,
+            ),
+          SliverToBoxAdapter(
+            child: KeyboardBottomSpacer(
+              minHeight:
+                  context.rSpacing(132) + MediaQuery.paddingOf(context).bottom,
               extraInsetPadding: context.rSpacing(24),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
 

@@ -1352,6 +1352,10 @@ class TeamTaskRepository with ChangeNotifier {
       isCompleted: task.isDone,
       isAssignedToUser: true,
       isCollegeTask: true,
+      isAutomaticWeight: task.isFuzzyAuto,
+      rubricComponentId: task.rubricComponentId,
+      rubricComponentName: task.rubricComponentName,
+      gradeWeightPercent: task.gradeWeightPercent,
       isAlertEnabled: task.isAlertEnabled,
     );
   }

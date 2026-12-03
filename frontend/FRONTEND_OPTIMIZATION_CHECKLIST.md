@@ -32,7 +32,7 @@
     - Pisahkan `ensureLocalLoaded()` (baca local storage 1×) dari `fetchCoursesFromApi({bool force = false})`.
     - Tambahkan **in-flight deduplication** (`Future<void>? _inFlightFetch`) + **cache TTL** (misal `30–60 detik`) di semua repository (`CourseRubricRepository`, `ScheduleRepository`, `TaskRepository`, `TaskTagRepository`, `TeamRepository`, `NotificationRepository`).
 
-- [ ] **3. Cegah Badai API Saat Pindah Tab (`HomePage`)**
+- [x] **3. Cegah Badai API Saat Pindah Tab (`HomePage`)**
   - **Lokasi:**
     - `frontend/lib/presentation/features/dashboard/home_page.dart` (baris `493–541`)
     - `frontend/lib/presentation/features/task/task_page.dart` (baris `174–188`)
@@ -72,7 +72,7 @@
   - **Saran Perbaikan:**
     - Tambahkan debounce `500–800 ms` pada `_syncPreferencesToBackend()` sambil tetap memperbarui UI & cache lokal secara instan.
 
-- [ ] **7. Kurangi N+1 Request di `preloadAllTeamMembers()` & `fetchTasksForTeams()`**
+- [x] **7. Kurangi N+1 Request di `preloadAllTeamMembers()` & `fetchTasksForTeams()`**
   - **Lokasi:**
     - `frontend/lib/presentation/features/team/models/team_repository.dart` (baris `550–561`)
     - `frontend/lib/presentation/features/team/models/team_task_repository.dart` (baris `530–554`)
@@ -124,7 +124,7 @@
   - **Saran Perbaikan:**
     - Jangan jalankan `_flushTimer` jika hint tidak akan pernah tampil lagi, panggil `_flushTimer?.cancel()` di `markSwipeUsed()`, dan cukup flush saat lifecycle `paused`/`inactive`.
 
-- [ ] **13. Coalesce / Debounce Evaluasi `ReminderNotificationService` & `SmartPriorityRepository`**
+- [x] **13. Coalesce / Debounce Evaluasi `ReminderNotificationService` & `SmartPriorityRepository`**
   - **Lokasi:**
     - `frontend/lib/core/services/reminder_notification_service.dart` (baris `58–74`, `202–253`)
     - `frontend/lib/presentation/features/smart_system/models/smart_priority_repository.dart` (baris `16–23`, `56–59`)

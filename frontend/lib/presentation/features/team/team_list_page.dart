@@ -269,13 +269,13 @@ class _TeamListContentViewState extends State<TeamListContentView> {
     return ImpalGooDropRefresh(
       onRefresh: () async {
         await Future.wait([
-          TeamRepository().fetchTeamsFromApi().then((_) async {
+          TeamRepository().fetchTeamsFromApi(force: true).then((_) async {
             await TeamTaskRepository().syncTeamsTasksIfNeeded(
               TeamRepository().teams,
               force: true,
             );
           }),
-          ScheduleRepository().fetchSchedulesFromApi(),
+          ScheduleRepository().fetchSchedulesFromApi(force: true),
         ]);
         if (mounted) {
           setState(() {});
