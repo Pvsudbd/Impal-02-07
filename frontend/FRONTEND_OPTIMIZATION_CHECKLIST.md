@@ -48,24 +48,24 @@ Daftar optimasi khusus **Mobile (Android & iOS)** hasil audit statis seluruh cod
   - **Masalah:** Memakai 3 `Opacity(...)` (`saveLayer`) sekaligus di dalam `AnimatedBuilder` dan me-rebuild `leadingToolbar`, tombol close, dan `TextField` pada setiap frame transisi.
   - **Optimasi:** Ganti `Opacity` ke `FadeTransition` (dengan `Animation` turunan) dan hoist widget statis (`leadingToolbar`, tombol close, `TextField`) agar tidak di-rebuild tiap frame.
 
-- [ ] **7. Virtualisasi & optimasi opacity carousel jadwal di `ImpalScheduleCard`**
+- [x] **7. Virtualisasi & optimasi opacity carousel jadwal di `ImpalScheduleCard`**
   - **Lokasi:** `lib/presentation/common_widgets/impal_schedule_card.dart` (baris 541–637)
   - **Masalah:** Carousel horizontal memakai `SingleChildScrollView` + `Row` (seluruh kartu di-mount sekaligus) dan tiap kartu memasang `AnimatedBuilder` + `Opacity` (`saveLayer`) pada `_scrollController`.
   - **Optimasi:** Konversi ke `ListView.builder(scrollDirection: Axis.horizontal)` dengan `itemExtent` tetap (jika seragam) dan lewati `Opacity` saat `distance == 0` (kartu fokus penuh).
 
-- [ ] **8. Clamp offset & gabungkan `Transform` di `HomeParallaxScroll`**
+- [x] **8. Clamp offset & gabungkan `Transform` di `HomeParallaxScroll`**
   - **Lokasi:** `lib/presentation/features/dashboard/widgets/home_parallax_scroll.dart` (baris 67–105)
   - **Masalah:** Saat pengguna menggulir daftar panjang ke bawah, `AnimatedBuilder` tetap mengeksekusi transform pada setiap piksel scroll (`parallaxY` naik tanpa batas) walau header sudah di luar layar, dan memakai 2 nested `Transform` (`Transform.translate` + `Transform.scale`).
   - **Optimasi:** Clamp `offset` (maksimal ~350–400dp) sehingga tidak ada pembaruan layer saat header offscreen, dan gabungkan translate + scale ke satu `Transform(transform: Matrix4...)`.
 
-- [ ] **9. Virtualisasi list di `TeamListContentView` & `DashboardTeamPage`**
+- [x] **9. Virtualisasi list di `TeamListContentView` & `DashboardTeamPage`**
   - **Lokasi:**
     - `lib/presentation/features/team/team_list_page.dart` (baris 304, 463)
     - `lib/presentation/features/team/dashboard_team_page.dart` (baris 767–785, 1243, 1518)
   - **Masalah:** Keduanya masih mengirim `ongoingSection: Column(...)` ke `HomeParallaxScroll` sehingga seluruh kartu tim/tugas tim di-build sekaligus, berbeda dari `HomePage`, `TaskPage`, dan `SchedulePage` yang sudah memakai `ongoingSlivers: [SliverList.builder(...)]`.
   - **Optimasi:** Migrasi keduanya ke `ongoingSlivers` menggunakan `SliverList.builder` dan bungkus tiap item dengan `RepaintBoundary`.
 
-- [ ] **10. Kurangi komputasi berulang di `build()` & perbaiki deduplikasi $O(N^2)$**
+- [x] **10. Kurangi komputasi berulang di `build()` & perbaiki deduplikasi $O(N^2)$**
   - **Lokasi:**
     - `lib/presentation/features/task/task_page.dart` (baris 482–529)
     - `lib/presentation/features/profile/profile_page.dart` (baris 91–123)

@@ -168,6 +168,40 @@ class _TaskContentViewState extends State<TaskContentView> {
   String _searchQuery = '';
   bool _isSearchExpanded = false;
   bool _isCompletedExpanded = false;
+  List<TaskItemModel> _cachedMergedTasks = const [];
+  int _cachedHighCount = 0;
+  int _cachedMediumCount = 0;
+  int _cachedLowCount = 0;
+
+  void _rebuildMergedTaskCache() {
+    final merged = _teamTaskRepository.mergeVisibleTasksForUser(
+      userName: widget.userName,
+      userId: _currentUserId,
+      baseTasks: _repository.tasks,
+      teams: TeamRepository().teams,
+    );
+    int high = 0;
+    int medium = 0;
+    int low = 0;
+    for (final task in merged) {
+      if (task.isCompleted) continue;
+      switch (task.priority) {
+        case TaskPriorityLevel.high:
+          high++;
+          break;
+        case TaskPriorityLevel.medium:
+          medium++;
+          break;
+        case TaskPriorityLevel.low:
+          low++;
+          break;
+      }
+    }
+    _cachedMergedTasks = merged;
+    _cachedHighCount = high;
+    _cachedMediumCount = medium;
+    _cachedLowCount = low;
+  }
 
   @override
   void initState() {
@@ -187,13 +221,19 @@ class _TaskContentViewState extends State<TaskContentView> {
       await _teamTaskRepository.syncTeamsTasksIfNeeded(TeamRepository().teams);
       await TeamRepository()
           .preloadAllTeamMembers(fallbackUserName: widget.userName);
-      if (mounted) setState(() {});
+      if (mounted) {
+        setState(() => _rebuildMergedTaskCache());
+      }
     });
     _teamTaskRepository.syncTeamsTasksIfNeeded(TeamRepository().teams);
     _teamTaskRepository.resolveCurrentUserId().then((id) {
       if (!mounted || id == null || id.isEmpty) return;
-      setState(() => _currentUserId = id);
+      setState(() {
+        _currentUserId = id;
+        _rebuildMergedTaskCache();
+      });
     });
+    _rebuildMergedTaskCache();
   }
 
   @override
@@ -213,12 +253,16 @@ class _TaskContentViewState extends State<TaskContentView> {
   ];
 
   void _onRepositoryChanged() {
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() => _rebuildMergedTaskCache());
+    }
   }
 
   void _onTeamsChanged() {
     _teamTaskRepository.syncTeamsTasksIfNeeded(TeamRepository().teams);
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() => _rebuildMergedTaskCache());
+    }
   }
 
   List<TaskItemModel> _computeScopedTasks(List<TaskItemModel> allTasks) {
@@ -479,31 +523,10 @@ class _TaskContentViewState extends State<TaskContentView> {
 
   @override
   Widget build(BuildContext context) {
-    final allMergedTasks = _teamTaskRepository.mergeVisibleTasksForUser(
-      userName: widget.userName,
-      userId: _currentUserId,
-      baseTasks: _repository.tasks,
-      teams: TeamRepository().teams,
-    );
-
-    int highCount = 0;
-    int mediumCount = 0;
-    int lowCount = 0;
-
-    for (final task in allMergedTasks) {
-      if (task.isCompleted) continue;
-      switch (task.priority) {
-        case TaskPriorityLevel.high:
-          highCount++;
-          break;
-        case TaskPriorityLevel.medium:
-          mediumCount++;
-          break;
-        case TaskPriorityLevel.low:
-          lowCount++;
-          break;
-      }
-    }
+    final allMergedTasks = _cachedMergedTasks;
+    final highCount = _cachedHighCount;
+    final mediumCount = _cachedMediumCount;
+    final lowCount = _cachedLowCount;
 
     final scopedTasks = _computeScopedTasks(allMergedTasks);
     int scopedActiveCount = 0;

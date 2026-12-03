@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/utils/responsive_context.dart';
 import '../features/schedule/models/schedule_model.dart';
+import '../features/schedule/models/schedule_repository.dart';
 import 'pop_up_pemberitahuan.dart';
 
 /// Reusable Schedule Card matching the sleek IMPAL Design System.
@@ -469,19 +470,44 @@ class _ImpalHorizontalScheduleListState
   void initState() {
     super.initState();
     _scrollController = ScrollController();
+    ScheduleRepository().carouselFocusTick.addListener(_onCarouselFocusRequested);
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToPrimaryCard());
+  }
+
+  void _onCarouselFocusRequested() {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToPrimaryCard());
+  }
+
+  bool _didSchedulesChange(
+    List<ScheduleModel> oldList,
+    List<ScheduleModel> newList,
+  ) {
+    if (oldList.length != newList.length) return true;
+    for (int i = 0; i < oldList.length; i++) {
+      final a = oldList[i];
+      final b = newList[i];
+      if (a.id != b.id ||
+          a.status != b.status ||
+          a.date != b.date ||
+          a.timeStart != b.timeStart ||
+          a.timeEnd != b.timeEnd) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @override
   void didUpdateWidget(covariant ImpalHorizontalScheduleList oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.schedules.length != widget.schedules.length) {
+    if (_didSchedulesChange(oldWidget.schedules, widget.schedules)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToPrimaryCard());
     }
   }
 
   @override
   void dispose() {
+    ScheduleRepository().carouselFocusTick.removeListener(_onCarouselFocusRequested);
     _scrollController.dispose();
     super.dispose();
   }
@@ -505,7 +531,7 @@ class _ImpalHorizontalScheduleListState
       );
     }
 
-    if (targetIndex > 0) {
+    if (targetIndex >= 0) {
       final targetOffset = targetIndex * _pitch;
       final maxExtent = _scrollController.position.maxScrollExtent;
       final clampedOffset = targetOffset.clamp(0.0, maxExtent);
@@ -513,7 +539,7 @@ class _ImpalHorizontalScheduleListState
       if (!_didAutoScroll) {
         _scrollController.jumpTo(clampedOffset);
         _didAutoScroll = true;
-      } else {
+      } else if ((_scrollController.offset - clampedOffset).abs() > 1.0) {
         _scrollController.animateTo(
           clampedOffset,
           duration: const Duration(milliseconds: 300),
@@ -538,55 +564,53 @@ class _ImpalHorizontalScheduleListState
           PointerDeviceKind.trackpad,
         },
       ),
-      child: SingleChildScrollView(
-        key: widget.scrollKey,
-        controller: _scrollController,
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(
-          horizontal: widget.outerHorizontalPadding,
-        ),
-        physics: isSnapPeek
-            ? _SnapPeekScrollPhysics(
-                itemExtent: pitch,
-                parent: const BouncingScrollPhysics(),
-              )
-            : const BouncingScrollPhysics(),
-        clipBehavior: Clip.none,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (int i = 0; i < widget.schedules.length; i++)
-              _SnapPeekCardWrapper(
-                index: i,
-                pitch: pitch,
-                controller: _scrollController,
-                enabled: isSnapPeek && !disableMotion,
-                child: ImpalScheduleCard(
-                  schedule: widget.schedules[i],
-                  isHorizontal: true,
-                  isLast: i == widget.schedules.length - 1,
-                  width: effectiveWidth,
-                  horizontalSpacing: widget.cardSpacing,
-                  customTimeText: widget.customTimeFormatter != null
-                      ? widget.customTimeFormatter!(widget.schedules[i])
-                      : null,
-                  onTap: widget.onCardTap != null
-                      ? () => widget.onCardTap!(widget.schedules[i])
-                      : (widget.onEdit != null
-                          ? () => widget.onEdit!(widget.schedules[i])
-                          : null),
-                  onEdit: widget.onEdit != null
+      child: SizedBox(
+        height: ImpalScheduleCard.standardHorizontalCardHeight,
+        child: ListView.builder(
+          key: widget.scrollKey,
+          controller: _scrollController,
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(
+            horizontal: widget.outerHorizontalPadding,
+          ),
+          physics: isSnapPeek
+              ? _SnapPeekScrollPhysics(
+                  itemExtent: pitch,
+                  parent: const BouncingScrollPhysics(),
+                )
+              : const BouncingScrollPhysics(),
+          clipBehavior: Clip.none,
+          itemCount: widget.schedules.length,
+          itemBuilder: (context, i) => _SnapPeekCardWrapper(
+            index: i,
+            pitch: pitch,
+            controller: _scrollController,
+            enabled: isSnapPeek && !disableMotion,
+            child: ImpalScheduleCard(
+              schedule: widget.schedules[i],
+              isHorizontal: true,
+              isLast: i == widget.schedules.length - 1,
+              width: effectiveWidth,
+              horizontalSpacing: widget.cardSpacing,
+              customTimeText: widget.customTimeFormatter != null
+                  ? widget.customTimeFormatter!(widget.schedules[i])
+                  : null,
+              onTap: widget.onCardTap != null
+                  ? () => widget.onCardTap!(widget.schedules[i])
+                  : (widget.onEdit != null
                       ? () => widget.onEdit!(widget.schedules[i])
-                      : null,
-                  onDelete: widget.onDelete != null
-                      ? () => widget.onDelete!(widget.schedules[i])
-                      : null,
-                  onToggleAlert: widget.onToggleAlert != null
-                      ? () => widget.onToggleAlert!(widget.schedules[i])
-                      : null,
-                ),
-              ),
-          ],
+                      : null),
+              onEdit: widget.onEdit != null
+                  ? () => widget.onEdit!(widget.schedules[i])
+                  : null,
+              onDelete: widget.onDelete != null
+                  ? () => widget.onDelete!(widget.schedules[i])
+                  : null,
+              onToggleAlert: widget.onToggleAlert != null
+                  ? () => widget.onToggleAlert!(widget.schedules[i])
+                  : null,
+            ),
+          ),
         ),
       ),
     );
@@ -619,11 +643,13 @@ class _SnapPeekCardWrapper extends StatelessWidget {
         final offset = controller.hasClients ? controller.offset : 0.0;
         final currentPage = offset / pitch;
         final distance = (index - currentPage).abs().clamp(0.0, 1.0);
+        if (distance <= 0.001) return cachedChild!;
+
         final opacity = (1.0 - 0.30 * distance).clamp(0.70, 1.0);
         final scale = 1.0 - 0.035 * distance;
 
-        return Opacity(
-          opacity: opacity,
+        return FadeTransition(
+          opacity: AlwaysStoppedAnimation<double>(opacity),
           child: Transform.scale(
             scale: scale,
             alignment: index < currentPage

@@ -10,6 +10,7 @@ import '../../../common_widgets/impal_time_picker_dialog.dart';
 /// Features side-by-side recessed containers with tabular number rendering,
 /// complying with AGENTS.md Section 1 & Section 3 requirements.
 class SubmissionDeadlinePicker extends StatelessWidget {
+  static final DateFormat _dateFormat = DateFormat('EEE dd MMM yyyy');
   final DateTime? selectedDate;
   final TimeOfDay? selectedTime;
   final ValueChanged<DateTime> onDateChanged;
@@ -49,7 +50,7 @@ class SubmissionDeadlinePicker extends StatelessWidget {
 
   String _formatDate(DateTime date) {
     // Format: Sat 18 Oct 2026
-    return DateFormat('EEE dd MMM yyyy').format(date);
+    return _dateFormat.format(date);
   }
 
   String _formatTime(TimeOfDay time) {

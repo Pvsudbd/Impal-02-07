@@ -625,6 +625,46 @@ class TeamRepository {
     ]);
   }
 
+  /// Looks up a cached team member across loaded teams by [memberId] or [name].
+  TeamMemberModel? findCachedMember({
+    String? memberId,
+    String? name,
+    String? teamId,
+  }) {
+    final cleanId = memberId?.trim();
+    final cleanName = name?.trim().toLowerCase();
+    if ((cleanId == null || cleanId.isEmpty) &&
+        (cleanName == null || cleanName.isEmpty)) {
+      return null;
+    }
+
+    Iterable<List<TeamMemberModel>> pools;
+    if (teamId != null &&
+        teamId.trim().isNotEmpty &&
+        _cachedMembers.containsKey(teamId.trim())) {
+      pools = [_cachedMembers[teamId.trim()]!];
+    } else {
+      pools = _cachedMembers.values;
+    }
+
+    if (cleanId != null && cleanId.isNotEmpty) {
+      for (final list in pools) {
+        for (final m in list) {
+          if (m.id == cleanId || m.memberId == cleanId) return m;
+        }
+      }
+    }
+
+    if (cleanName != null && cleanName.isNotEmpty) {
+      for (final list in pools) {
+        for (final m in list) {
+          if (m.name.trim().toLowerCase() == cleanName) return m;
+        }
+      }
+    }
+    return null;
+  }
+
   /// Mengambil anggota grup dari cache memori secara sinkron
   List<TeamMemberModel> getCachedMembers(
     String teamCodeOrId, {

@@ -168,10 +168,11 @@ class TeamTaskRepository with ChangeNotifier {
   /// Returns all meetings across all registered teams.
   List<ScheduleModel> get allMeetings {
     init();
+    final seenIds = <String>{};
     final list = <ScheduleModel>[];
     for (final mList in _teamMeetings.values) {
       for (final m in mList) {
-        if (!list.any((existing) => existing.id == m.id)) {
+        if (seenIds.add(m.id)) {
           list.add(m);
         }
       }
@@ -181,10 +182,11 @@ class TeamTaskRepository with ChangeNotifier {
 
   /// Returns all loaded team tasks across all teams without altering initialization state.
   List<TeamTaskModel> get allTasks {
+    final seenIds = <String>{};
     final list = <TeamTaskModel>[];
     for (final tList in _teamTasks.values) {
       for (final t in tList) {
-        if (!list.any((existing) => existing.id == t.id)) {
+        if (seenIds.add(t.id)) {
           list.add(t);
         }
       }
@@ -319,6 +321,7 @@ class TeamTaskRepository with ChangeNotifier {
           _teamMeetings[targetTeamName.trim()] = fetched;
         }
         notifyListeners();
+        ScheduleRepository().requestCarouselFocus();
         return fetched;
       }
     } catch (e) {
@@ -676,6 +679,7 @@ class TeamTaskRepository with ChangeNotifier {
           }
         }
         notifyListeners();
+        ScheduleRepository().requestCarouselFocus();
         return fetched;
       }
     } catch (e) {
@@ -716,6 +720,7 @@ class TeamTaskRepository with ChangeNotifier {
         }
         await _saveMilestonesToLocal(teamCode);
         notifyListeners();
+        ScheduleRepository().requestCarouselFocus();
         return fetched;
       }
     } catch (e) {

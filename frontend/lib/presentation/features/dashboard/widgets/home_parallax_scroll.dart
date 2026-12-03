@@ -50,7 +50,8 @@ class _HomeParallaxScrollState extends State<HomeParallaxScroll> {
   double _positiveOffset(bool reduceMotion) {
     if (reduceMotion || !_scrollController.hasClients) return 0.0;
     final raw = _scrollController.offset;
-    return raw > 0.0 ? raw : 0.0;
+    if (raw <= 0.0) return 0.0;
+    return raw > 400.0 ? 400.0 : raw;
   }
 
   @override
@@ -92,14 +93,14 @@ class _HomeParallaxScrollState extends State<HomeParallaxScroll> {
               final depthProgress = (offset / 240.0).clamp(0.0, 1.0);
               final scale = 1.0 - (0.035 * depthProgress);
 
-              return Transform.translate(
+              final matrix = Matrix4.translationValues(0.0, parallaxY, 0.0)
+                ..multiply(Matrix4.diagonal3Values(scale, scale, 1.0));
+
+              return Transform(
                 key: widget.parallaxLayerKey,
-                offset: Offset(0, parallaxY),
-                child: Transform.scale(
-                  scale: scale,
-                  alignment: Alignment.bottomCenter,
-                  child: child,
-                ),
+                transform: matrix,
+                alignment: Alignment.bottomCenter,
+                child: child,
               );
             },
           ),

@@ -887,7 +887,7 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
     final teams = TeamRepository().teams;
 
     if (_isTeamFocused) {
-      if (_selectedCourseId == null || _selectedComponentId == null) {
+      if (_selectedCourseId == null) {
         await repo.clearTeamAssignment(
           teamId: widget.teamId,
           teamName: widget.teamName,
@@ -903,9 +903,25 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
         _close(true);
         return;
       }
+      final selectedCourse = repo.getCourseById(_selectedCourseId);
+      final targetComponentId = _selectedComponentId ??
+          (selectedCourse != null && selectedCourse.components.isNotEmpty
+              ? selectedCourse.components.first.id
+              : null);
+      if (targetComponentId == null) {
+        if (!mounted) return;
+        setState(() => _isSubmitting = false);
+        PopUpPemberitahuan.warning(
+          context,
+          title: 'No Rubric Components',
+          message:
+              'The selected course does not have any assessment components yet.',
+        );
+        return;
+      }
       final res = await repo.assignComponentToTeam(
         courseId: _selectedCourseId!,
-        componentId: _selectedComponentId!,
+        componentId: targetComponentId,
         teamId: widget.teamId ?? widget.teamName!,
         teamName: widget.teamName!,
       );
@@ -972,7 +988,6 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
     final repo = CourseRubricRepository();
     final courses = repo.courses;
     final teams = TeamRepository().teams;
-    final selectedCourse = repo.getCourseById(_selectedCourseId);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -1073,31 +1088,6 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
                         });
                       },
                     ),
-                    if (selectedCourse != null) ...[
-                      SizedBox(height: context.rSpacing(14)),
-                      const _FieldLabel(label: 'Assessment Component'),
-                      SizedBox(height: context.rSpacing(6)),
-                      ImpalDropdownField<String?>(
-                        key: const ValueKey('sync_team_component_dropdown'),
-                        value: _selectedComponentId,
-                        hintText: 'Select Rubric Component',
-                        items: selectedCourse.components
-                            .map(
-                              (comp) => DropdownMenuItem<String?>(
-                                value: comp.id,
-                                child: Text(
-                                  '${comp.name} (${comp.weightPercent}%)',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (compId) {
-                          setState(() => _selectedComponentId = compId);
-                        },
-                      ),
-                    ],
                   ] else ...[
                     Container(
                       padding: EdgeInsets.all(context.rSpacing(12)),

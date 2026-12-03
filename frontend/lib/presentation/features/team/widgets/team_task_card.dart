@@ -6,6 +6,7 @@ import '../../../../core/widgets/task_card_tag_list.dart';
 import '../../../../core/widgets/task_swipe_reveal_action.dart';
 import '../../task/models/task_item_model.dart';
 import '../models/team_member_model.dart';
+import '../models/team_repository.dart';
 import '../models/team_task_model.dart';
 
 /// Card component representing a single team task on the team dashboard,
@@ -56,6 +57,11 @@ class _TeamTaskCardState extends State<TeamTaskCard>
         .toList();
 
     if (names.isEmpty) {
+      final cached = TeamRepository().findCachedMember(
+        memberId: widget.task.assignedMemberId,
+        name: widget.task.assignedTo,
+      );
+      if (cached != null) return [cached];
       return [
         TeamMemberModel(
           id: 'default',
@@ -69,23 +75,29 @@ class _TeamTaskCardState extends State<TeamTaskCard>
 
     final colors = widget.task.colors;
     final members = <TeamMemberModel>[];
+    final teamRepo = TeamRepository();
 
     for (int i = 0; i < names.length; i++) {
       final name = names[i];
-      TeamMemberModel? matched;
-      for (final def in TeamMemberModel.defaultMembers) {
-        if (def.name.toLowerCase() == name.toLowerCase()) {
-          matched = def;
-          break;
+      TeamMemberModel? matched = teamRepo.findCachedMember(
+        memberId: i == 0 ? widget.task.assignedMemberId : null,
+        name: name,
+      );
+      if (matched == null) {
+        for (final def in TeamMemberModel.defaultMembers) {
+          if (def.name.toLowerCase() == name.toLowerCase()) {
+            matched = def;
+            break;
+          }
         }
       }
 
       if (matched != null) {
         members.add(matched);
       } else {
-        final color = i < colors.length && i == 0
+        final color = i < colors.length
             ? colors[i]
-            : TeamMemberModel.distinctColorFor(name, index: i);
+            : TeamMemberModel.distinctColorFor(name);
         members.add(TeamMemberModel(id: 'member_$i', name: name, avatarColor: color));
       }
     }

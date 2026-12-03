@@ -18,6 +18,9 @@ class ScheduleRepository {
 
   final ValueNotifier<List<ScheduleModel>> schedulesNotifier =
       ValueNotifier<List<ScheduleModel>>(_defaultSchedules);
+  final ValueNotifier<int> carouselFocusTick = ValueNotifier<int>(0);
+
+  void requestCarouselFocus() => carouselFocusTick.value++;
 
   final Set<String> _mutedScheduleIds = {};
   bool _mutedIdsLoaded = false;
@@ -76,6 +79,9 @@ class ScheduleRepository {
     }
     final future = _performFetchSchedulesFromApi().whenComplete(() {
       _inFlightFetch = null;
+      if (force) {
+        requestCarouselFocus();
+      }
     });
     _inFlightFetch = future;
     return future;
@@ -121,7 +127,7 @@ class ScheduleRepository {
                 !agendaIds.contains(s.id))
             .toList();
 
-        schedulesNotifier.value = [...agendaList, ...teamMeetings];
+        schedulesNotifier.value = _deduplicateById([...agendaList, ...teamMeetings]);
         await _persist();
       }
     } catch (e) {
@@ -180,10 +186,21 @@ class ScheduleRepository {
     }
   }
 
+  List<ScheduleModel> _deduplicateById(List<ScheduleModel> items) {
+    final seenIds = <String>{};
+    final result = <ScheduleModel>[];
+    for (final item in items) {
+      if (item.id.isEmpty || seenIds.add(item.id)) {
+        result.add(item);
+      }
+    }
+    return result;
+  }
+
   Future<String?> addSchedule(ScheduleModel item) async {
     // 1. Optimistic update tampilan lokal (simpan snapshot untuk rollback)
     final previousList = List<ScheduleModel>.from(schedulesNotifier.value);
-    final current = List<ScheduleModel>.from(previousList);
+    final current = previousList.where((s) => s.id != item.id).toList();
     current.insert(0, item);
     schedulesNotifier.value = current;
     await _persist();
@@ -225,9 +242,14 @@ class ScheduleRepository {
 
       final response = await ApiClient.post('/api/agenda', body, token: token);
       if (response['status'] == 'success') {
+        var resolvedItem = item;
         if (response['data'] is Map<String, dynamic>) {
           final resMap = response['data'] as Map<String, dynamic>;
           var serverItem = ScheduleModel.fromMap(resMap);
+          if (resMap['date'] == null) {
+            serverItem = serverItem.copyWith(date: item.date);
+          }
+          serverItem = serverItem.copyWith(repeat: item.repeat);
           if (item.teamName != null && item.teamName!.isNotEmpty) {
             serverItem = serverItem.copyWith(teamName: item.teamName);
           }
@@ -239,19 +261,20 @@ class ScheduleRepository {
           if (!serverHasAlert) {
             serverItem = serverItem.copyWith(isAlertEnabled: item.isAlertEnabled);
           }
+          resolvedItem = serverItem;
           final updatedList = List<ScheduleModel>.from(schedulesNotifier.value);
           final idx = updatedList.indexWhere((s) => s.id == item.id);
           if (idx != -1) {
             updatedList[idx] = serverItem;
-            schedulesNotifier.value = updatedList;
+            schedulesNotifier.value = _deduplicateById(updatedList);
             await _persist();
           }
         }
 
         // Sinkronisasi ke PostgreSQL jika berupa rapat kelompok (delegasikan ke TeamTaskRepository)
-        if (item.teamName != null && item.teamName!.trim().isNotEmpty) {
+        if (resolvedItem.teamName != null && resolvedItem.teamName!.trim().isNotEmpty) {
           try {
-            await TeamTaskRepository().addMeeting(item.teamName!, item);
+            await TeamTaskRepository().addMeeting(resolvedItem.teamName!, resolvedItem);
           } catch (e) {
             debugPrint('[SCHEDULE_REPO] addSchedule delegate error: $e');
           }
@@ -316,7 +339,9 @@ class ScheduleRepository {
       } catch (e) {
         debugPrint('[SCHEDULE_REPO] updateSchedule team meeting error: $e');
       }
-      return null;
+      if (item.id.startsWith('meeting_')) {
+        return null;
+      }
     }
 
     try {
@@ -355,6 +380,10 @@ class ScheduleRepository {
         if (response['data'] is Map<String, dynamic>) {
           final resMap = response['data'] as Map<String, dynamic>;
           var serverItem = ScheduleModel.fromMap(resMap);
+          if (resMap['date'] == null) {
+            serverItem = serverItem.copyWith(date: item.date);
+          }
+          serverItem = serverItem.copyWith(repeat: item.repeat);
           if (item.teamName != null && item.teamName!.isNotEmpty) {
             serverItem = serverItem.copyWith(teamName: item.teamName);
           }
@@ -370,7 +399,7 @@ class ScheduleRepository {
           final idx = updatedList.indexWhere((s) => s.id == item.id);
           if (idx != -1) {
             updatedList[idx] = serverItem;
-            schedulesNotifier.value = updatedList;
+            schedulesNotifier.value = _deduplicateById(updatedList);
             await _persist();
           }
         }

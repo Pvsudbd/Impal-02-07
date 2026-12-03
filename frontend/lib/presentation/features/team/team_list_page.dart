@@ -303,12 +303,12 @@ class _TeamListContentViewState extends State<TeamListContentView> {
           onEditSchedule: _openEditSchedule,
           onToggleAlert: _toggleScheduleAlert,
         ),
-        ongoingSection: _buildTeamsSection(),
+        ongoingSlivers: _buildTeamSlivers(),
       ),
     );
   }
 
-  Widget _buildTeamsSection() {
+  List<Widget> _buildTeamSlivers() {
     final filteredTeams = _searchQuery.trim().isEmpty
         ? _teams
         : _teams
@@ -325,61 +325,66 @@ class _TeamListContentViewState extends State<TeamListContentView> {
             )
             .toList();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        LayoutBuilder(
-          builder: (context, constraints) => IconExpandSearchToolbar(
-            maxWidth: constraints.maxWidth,
-            height: 36,
-            collapsedSize: 36,
-            expandedHeight: 40,
-            isExpanded: _isSearchExpanded,
-            focusNode: _searchFocusNode,
-            controller: _searchController,
-            hintText: 'Search teams...',
-            expandButtonKey: const ValueKey('team_list_search_expand_btn'),
-            expandedBoxKey:
-                const ValueKey('team_list_toolbar_search_expanded'),
-            textFieldKey: const ValueKey('team_list_search_bar'),
-            clearButtonKey: const ValueKey('team_list_search_clear_btn'),
-            collapseButtonKey:
-                const ValueKey('team_list_search_collapse_btn'),
-            onExpand: () => setState(() => _isSearchExpanded = true),
-            onCollapse: () {
-              _searchFocusNode.unfocus();
-              _searchController.clear();
-              setState(() {
-                _searchQuery = '';
-                _isSearchExpanded = false;
-              });
-            },
-            onQueryChanged: (q) => setState(() => _searchQuery = q),
-            leadingToolbar: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 26),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Team',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.textWhite,
-                    fontSize: context.rFont(18, min: 16, max: 20),
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
-                    height: 1.25,
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) => IconExpandSearchToolbar(
+                maxWidth: constraints.maxWidth,
+                height: 36,
+                collapsedSize: 36,
+                expandedHeight: 40,
+                isExpanded: _isSearchExpanded,
+                focusNode: _searchFocusNode,
+                controller: _searchController,
+                hintText: 'Search teams...',
+                expandButtonKey: const ValueKey('team_list_search_expand_btn'),
+                expandedBoxKey:
+                    const ValueKey('team_list_toolbar_search_expanded'),
+                textFieldKey: const ValueKey('team_list_search_bar'),
+                clearButtonKey: const ValueKey('team_list_search_clear_btn'),
+                collapseButtonKey:
+                    const ValueKey('team_list_search_collapse_btn'),
+                onExpand: () => setState(() => _isSearchExpanded = true),
+                onCollapse: () {
+                  _searchFocusNode.unfocus();
+                  _searchController.clear();
+                  setState(() {
+                    _searchQuery = '';
+                    _isSearchExpanded = false;
+                  });
+                },
+                onQueryChanged: (q) => setState(() => _searchQuery = q),
+                leadingToolbar: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 26),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Team',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textWhite,
+                        fontSize: context.rFont(18, min: 16, max: 20),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        height: 1.25,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
+            const SizedBox(height: 5.5),
+          ],
         ),
-        const SizedBox(height: 5.5),
-
-        if (_teams.isEmpty)
-          Container(
+      ),
+      if (_teams.isEmpty)
+        SliverToBoxAdapter(
+          child: Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
             decoration: BoxDecoration(
@@ -428,9 +433,11 @@ class _TeamListContentViewState extends State<TeamListContentView> {
                 ),
               ],
             ),
-          )
-        else if (filteredTeams.isEmpty)
-          Container(
+          ),
+        )
+      else if (filteredTeams.isEmpty)
+        SliverToBoxAdapter(
+          child: Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
             decoration: BoxDecoration(
@@ -460,36 +467,44 @@ class _TeamListContentViewState extends State<TeamListContentView> {
                 ),
               ],
             ),
-          )
-        else
-          for (int i = 0; i < filteredTeams.length; i++) ...[
-            TeamCard(
-              team: filteredTeams[i],
-              onTap: () {
-                if (widget.onTeamSelected != null) {
-                  widget.onTeamSelected!(filteredTeams[i]);
-                } else {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => DashboardTeamPage(
-                        userName: widget.userName,
-                        teamName: filteredTeams[i].name,
-                        teamId: filteredTeams[i].id,
-                        teamCode: (filteredTeams[i].inviteCode != null &&
-                                filteredTeams[i].inviteCode!.isNotEmpty)
-                            ? filteredTeams[i].inviteCode!
-                            : filteredTeams[i].id,
-                        memberColors: filteredTeams[i].memberColors,
+          ),
+        )
+      else
+        SliverList.builder(
+          itemCount: filteredTeams.length,
+          itemBuilder: (context, i) => RepaintBoundary(
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: i < filteredTeams.length - 1 ? 10 : 0,
+              ),
+              child: TeamCard(
+                key: ValueKey('team_card_${filteredTeams[i].id}'),
+                team: filteredTeams[i],
+                onTap: () {
+                  if (widget.onTeamSelected != null) {
+                    widget.onTeamSelected!(filteredTeams[i]);
+                  } else {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => DashboardTeamPage(
+                          userName: widget.userName,
+                          teamName: filteredTeams[i].name,
+                          teamId: filteredTeams[i].id,
+                          teamCode: (filteredTeams[i].inviteCode != null &&
+                                  filteredTeams[i].inviteCode!.isNotEmpty)
+                              ? filteredTeams[i].inviteCode!
+                              : filteredTeams[i].id,
+                          memberColors: filteredTeams[i].memberColors,
+                        ),
                       ),
-                    ),
-                  );
-                }
-              },
+                    );
+                  }
+                },
+              ),
             ),
-            if (i < filteredTeams.length - 1) const SizedBox(height: 10),
-          ],
-        const SizedBox(height: 116),
-      ],
-    );
+          ),
+        ),
+      const SliverToBoxAdapter(child: SizedBox(height: 116)),
+    ];
   }
 }

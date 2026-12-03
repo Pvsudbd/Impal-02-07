@@ -67,6 +67,7 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
   late final Animation<double> _tasksFoldAnimation;
   DateTime? _selectedDate;
   TimeOfDay? _selectedTime;
+  static final DateFormat _dateFormat = DateFormat('EEE dd MMM yyyy');
   late final Set<String> _selectedTaskIds;
   bool _isTasksExpanded = false;
   bool _isSubmitting = false;
@@ -393,7 +394,7 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
                                           Flexible(
                                             child: Text(
                                               _selectedDate != null
-                                                  ? DateFormat('EEE dd MMM yyyy')
+                                                  ? _dateFormat
                                                       .format(_selectedDate!)
                                                   : 'Select date...',
                                               maxLines: 1,

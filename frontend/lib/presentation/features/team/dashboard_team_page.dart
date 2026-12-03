@@ -764,25 +764,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
           ),
         ],
       ),
-      ongoingSection: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TeamMilestonesSection(
-            milestones: _teamTaskRepository.getMilestones(_teamLookupKey),
-            allTasks: _teamTaskRepository.getTasks(_teamLookupKey),
-            selectedMilestoneId: _selectedMilestoneId,
-            onMilestoneSelected: _toggleMilestoneSelection,
-            onAddMilestone: _openCreateMilestone,
-            onEditMilestone: _openEditMilestone,
-            onDeleteMilestone: _deleteMilestone,
-            scrollController: _milestonesScrollController,
-            firstActiveMilestoneKey: _firstActiveMilestoneKey,
-          ),
-          const SizedBox(height: 16),
-          _buildTeamTaskSection(),
-        ],
-      ),
+      ongoingSlivers: _buildOngoingSlivers(context),
     ),
     );
 
@@ -1227,7 +1209,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
     }
   }
 
-  Widget _buildTeamTaskSection() {
+  List<Widget> _buildOngoingSlivers(BuildContext context) {
     final allTasks = _teamTaskRepository.getTasks(_teamLookupKey);
     final milestones = _teamTaskRepository.getMilestones(_teamLookupKey);
 
@@ -1281,82 +1263,102 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
     final firstActiveId = active.map((t) => t.id).firstOrNull;
     final hasTagFilter = _selectedTags.isNotEmpty;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        LayoutBuilder(
-          builder: (context, constraints) => IconExpandSearchToolbar(
-            maxWidth: constraints.maxWidth,
-            height: 36,
-            collapsedSize: 36,
-            expandedHeight: 40,
-            isExpanded: _isTaskSearchExpanded,
-            focusNode: _taskSearchFocusNode,
-            controller: _taskSearchController,
-            hintText: 'Search team tasks...',
-            expandButtonKey: const ValueKey('team_task_search_expand_btn'),
-            expandedBoxKey: const ValueKey('team_task_toolbar_search_expanded'),
-            textFieldKey: const ValueKey('team_task_search_bar'),
-            clearButtonKey: const ValueKey('team_task_search_clear_btn'),
-            collapseButtonKey: const ValueKey('team_task_search_collapse_btn'),
-            onExpand: () => setState(() => _isTaskSearchExpanded = true),
-            onCollapse: () {
-              _taskSearchFocusNode.unfocus();
-              _taskSearchController.clear();
-              setState(() {
-                _taskSearchQuery = '';
-                _isTaskSearchExpanded = false;
-              });
-            },
-            onQueryChanged: (q) => setState(() => _taskSearchQuery = q),
-            leadingToolbar: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 26),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Team Task',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: AppColors.textWhite,
-                    fontSize: context.rFont(18, min: 16, max: 20),
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.2,
-                    height: 1.25,
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TeamMilestonesSection(
+              milestones: milestones,
+              allTasks: allTasks,
+              selectedMilestoneId: _selectedMilestoneId,
+              onMilestoneSelected: _toggleMilestoneSelection,
+              onAddMilestone: _openCreateMilestone,
+              onEditMilestone: _openEditMilestone,
+              onDeleteMilestone: _deleteMilestone,
+              scrollController: _milestonesScrollController,
+              firstActiveMilestoneKey: _firstActiveMilestoneKey,
+            ),
+            const SizedBox(height: 16),
+            LayoutBuilder(
+              builder: (context, constraints) => IconExpandSearchToolbar(
+                maxWidth: constraints.maxWidth,
+                height: 36,
+                collapsedSize: 36,
+                expandedHeight: 40,
+                isExpanded: _isTaskSearchExpanded,
+                focusNode: _taskSearchFocusNode,
+                controller: _taskSearchController,
+                hintText: 'Search team tasks...',
+                expandButtonKey: const ValueKey('team_task_search_expand_btn'),
+                expandedBoxKey:
+                    const ValueKey('team_task_toolbar_search_expanded'),
+                textFieldKey: const ValueKey('team_task_search_bar'),
+                clearButtonKey: const ValueKey('team_task_search_clear_btn'),
+                collapseButtonKey:
+                    const ValueKey('team_task_search_collapse_btn'),
+                onExpand: () => setState(() => _isTaskSearchExpanded = true),
+                onCollapse: () {
+                  _taskSearchFocusNode.unfocus();
+                  _taskSearchController.clear();
+                  setState(() {
+                    _taskSearchQuery = '';
+                    _isTaskSearchExpanded = false;
+                  });
+                },
+                onQueryChanged: (q) => setState(() => _taskSearchQuery = q),
+                leadingToolbar: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 26),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Team Task',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textWhite,
+                        fontSize: context.rFont(18, min: 16, max: 20),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        height: 1.25,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        TagFilterStrip(
-          selectedTags: _selectedTags,
-          onSelectedTagsChanged: (tags) {
-            setState(() => _selectedTags = tags);
-          },
-          scrollable: true,
-          visibleTagLabels: usedTagLabels,
-          leadingChips: [
-            _buildAssigneeFilterChip(
-              'All',
-              !_assignedToMeOnly && !hasTagFilter,
-              () => setState(() {
-                _assignedToMeOnly = false;
-                _selectedTags = [];
-              }),
+            const SizedBox(height: 10),
+            TagFilterStrip(
+              selectedTags: _selectedTags,
+              onSelectedTagsChanged: (tags) {
+                setState(() => _selectedTags = tags);
+              },
+              scrollable: true,
+              visibleTagLabels: usedTagLabels,
+              leadingChips: [
+                _buildAssigneeFilterChip(
+                  'All',
+                  !_assignedToMeOnly && !hasTagFilter,
+                  () => setState(() {
+                    _assignedToMeOnly = false;
+                    _selectedTags = [];
+                  }),
+                ),
+                _buildAssigneeFilterChip(
+                  'Assigned to me',
+                  _assignedToMeOnly,
+                  () => setState(() => _assignedToMeOnly = !_assignedToMeOnly),
+                ),
+              ],
             ),
-            _buildAssigneeFilterChip(
-              'Assigned to me',
-              _assignedToMeOnly,
-              () => setState(() => _assignedToMeOnly = !_assignedToMeOnly),
-            ),
+            const SizedBox(height: 12),
           ],
         ),
-        const SizedBox(height: 12),
-        if (active.isEmpty && completed.isEmpty)
-          Container(
+      ),
+      if (active.isEmpty && completed.isEmpty)
+        SliverToBoxAdapter(
+          child: Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
             decoration: BoxDecoration(
@@ -1382,10 +1384,37 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
                 ),
               ),
             ),
+          ),
+        )
+      else ...[
+        if (active.isNotEmpty)
+          SliverList.builder(
+            itemCount: active.length,
+            itemBuilder: (context, i) => RepaintBoundary(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: i < active.length - 1 ? 10 : 0),
+                child: TeamTaskCard(
+                  key: ValueKey('team_task_${active[i].id}'),
+                  task: active[i],
+                  isAssignedToCurrentUser: _isAssignedToCurrentUser(active[i]),
+                  enablePeekHint: active[i].id == firstActiveId,
+                  onTap: _hasPermission(TeamPermissionKeys.tasksEdit)
+                      ? () => _openEditTaskPage(active[i])
+                      : null,
+                  onEdit: _hasPermission(TeamPermissionKeys.tasksEdit)
+                      ? () => _openEditTaskPage(active[i])
+                      : null,
+                  onToggleCompletion: () => _handleTaskToggleCompletion(
+                    active[i],
+                    suppressSingleCompletionPopup: true,
+                  ),
+                ),
+              ),
+            ),
           )
-        else ...[
-          if (active.isEmpty)
-            Padding(
+        else
+          SliverToBoxAdapter(
+            child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Center(
                 child: Text(
@@ -1397,34 +1426,18 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
                   ),
                 ),
               ),
-            )
-          else
-            for (int i = 0; i < active.length; i++) ...[
-              TeamTaskCard(
-                key: ValueKey('team_task_${active[i].id}'),
-                task: active[i],
-                isAssignedToCurrentUser: _isAssignedToCurrentUser(active[i]),
-                enablePeekHint: active[i].id == firstActiveId,
-                onTap: _hasPermission(TeamPermissionKeys.tasksEdit)
-                    ? () => _openEditTaskPage(active[i])
-                    : null,
-                onEdit: _hasPermission(TeamPermissionKeys.tasksEdit)
-                    ? () => _openEditTaskPage(active[i])
-                    : null,
-                onToggleCompletion: () => _handleTaskToggleCompletion(
-                  active[i],
-                  suppressSingleCompletionPopup: true,
-                ),
-              ),
-              if (i < active.length - 1) const SizedBox(height: 10),
-            ],
-          if (completed.isNotEmpty) ...[
-            const SizedBox(height: 14),
-            _buildCompletedTeamTasksSection(context, completed),
-          ],
-        ],
+            ),
+          ),
+        if (completed.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: _buildCompletedTeamTasksSection(context, completed),
+            ),
+          ),
       ],
-    );
+      const SliverToBoxAdapter(child: SizedBox(height: 116)),
+    ];
   }
 
   Widget _buildCompletedTeamTasksSection(
@@ -1542,7 +1555,6 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
                 )
               : const SizedBox.shrink(),
         ),
-        const SizedBox(height: 116),
       ],
     );
   }

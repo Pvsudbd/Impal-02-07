@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../task/models/task_item_model.dart';
+import 'team_member_model.dart';
 
 /// Priority level for team tasks
 enum TaskPriority {
@@ -236,7 +237,7 @@ class TeamTaskModel {
       priority: priority,
       assignedTo: assignedName,
       assignedMemberId: rawIdAssignedTo,
-      assigneeColor: const Color(0xFF786FA6),
+      assigneeColor: TeamMemberModel.distinctColorFor(assignedName),
       timeRange: deadline != null
           ? '${deadline.hour.toString().padLeft(2, '0')}:${deadline.minute.toString().padLeft(2, '0')} WIB'
           : '--:-- WIB',

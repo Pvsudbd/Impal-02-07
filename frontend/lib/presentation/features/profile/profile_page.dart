@@ -61,6 +61,7 @@ class _ProfilePageState extends State<ProfilePage> {
   final CourseRubricRepository _courseRepo = CourseRubricRepository();
   String _desktopSearchQuery = '';
   String? _currentUserId;
+  UserProfileModel? _cachedLiveProfile;
 
   @override
   void initState() {
@@ -75,7 +76,10 @@ class _ProfilePageState extends State<ProfilePage> {
     _courseRepo.addListener(_onRepoChanged);
     _teamTaskRepo.resolveCurrentUserId().then((id) {
       if (!mounted || id == null || id.isEmpty) return;
-      setState(() => _currentUserId = id);
+      setState(() {
+        _currentUserId = id;
+        _cachedLiveProfile = null;
+      });
     });
   }
 
@@ -89,6 +93,7 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   UserProfileModel _withLiveStats(UserProfileModel base) {
+    if (_cachedLiveProfile != null) return _cachedLiveProfile!;
     final now = DateTime.now();
     final visibleTasks = _teamTaskRepo.mergeVisibleTasksForUser(
       userName: base.fullName,
@@ -97,12 +102,17 @@ class _ProfilePageState extends State<ProfilePage> {
       teams: TeamRepository().teams,
     );
 
-    final doneCount = visibleTasks.where((t) => t.isCompleted).length;
-    final pendingCount = visibleTasks.where((t) => !t.isCompleted).length;
-
-    final overduePending = visibleTasks
-        .where((t) => !t.isCompleted && t.deadlineDate.isBefore(now))
-        .length;
+    int doneCount = 0;
+    int pendingCount = 0;
+    int overduePending = 0;
+    for (final t in visibleTasks) {
+      if (t.isCompleted) {
+        doneCount++;
+      } else {
+        pendingCount++;
+        if (t.deadlineDate.isBefore(now)) overduePending++;
+      }
+    }
 
     final totalEvaluated = doneCount + overduePending;
     final onTimePercent = totalEvaluated == 0
@@ -113,7 +123,7 @@ class _ProfilePageState extends State<ProfilePage> {
     final courseCount = courses.length;
     final sksCount = courses.fold<int>(0, (sum, c) => sum + c.credits);
 
-    return base.copyWith(
+    return _cachedLiveProfile = base.copyWith(
       tasksDoneCount: doneCount,
       tasksPendingCount: pendingCount,
       courseCount: courseCount,
@@ -123,7 +133,9 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _onRepoChanged() {
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() => _cachedLiveProfile = null);
+    }
   }
 
   Future<void> _openEditProfile() async {
