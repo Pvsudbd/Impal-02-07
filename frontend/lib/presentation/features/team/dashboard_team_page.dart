@@ -1287,9 +1287,9 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
         LayoutBuilder(
           builder: (context, constraints) => IconExpandSearchToolbar(
             maxWidth: constraints.maxWidth,
-            height: _isTaskSearchExpanded ? 36 : 26,
-            collapsedSize: 26,
-            expandedHeight: 36,
+            height: 36,
+            collapsedSize: 36,
+            expandedHeight: 40,
             isExpanded: _isTaskSearchExpanded,
             focusNode: _taskSearchFocusNode,
             controller: _taskSearchController,

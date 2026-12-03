@@ -38,12 +38,12 @@ Daftar optimasi khusus **Mobile (Android & iOS)** hasil audit statis seluruh cod
 
 ## Fase 2 — Prioritas Menengah (Animasi GPU, Virtualisasi List & Komputasi `build()`)
 
-- [ ] **5. Optimasi animasi compositor di `ImpalBottomNavBar` (Speed Dial)**
+- [x] **5. Optimasi animasi compositor di `ImpalBottomNavBar` (Speed Dial)**
   - **Lokasi:** `lib/presentation/common_widgets/impal_bottom_nav_bar.dart` (baris 446–500)
   - **Masalah:** Di dalam `AnimatedBuilder(_fanController)`, posisi item mengubah `Positioned(bottom: animatedBottom)` (memicu re-layout tiap frame), memakai `Opacity` (`saveLayer`), dan me-rebuild seluruh `Material`/`InkWell`/`Row`/`Container` tiap frame.
   - **Optimasi:** Gunakan `Positioned` tetap + `Transform.translate` untuk pergerakan vertikal, ganti `Opacity` ke `FadeTransition`, dan hoist struktur tombol speed dial ke `child:`.
 
-- [ ] **6. Optimasi animasi expand/collapse di `IconExpandSearchToolbar`**
+- [x] **6. Optimasi animasi expand/collapse di `IconExpandSearchToolbar`**
   - **Lokasi:** `lib/presentation/common_widgets/icon_expand_search_toolbar.dart` (baris 223–370)
   - **Masalah:** Memakai 3 `Opacity(...)` (`saveLayer`) sekaligus di dalam `AnimatedBuilder` dan me-rebuild `leadingToolbar`, tombol close, dan `TextField` pada setiap frame transisi.
   - **Optimasi:** Ganti `Opacity` ke `FadeTransition` (dengan `Animation` turunan) dan hoist widget statis (`leadingToolbar`, tombol close, `TextField`) agar tidak di-rebuild tiap frame.

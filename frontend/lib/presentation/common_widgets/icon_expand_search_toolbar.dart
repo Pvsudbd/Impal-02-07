@@ -194,6 +194,87 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
     final double expandedFormWidth =
         math.max(collapsedSize, fullWidth - closeSlotWidth);
 
+    final double collapsedRadius = collapsedSize / 2.0;
+    final cachedLeadingToolbar = Align(
+      alignment: Alignment.centerLeft,
+      child: widget.leadingToolbar,
+    );
+    final cachedCloseButton = Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: widget.collapseButtonKey,
+        canRequestFocus: false,
+        borderRadius: BorderRadius.circular(22),
+        onTap: widget.onCollapse,
+        child: Center(
+          child: Container(
+            width: collapsedSize,
+            height: collapsedSize,
+            decoration: BoxDecoration(
+              color: AppColors.bgCard,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: AppColors.borderSubtle,
+                width: 0.8,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.close_rounded,
+              size: 18,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ),
+      ),
+    );
+    final cachedCollapsedButton = Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        key: widget.expandButtonKey,
+        canRequestFocus: false,
+        borderRadius: BorderRadius.circular(collapsedRadius),
+        onTap: widget.onExpand,
+        child: const Center(
+          child: Icon(
+            Icons.search_rounded,
+            size: 18,
+            color: AppColors.textBody,
+          ),
+        ),
+      ),
+    );
+    final cachedTextField = TextField(
+      key: widget.textFieldKey,
+      controller: widget.controller,
+      focusNode: widget.focusNode,
+      textInputAction: TextInputAction.search,
+      onChanged: (val) {
+        widget.onQueryChanged(val);
+        setState(() {});
+      },
+      style: TextStyle(
+        color: AppColors.textWhite,
+        fontSize: context.rFont(13, min: 11.5, max: 15),
+        fontFamily: 'Inter',
+        fontWeight: FontWeight.w400,
+      ),
+      cursorColor: AppColors.primary,
+      decoration: InputDecoration(
+        hintText: widget.hintText,
+        hintStyle: TextStyle(
+          color: AppColors.textMuted,
+          fontSize: context.rFont(12.5, min: 11, max: 14),
+          fontFamily: 'Inter',
+        ),
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(vertical: 10),
+      ),
+    );
+
     return RepaintBoundary(
       child: SizedBox(
         width: fullWidth,
@@ -210,7 +291,6 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
             final double pillHeight =
                 collapsedSize + (expandedHeight - collapsedSize) * t;
             final double rightInset = closeSlotWidth * t;
-            final double collapsedRadius = collapsedSize / 2.0;
             final double radius =
                 collapsedRadius + (12.0 - collapsedRadius) * t;
             final double borderWidth = t > 0.35 && _hasFocus ? 1.2 : 0.8;
@@ -219,6 +299,7 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
                 : AppColors.borderSubtle;
             final double headerOpacity = (1.0 - t * 1.8).clamp(0.0, 1.0);
             final double closeOpacity = ((t - 0.25) / 0.75).clamp(0.0, 1.0);
+            final double fieldOpacity = ((t - 0.15) / 0.85).clamp(0.0, 1.0);
 
             return Stack(
               alignment: Alignment.centerRight,
@@ -229,14 +310,11 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
                     padding: EdgeInsets.only(right: collapsedSize + 10),
                     child: IgnorePointer(
                       ignoring: widget.isExpanded || t > 0.05,
-                      child: Opacity(
-                        opacity: headerOpacity,
+                      child: FadeTransition(
+                        opacity: AlwaysStoppedAnimation<double>(headerOpacity),
                         child: Transform.translate(
                           offset: Offset(-12.0 * t, 0),
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: widget.leadingToolbar,
-                          ),
+                          child: cachedLeadingToolbar,
                         ),
                       ),
                     ),
@@ -249,39 +327,11 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
                     top: 0,
                     bottom: 0,
                     width: collapsedSize + 4,
-                    child: Opacity(
-                      opacity: closeOpacity,
+                    child: FadeTransition(
+                      opacity: AlwaysStoppedAnimation<double>(closeOpacity),
                       child: Transform.scale(
                         scale: 0.75 + 0.25 * closeOpacity,
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: InkWell(
-                            key: widget.collapseButtonKey,
-                            canRequestFocus: false,
-                            borderRadius: BorderRadius.circular(22),
-                            onTap: widget.onCollapse,
-                            child: Center(
-                              child: Container(
-                                width: collapsedSize,
-                                height: collapsedSize,
-                                decoration: BoxDecoration(
-                                  color: AppColors.bgCard,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: AppColors.borderSubtle,
-                                    width: 0.8,
-                                  ),
-                                ),
-                                alignment: Alignment.center,
-                                child: const Icon(
-                                  Icons.close_rounded,
-                                  size: 18,
-                                  color: AppColors.textMuted,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                        child: cachedCloseButton,
                       ),
                     ),
                   ),
@@ -306,22 +356,7 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
                         ),
                       ),
                       child: showCollapsed
-                          ? Material(
-                              type: MaterialType.transparency,
-                              child: InkWell(
-                                key: widget.expandButtonKey,
-                                canRequestFocus: false,
-                                borderRadius: BorderRadius.circular(radius),
-                                onTap: widget.onExpand,
-                                child: const Center(
-                                  child: Icon(
-                                    Icons.search_rounded,
-                                    size: 18,
-                                    color: AppColors.textBody,
-                                  ),
-                                ),
-                              ),
-                            )
+                          ? cachedCollapsedButton
                           : ClipRRect(
                               borderRadius: BorderRadius.circular(radius),
                               child: OverflowBox(
@@ -346,51 +381,15 @@ class _IconExpandSearchToolbarState extends State<IconExpandSearchToolbar>
                                         ),
                                       ),
                                       Expanded(
-                                        child: Opacity(
-                                          opacity: ((t - 0.15) / 0.85)
-                                              .clamp(0.0, 1.0),
-                                          child: TextField(
-                                            key: widget.textFieldKey,
-                                            controller: widget.controller,
-                                            focusNode: widget.focusNode,
-                                            enabled: t > 0.4 || widget.isExpanded,
-                                            textInputAction:
-                                                TextInputAction.search,
-                                            onChanged: (val) {
-                                              widget.onQueryChanged(val);
-                                              setState(() {});
-                                            },
-                                            style: TextStyle(
-                                              color: AppColors.textWhite,
-                                              fontSize: context.rFont(
-                                                13,
-                                                min: 11.5,
-                                                max: 15,
-                                              ),
-                                              fontFamily: 'Inter',
-                                              fontWeight: FontWeight.w400,
+                                        child: IgnorePointer(
+                                          ignoring:
+                                              !(t > 0.4 || widget.isExpanded),
+                                          child: FadeTransition(
+                                            opacity:
+                                                AlwaysStoppedAnimation<double>(
+                                              fieldOpacity,
                                             ),
-                                            cursorColor: AppColors.primary,
-                                            decoration: InputDecoration(
-                                              hintText: widget.hintText,
-                                              hintStyle: TextStyle(
-                                                color: AppColors.textMuted,
-                                                fontSize: context.rFont(
-                                                  12.5,
-                                                  min: 11,
-                                                  max: 14,
-                                                ),
-                                                fontFamily: 'Inter',
-                                              ),
-                                              border: InputBorder.none,
-                                              enabledBorder: InputBorder.none,
-                                              focusedBorder: InputBorder.none,
-                                              isDense: true,
-                                              contentPadding:
-                                                  const EdgeInsets.symmetric(
-                                                vertical: 10,
-                                              ),
-                                            ),
+                                            child: cachedTextField,
                                           ),
                                         ),
                                       ),

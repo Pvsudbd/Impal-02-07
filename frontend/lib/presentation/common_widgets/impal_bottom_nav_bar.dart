@@ -415,6 +415,103 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
             ),
           ];
 
+    final cachedActionButtons = <Widget>[
+      for (final action in speedDialActions)
+        Builder(
+          builder: (context) {
+            final Color tagFill = Color.alphaBlend(
+              action.color.withValues(alpha: 0.24),
+              AppColors.bgCard,
+            );
+            return RepaintBoundary(
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  key: action.key,
+                  onTap: action.onTap,
+                  borderRadius: BorderRadius.circular(999),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: tagFill,
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: action.color,
+                            width: 1.3,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.30),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: action.color,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              action.label,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        width: itemSize,
+                        height: itemSize,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: tagFill,
+                          border: Border.all(
+                            color: action.color,
+                            width: 1.4,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: action.color.withValues(alpha: 0.22),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(
+                          action.icon,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+    ];
+
     return Stack(
       children: [
         Positioned.fill(
@@ -464,110 +561,22 @@ class _ImpalBottomNavBarState extends State<ImpalBottomNavBar>
                                   .transform(progress);
                           final bool interactive =
                               _isFanOpen && progress > 0.05;
-                          final double animatedBottom =
-                              action.targetBottom - (1.0 - popT) * 20.0;
-                          final Color tagFill = Color.alphaBlend(
-                            action.color.withValues(alpha: 0.24),
-                            AppColors.bgCard,
-                          );
+                          final double translateY = (1.0 - popT) * 20.0;
 
                           return Positioned(
                             right: rightMargin,
-                            bottom: animatedBottom,
+                            bottom: action.targetBottom,
                             child: IgnorePointer(
                               ignoring: !interactive,
-                              child: Opacity(
-                                opacity: progress,
-                                child: Transform.scale(
-                                  scale: math.max(0.01, popT),
-                                  alignment: Alignment.centerRight,
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    child: InkWell(
-                                      key: action.key,
-                                      onTap: action.onTap,
-                                      borderRadius: BorderRadius.circular(999),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                              vertical: 6.5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: tagFill,
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                              border: Border.all(
-                                                color: action.color,
-                                                width: 1.3,
-                                              ),
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: Colors.black
-                                                      .withValues(alpha: 0.30),
-                                                  blurRadius: 10,
-                                                  offset: const Offset(0, 3),
-                                                ),
-                                              ],
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Container(
-                                                  width: 7,
-                                                  height: 7,
-                                                  decoration: BoxDecoration(
-                                                    color: action.color,
-                                                    shape: BoxShape.circle,
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 6),
-                                                Text(
-                                                  action.label,
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 12,
-                                                    fontFamily: 'Inter',
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(width: 10),
-                                          Container(
-                                            width: itemSize,
-                                            height: itemSize,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              color: tagFill,
-                                              border: Border.all(
-                                                color: action.color,
-                                                width: 1.4,
-                                              ),
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: action.color
-                                                      .withValues(
-                                                    alpha: 0.22 * progress,
-                                                  ),
-                                                  blurRadius: 12,
-                                                  offset: const Offset(0, 4),
-                                                ),
-                                              ],
-                                            ),
-                                            alignment: Alignment.center,
-                                            child: Icon(
-                                              action.icon,
-                                              color: Colors.white,
-                                              size: 20,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
+                              child: FadeTransition(
+                                opacity:
+                                    AlwaysStoppedAnimation<double>(progress),
+                                child: Transform.translate(
+                                  offset: Offset(0, translateY),
+                                  child: Transform.scale(
+                                    scale: math.max(0.01, popT),
+                                    alignment: Alignment.centerRight,
+                                    child: cachedActionButtons[i],
                                   ),
                                 ),
                               ),
