@@ -169,6 +169,7 @@ class TeamListContentView extends StatefulWidget {
   final VoidCallback? onBack;
   final VoidCallback? onOpenSchedule;
   final ValueChanged<TeamModel>? onTeamSelected;
+  final ScrollController? scrollController;
 
   const TeamListContentView({
     super.key,
@@ -177,6 +178,7 @@ class TeamListContentView extends StatefulWidget {
     this.onBack,
     this.onOpenSchedule,
     this.onTeamSelected,
+    this.scrollController,
   });
 
   @override
@@ -287,6 +289,7 @@ class _TeamListContentViewState extends State<TeamListContentView> {
         foregroundSheetKey: const ValueKey('team_list_foreground_sheet'),
         foregroundPadding: const EdgeInsets.fromLTRB(20, 7.5, 20, 0),
         physics: const AlwaysScrollableScrollPhysics(),
+        controller: widget.scrollController,
         header: TeamHeader(
           userName: widget.userName,
           subtitle: 'Team List',

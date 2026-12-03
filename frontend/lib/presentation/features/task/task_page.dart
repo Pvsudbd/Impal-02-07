@@ -114,6 +114,7 @@ class TaskContentView extends StatefulWidget {
   final VoidCallback? onBack;
   final String? initialFocusTaskId;
   final String? initialFocusTitle;
+  final ScrollController? scrollController;
 
   const TaskContentView({
     super.key,
@@ -123,6 +124,7 @@ class TaskContentView extends StatefulWidget {
     this.onBack,
     this.initialFocusTaskId,
     this.initialFocusTitle,
+    this.scrollController,
   });
 
   @override
@@ -132,7 +134,9 @@ class TaskContentView extends StatefulWidget {
 class _TaskContentViewState extends State<TaskContentView> {
   final TaskRepository _repository = TaskRepository();
   final TeamTaskRepository _teamTaskRepository = TeamTaskRepository();
-  final ScrollController _scrollController = ScrollController();
+  ScrollController? _internalScrollController;
+  ScrollController get _scrollController =>
+      widget.scrollController ?? (_internalScrollController ??= ScrollController());
   final GlobalKey _focusTaskKey = GlobalKey();
   bool _didScrollToFocus = false;
 
@@ -197,7 +201,7 @@ class _TaskContentViewState extends State<TaskContentView> {
     _repository.removeListener(_onRepositoryChanged);
     _teamTaskRepository.removeListener(_onRepositoryChanged);
     TeamRepository().teamsNotifier.removeListener(_onTeamsChanged);
-    _scrollController.dispose();
+    _internalScrollController?.dispose();
     _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();

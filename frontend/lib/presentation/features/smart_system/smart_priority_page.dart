@@ -26,6 +26,7 @@ class SmartPriorityPage extends StatefulWidget {
   final VoidCallback? onBack;
   final int initialTab;
   final bool isEmbedded;
+  final ScrollController? scrollController;
 
   const SmartPriorityPage({
     super.key,
@@ -33,6 +34,7 @@ class SmartPriorityPage extends StatefulWidget {
     this.onBack,
     this.initialTab = 0,
     this.isEmbedded = false,
+    this.scrollController,
   });
 
   @override
@@ -42,7 +44,9 @@ class SmartPriorityPage extends StatefulWidget {
 class _SmartPriorityPageState extends State<SmartPriorityPage> {
   final SmartPriorityRepository _repo = SmartPriorityRepository.instance;
   final CourseRubricRepository _rubricRepo = CourseRubricRepository();
-  final ScrollController _scrollController = ScrollController();
+  ScrollController? _internalScrollController;
+  ScrollController get _scrollController =>
+      widget.scrollController ?? (_internalScrollController ??= ScrollController());
   final FocusNode _searchFocusNode = FocusNode();
   final TextEditingController _searchController = TextEditingController();
 
@@ -74,7 +78,7 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
   void dispose() {
     _repo.removeListener(_onRepoChanged);
     _rubricRepo.removeListener(_onRepoChanged);
-    _scrollController.dispose();
+    _internalScrollController?.dispose();
     _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();

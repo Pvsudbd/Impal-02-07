@@ -79,6 +79,8 @@ class _HomePageState extends State<HomePage> {
   List<String> _selectedTagFilters = const [];
   TeamModel? _selectedTeam;
   final Set<int> _visitedMobileTabs = <int>{};
+  late final List<ScrollController> _tabScrollControllers =
+      List<ScrollController>.generate(5, (_) => ScrollController());
   final GlobalKey<DashboardTeamPageState> _teamDashboardKey =
       GlobalKey<DashboardTeamPageState>();
   String _selectedTeamCode = '7X29';
@@ -198,6 +200,9 @@ class _HomePageState extends State<HomePage> {
     TaskRepository().removeListener(_syncTasksFromRepo);
     TeamTaskRepository().removeListener(_syncTasksFromRepo);
     TeamRepository().teamsNotifier.removeListener(_syncTeamsFromRepo);
+    for (final ctrl in _tabScrollControllers) {
+      ctrl.dispose();
+    }
     super.dispose();
   }
 
@@ -228,6 +233,12 @@ class _HomePageState extends State<HomePage> {
 
   void _onTabSelected(int index) {
     if (index == _currentTab && _selectedTeam == null) return;
+    final targetMobileIdx =
+        index == 5 ? 4 : ((index >= 0 && index <= 3) ? index : 0);
+    final targetCtrl = _tabScrollControllers[targetMobileIdx];
+    if (targetCtrl.hasClients && targetCtrl.offset != 0.0) {
+      targetCtrl.jumpTo(0.0);
+    }
     setState(() {
       if (index != 2 || _selectedTeam != null) {
         _selectedTeam = null;
@@ -472,6 +483,7 @@ class _HomePageState extends State<HomePage> {
       },
       child: HomeParallaxScroll(
         scrollViewKey: const ValueKey('home_dashboard_scroll'),
+        controller: _tabScrollControllers[0],
         header: HomeHeader(userName: widget.userName),
         scheduleSection: HomeScheduleSection(
           horizontalPadding: 20.0,
@@ -502,6 +514,7 @@ class _HomePageState extends State<HomePage> {
                     key: const ValueKey('task_tab_content'),
                     userName: widget.userName,
                     showBackButton: false,
+                    scrollController: _tabScrollControllers[1],
                   )
                 : const SizedBox.shrink(),
             _visitedMobileTabs.contains(2)
@@ -523,6 +536,7 @@ class _HomePageState extends State<HomePage> {
                         key: const ValueKey('team_tab_content'),
                         userName: widget.userName,
                         showBackButton: false,
+                        scrollController: _tabScrollControllers[2],
                         onOpenSchedule: () => setState(() => _currentTab = 3),
                         onTeamSelected: (team) =>
                             setState(() => _selectedTeam = team),
@@ -533,6 +547,7 @@ class _HomePageState extends State<HomePage> {
                     key: const ValueKey('schedule_tab_content'),
                     userName: widget.userName,
                     showBackButton: false,
+                    scrollController: _tabScrollControllers[3],
                   )
                 : const SizedBox.shrink(),
             _visitedMobileTabs.contains(4)
@@ -540,6 +555,7 @@ class _HomePageState extends State<HomePage> {
                     key: const ValueKey('smart_priority_tab_content'),
                     userName: widget.userName,
                     isEmbedded: true,
+                    scrollController: _tabScrollControllers[4],
                   )
                 : const SizedBox.shrink(),
           ],

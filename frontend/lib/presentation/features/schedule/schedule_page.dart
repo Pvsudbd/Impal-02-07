@@ -176,6 +176,7 @@ class ScheduleContentView extends StatefulWidget {
   final VoidCallback? onBack;
   final String? initialFocusScheduleId;
   final String? initialFocusTitle;
+  final ScrollController? scrollController;
 
   const ScheduleContentView({
     super.key,
@@ -184,6 +185,7 @@ class ScheduleContentView extends StatefulWidget {
     this.onBack,
     this.initialFocusScheduleId,
     this.initialFocusTitle,
+    this.scrollController,
   });
 
   @override
@@ -206,7 +208,9 @@ class _ScheduleDateGroup {
 
 class _ScheduleContentViewState extends State<ScheduleContentView> {
   final ScheduleRepository _repo = ScheduleRepository();
-  final ScrollController _scrollController = ScrollController();
+  ScrollController? _internalScrollController;
+  ScrollController get _scrollController =>
+      widget.scrollController ?? (_internalScrollController ??= ScrollController());
   final FocusNode _searchFocusNode = FocusNode();
   final TextEditingController _searchController = TextEditingController();
   final GlobalKey _focusScheduleKey = GlobalKey();
@@ -243,7 +247,7 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
 
   @override
   void dispose() {
-    _scrollController.dispose();
+    _internalScrollController?.dispose();
     _searchFocusNode.dispose();
     _searchController.dispose();
     super.dispose();
@@ -664,17 +668,6 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
               padding: EdgeInsets.only(top: row.isFirstGroup ? 4 : 14, bottom: 8),
               child: Row(
                 children: [
-                  if (group.isToday) ...[
-                    Container(
-                      width: 8,
-                      height: 8,
-                      margin: const EdgeInsets.only(right: 6),
-                      decoration: const BoxDecoration(
-                        color: AppColors.primary,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ],
                   Text(
                     group.header,
                     style: TextStyle(
