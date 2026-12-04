@@ -120,22 +120,21 @@ void main() {
     );
 
     testWidgets(
-      'Supports minimized 80dp sidebar and 1024x768 compact desktop without overflow',
+      'Supports 80dp icon rail sidebar and 1024x768 compact desktop without overflow',
       (tester) async {
         await pumpDesktopHomeProfile(tester, size: const Size(1024, 768));
 
         expect(find.byKey(const Key('desktop_profile_settings_view')),
             findsOneWidget);
+        expect(tester.getSize(find.byType(DesktopSidebar)).width, 80.0);
         expect(tester.takeException(), isNull);
 
-        // Collapse sidebar to 80dp
         await tester.tap(
           find.byKey(const ValueKey('desktop_sidebar_collapse_btn')),
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('desktop_profile_settings_view')),
-            findsOneWidget);
+        expect(tester.getSize(find.byType(DesktopSidebar)).width, 240.0);
         expect(tester.takeException(), isNull);
       },
     );
@@ -169,9 +168,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final sidebarProfile = find.descendant(
-          of: find.byType(DesktopSidebar),
-          matching: find.text('Hi Yoga Perkasa Didik'),
+        final sidebarProfile = find.byKey(
+          const ValueKey('desktop_sidebar_profile_btn'),
         );
         expect(sidebarProfile, findsOneWidget);
         await tester.tap(sidebarProfile);

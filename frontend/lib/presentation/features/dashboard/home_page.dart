@@ -44,10 +44,8 @@ import '../team/team_list_page.dart';
 import '../team/widgets/desktop/desktop_group_directory_view.dart';
 import '../team/widgets/desktop/desktop_team_task_modal.dart';
 import 'models/dashboard_models.dart';
-import 'widgets/desktop/desktop_hero_focus_card.dart';
-import 'widgets/desktop/desktop_ongoing_tasks_section.dart';
+import 'widgets/desktop/desktop_home_three_pane_view.dart';
 import 'widgets/desktop/desktop_sidebar.dart';
-import 'widgets/desktop/desktop_stats_panel.dart';
 import 'widgets/desktop/desktop_top_header.dart';
 import 'widgets/home_categories_section.dart';
 import 'widgets/home_header.dart';
@@ -87,7 +85,7 @@ class _HomePageState extends State<HomePage> {
       GlobalKey<DashboardTeamPageState>();
   String _selectedTeamCode = '7X29';
   String? _currentUserId;
-  bool _isSidebarCollapsed = false;
+  bool _isSidebarCollapsed = true;
   bool _isDesktopAddTaskPanelOpen = false;
   bool _isDesktopSchedulePanelOpen = false;
   bool _isDesktopAddCoursePanelOpen = false;
@@ -1502,129 +1500,35 @@ class _HomePageState extends State<HomePage> {
     }
 
     // Apply category / custom tag + desktop search filters
-    var filteredTasks = _applyCategoryFilter(
-      activeTasks,
-      _selectedCategory,
-      _selectedTagFilters,
+    final completedTasks = _tasks.where((t) => t.isCompleted).toList();
+
+    return _wrapWithPersonalTaskSlideDrawer(
+      DesktopHomeThreePaneView(
+        key: const ValueKey('desktop_home_three_pane_view'),
+        activeTasks: activeTasks,
+        completedTasks: completedTasks,
+        searchQuery: _desktopSearchQuery,
+        selectedCategory: _selectedCategory,
+        selectedTags: _selectedTagFilters,
+        fallbackSchedule: _schedules.first,
+        onCategorySelected: _onCategorySelected,
+        onSelectedTagsChanged: (tags) {
+          setState(() => _selectedTagFilters = tags);
+        },
+        onAddTaskTap: _openCreateTask,
+        onEditTask: _openEditTask,
+        canEditTask: _canEditHomeTask,
+        onToggleComplete: _handleTaskCompleted,
+        onScheduleSeeAllTap: () => _onTabSelected(3),
+        onSmartPriorityTap: () => _onTabSelected(5),
+        onClearFilterTap: () {
+          setState(() {
+            _selectedCategory = 'All';
+            _selectedTagFilters = const [];
+            _desktopSearchQuery = '';
+          });
+        },
+      ),
     );
-
-    final query = _desktopSearchQuery.trim().toLowerCase();
-    if (query.isNotEmpty) {
-      filteredTasks = filteredTasks.where((t) {
-        return t.title.toLowerCase().contains(query) ||
-            (t.subtitle?.toLowerCase().contains(query) ?? false) ||
-            t.course.toLowerCase().contains(query) ||
-            t.tags.any((tag) => tag.label.toLowerCase().contains(query));
-      }).toList();
-    }
-
-    final featuredTask = activeTasks.isNotEmpty ? activeTasks.first : null;
-
-    // Compute live KPI metrics
-    final progressItems = activeTasks.where((t) => t.progress != null).toList();
-    final avgProgress = progressItems.isEmpty
-        ? 57
-        : ((progressItems.fold<double>(0, (sum, t) => sum + t.progress!) /
-                    progressItems.length) *
-                100)
-            .round();
-    final urgentCount = activeTasks.where((t) {
-      if (t.isUrgent) return true;
-      final days = int.tryParse(t.dueBadge.replaceAll(RegExp(r'[^0-9]'), ''));
-      return days != null && days < 6;
-    }).length;
-    final collegeCount = activeTasks.where((t) => t.isCollegeTask).length;
-    final personalCount = activeTasks.where((t) => !t.isCollegeTask).length;
-    final teamCount = activeTasks.where((t) => t.isTeamTask).length;
-
-    final leftOverviewColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (featuredTask != null) ...[
-          DesktopHeroFocusCard(
-            featuredTask: featuredTask,
-            onContinueTap: () => _openEditTask(featuredTask),
-          ),
-          const SizedBox(height: 24),
-        ],
-        DesktopOngoingTasksSection(
-          tasks: filteredTasks,
-          totalPendingCount: totalPendingCount,
-          collegeCount: collegeCount,
-          personalCount: personalCount,
-          teamCount: teamCount,
-          usedTagLabels: activeTasks
-              .expand((t) => t.tags.map((tag) => tag.label.trim().toLowerCase()))
-              .toSet(),
-          selectedCategory: _selectedCategory,
-          selectedTags: _selectedTagFilters,
-          onCategorySelected: _onCategorySelected,
-          onSelectedTagsChanged: (tags) {
-            setState(() => _selectedTagFilters = tags);
-          },
-          onSeeAllTap: () => _onTabSelected(1),
-          onTaskTap: _openEditTask,
-          canEditTask: _canEditHomeTask,
-          onTaskToggleComplete: _handleTaskCompleted,
-          onClearFilterTap: () {
-            setState(() {
-              _selectedCategory = 'All';
-              _selectedTagFilters = const [];
-              _desktopSearchQuery = '';
-            });
-          },
-        ),
-      ],
-    );
-
-    final statsPanel = DesktopStatsPanel(
-      fallbackSchedule: _schedules.first,
-      avgProgressPercent: avgProgress,
-      pendingCount: totalPendingCount,
-      completedCount: completedCount,
-      urgentDeadlineCount: urgentCount,
-      collegeTaskCount: collegeCount,
-      personalTaskCount: personalCount,
-      onScheduleSeeAllTap: () => _onTabSelected(3),
-      onEditSchedule: _openEditSchedule,
-      onToggleScheduleAlert: _toggleScheduleAlert,
-      onSmartPriorityTap: () => _onTabSelected(5),
-    );
-
-    final dashboardOverviewContent = LayoutBuilder(
-      builder: (context, constraints) {
-        final sideBySide = constraints.maxWidth >= 900.0;
-        final statsWidth = constraints.maxWidth >= 1120 ? 350.0 : 310.0;
-
-        return SingleChildScrollView(
-          key: const ValueKey('desktop_homepage_scroll'),
-          padding: EdgeInsets.fromLTRB(
-            context.rSpacing(28),
-            context.rSpacing(22),
-            context.rSpacing(28),
-            context.rSpacing(28),
-          ),
-          child: sideBySide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: leftOverviewColumn),
-                    const SizedBox(width: 24),
-                    SizedBox(width: statsWidth, child: statsPanel),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    leftOverviewColumn,
-                    const SizedBox(height: 24),
-                    statsPanel,
-                  ],
-                ),
-        );
-      },
-    );
-
-    return _wrapWithPersonalTaskSlideDrawer(dashboardOverviewContent);
   }
 }
