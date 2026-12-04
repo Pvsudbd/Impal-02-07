@@ -131,7 +131,9 @@ class ScheduleRepository {
         await _persist();
       }
     } catch (e) {
-      debugPrint('[SCHEDULE_REPO] fetchSchedulesFromApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[SCHEDULE_REPO] fetchSchedulesFromApi error: $e');
+      }
     }
   }
 
@@ -276,7 +278,9 @@ class ScheduleRepository {
           try {
             await TeamTaskRepository().addMeeting(resolvedItem.teamName!, resolvedItem);
           } catch (e) {
-            debugPrint('[SCHEDULE_REPO] addSchedule delegate error: $e');
+            if (kDebugMode) {
+              debugPrint('[SCHEDULE_REPO] addSchedule delegate error: $e');
+            }
           }
         }
         return null;
@@ -290,7 +294,9 @@ class ScheduleRepository {
         'Failed to sync schedule with server.',
       );
     } catch (e) {
-      debugPrint('[SCHEDULE_REPO] addSchedule API error: $e');
+      if (kDebugMode) {
+        debugPrint('[SCHEDULE_REPO] addSchedule API error: $e');
+      }
       schedulesNotifier.value = previousList;
       await _persist();
       return 'Unable to connect to server. Changes were reverted.';
@@ -337,7 +343,9 @@ class ScheduleRepository {
       try {
         await TeamTaskRepository().updateMeeting(item.teamName!, item);
       } catch (e) {
-        debugPrint('[SCHEDULE_REPO] updateSchedule team meeting error: $e');
+        if (kDebugMode) {
+          debugPrint('[SCHEDULE_REPO] updateSchedule team meeting error: $e');
+        }
       }
       if (item.id.startsWith('meeting_')) {
         return null;
@@ -424,7 +432,9 @@ class ScheduleRepository {
         'Failed to update schedule on server.',
       );
     } catch (e) {
-      debugPrint('[SCHEDULE_REPO] updateSchedule API error: $e');
+      if (kDebugMode) {
+        debugPrint('[SCHEDULE_REPO] updateSchedule API error: $e');
+      }
       if (isTeamMeeting) {
         return null;
       }
@@ -456,7 +466,9 @@ class ScheduleRepository {
           try {
             await TeamTaskRepository().deleteMeeting(targetTeam, id);
           } catch (e) {
-            debugPrint('[SCHEDULE_REPO] deleteMeeting delegate error: $e');
+            if (kDebugMode) {
+              debugPrint('[SCHEDULE_REPO] deleteMeeting delegate error: $e');
+            }
           }
         }
         return null;
@@ -469,7 +481,9 @@ class ScheduleRepository {
         'Failed to delete schedule on server.',
       );
     } catch (e) {
-      debugPrint('[SCHEDULE_REPO] deleteSchedule API error: $e');
+      if (kDebugMode) {
+        debugPrint('[SCHEDULE_REPO] deleteSchedule API error: $e');
+      }
       schedulesNotifier.value = previousList;
       await _persist();
       return 'Unable to connect to server. Changes were reverted.';

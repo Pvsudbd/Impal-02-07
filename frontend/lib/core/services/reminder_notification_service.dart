@@ -102,7 +102,9 @@ class ReminderNotificationService {
       await _localPlugin.initialize(initSettings);
       _pluginReady = true;
     } catch (e) {
-      debugPrint('[REMINDER_SERVICE] Local notification init skipped: $e');
+      if (kDebugMode) {
+        debugPrint('[REMINDER_SERVICE] Local notification init skipped: $e');
+      }
       _pluginReady = false;
     }
   }
@@ -588,7 +590,9 @@ class ReminderNotificationService {
       );
       await _localPlugin.show(id, title, body, details);
     } catch (e) {
-      debugPrint('[REMINDER_SERVICE] _showOsNotification error: $e');
+      if (kDebugMode) {
+        debugPrint('[REMINDER_SERVICE] _showOsNotification error: $e');
+      }
     }
   }
 }

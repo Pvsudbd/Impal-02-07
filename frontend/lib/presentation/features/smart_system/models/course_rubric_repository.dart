@@ -250,7 +250,9 @@ class CourseRubricRepository extends ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint('[COURSE_REPO] fetchCoursesFromApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[COURSE_REPO] fetchCoursesFromApi error: $e');
+      }
     }
   }
 
@@ -597,7 +599,9 @@ class CourseRubricRepository extends ChangeNotifier {
           id = serverId;
         }
       } catch (e) {
-        debugPrint('[COURSE_REPO] addCourse error: $e');
+        if (kDebugMode) {
+          debugPrint('[COURSE_REPO] addCourse error: $e');
+        }
         return const RubricMutationResult.error(
           'Could not connect to server to save course.',
         );
@@ -662,7 +666,9 @@ class CourseRubricRepository extends ChangeNotifier {
           );
         }
       } catch (e) {
-        debugPrint('[COURSE_REPO] updateCourse error: $e');
+        if (kDebugMode) {
+          debugPrint('[COURSE_REPO] updateCourse error: $e');
+        }
         return const RubricMutationResult.error(
           'Could not connect to server to update course.',
         );
@@ -689,11 +695,15 @@ class CourseRubricRepository extends ChangeNotifier {
       try {
         final res = await ApiClient.delete('/api/courses/$courseId', token: token);
         if (res['status'] != 'success') {
-          debugPrint('[COURSE_REPO] deleteCourse rejected: ${res['message']}');
+          if (kDebugMode) {
+            debugPrint('[COURSE_REPO] deleteCourse rejected: ${res['message']}');
+          }
           return;
         }
       } catch (e) {
-        debugPrint('[COURSE_REPO] deleteCourse error: $e');
+        if (kDebugMode) {
+          debugPrint('[COURSE_REPO] deleteCourse error: $e');
+        }
         return;
       }
     }
@@ -918,7 +928,9 @@ class CourseRubricRepository extends ChangeNotifier {
         );
       }
     } catch (e) {
-      debugPrint('[RUBRIC_REPO] assignComponentToTeam remote sync error: $e');
+      if (kDebugMode) {
+        debugPrint('[RUBRIC_REPO] assignComponentToTeam remote sync error: $e');
+      }
     }
     return const RubricMutationResult.ok();
   }

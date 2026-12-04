@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
@@ -742,7 +743,9 @@ class UserProfileRepository with ChangeNotifier {
 
       notifyListeners();
     } catch (e) {
-      debugPrint('[PROFILE_REPO] _loadLocalProfile: $e');
+      if (kDebugMode) {
+        debugPrint('[PROFILE_REPO] _loadLocalProfile: $e');
+      }
     }
   }
 
@@ -830,7 +833,9 @@ class UserProfileRepository with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      debugPrint('[PROFILE_REPO] fetchProfileFromApi: $e');
+      if (kDebugMode) {
+        debugPrint('[PROFILE_REPO] fetchProfileFromApi: $e');
+      }
     }
   }
 
@@ -872,7 +877,9 @@ class UserProfileRepository with ChangeNotifier {
       }
       await prefs.setBool(_prefsDirtyKey, !isSynced);
     } catch (e) {
-      debugPrint('[PROFILE_REPO] _saveLocalPreferences: $e');
+      if (kDebugMode) {
+        debugPrint('[PROFILE_REPO] _saveLocalPreferences: $e');
+      }
     }
   }
 
@@ -901,7 +908,9 @@ class UserProfileRepository with ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint('[PROFILE_REPO] _syncPreferencesToBackend error: $e');
+      if (kDebugMode) {
+        debugPrint('[PROFILE_REPO] _syncPreferencesToBackend error: $e');
+      }
     }
   }
 
@@ -948,7 +957,9 @@ class UserProfileRepository with ChangeNotifier {
         token: token,
       );
     } catch (e) {
-      debugPrint('[PROFILE_REPO] _syncToBackend error: $e');
+      if (kDebugMode) {
+        debugPrint('[PROFILE_REPO] _syncToBackend error: $e');
+      }
     }
   }
 

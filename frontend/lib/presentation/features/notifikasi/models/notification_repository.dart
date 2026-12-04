@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
@@ -227,7 +228,9 @@ class NotificationRepository extends ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint('[NOTIF_REPO] fetchFromApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[NOTIF_REPO] fetchFromApi error: $e');
+      }
     }
   }
 
@@ -292,7 +295,9 @@ class NotificationRepository extends ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint('[NOTIF_REPO] recordReminder sync error: $e');
+      if (kDebugMode) {
+        debugPrint('[NOTIF_REPO] recordReminder sync error: $e');
+      }
     }
   }
 
@@ -313,7 +318,9 @@ class NotificationRepository extends ChangeNotifier {
       if (token == null || token.isEmpty) return;
       await ApiClient.patch('/api/notifications/$id/read', {}, token: token);
     } catch (e) {
-      debugPrint('[NOTIF_REPO] _syncMarkRead error: $e');
+      if (kDebugMode) {
+        debugPrint('[NOTIF_REPO] _syncMarkRead error: $e');
+      }
     }
   }
 
@@ -338,7 +345,9 @@ class NotificationRepository extends ChangeNotifier {
       if (token == null || token.isEmpty) return;
       await ApiClient.patch('/api/notifications/read-all', {}, token: token);
     } catch (e) {
-      debugPrint('[NOTIF_REPO] _syncMarkAllRead error: $e');
+      if (kDebugMode) {
+        debugPrint('[NOTIF_REPO] _syncMarkAllRead error: $e');
+      }
     }
   }
 

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
@@ -361,7 +362,9 @@ class TeamTaskRepository with ChangeNotifier {
         return fetched;
       }
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] fetchMeetingsFromApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] fetchMeetingsFromApi error: $e');
+      }
     }
     return getMeetings(teamCode);
   }
@@ -410,7 +413,9 @@ class TeamTaskRepository with ChangeNotifier {
           token: token,
         );
       } catch (e) {
-        debugPrint('[TEAM_TASK_REPO] addMeeting API error: $e');
+        if (kDebugMode) {
+          debugPrint('[TEAM_TASK_REPO] addMeeting API error: $e');
+        }
       }
     }
   }
@@ -494,7 +499,9 @@ class TeamTaskRepository with ChangeNotifier {
           token: token,
         );
       } catch (e) {
-        debugPrint('[TEAM_TASK_REPO] updateMeeting API error: $e');
+        if (kDebugMode) {
+          debugPrint('[TEAM_TASK_REPO] updateMeeting API error: $e');
+        }
       }
     }
   }
@@ -517,7 +524,9 @@ class TeamTaskRepository with ChangeNotifier {
           token: token,
         );
       } catch (e) {
-        debugPrint('[TEAM_TASK_REPO] deleteMeeting API error: $e');
+        if (kDebugMode) {
+          debugPrint('[TEAM_TASK_REPO] deleteMeeting API error: $e');
+        }
       }
     }
   }
@@ -624,7 +633,9 @@ class TeamTaskRepository with ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] _saveMilestonesToLocal error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] _saveMilestonesToLocal error: $e');
+      }
     }
   }
 
@@ -659,7 +670,9 @@ class TeamTaskRepository with ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] _loadMilestonesFromLocal error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] _loadMilestonesFromLocal error: $e');
+      }
     }
   }
 
@@ -741,7 +754,9 @@ class TeamTaskRepository with ChangeNotifier {
         return fetched;
       }
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] fetchTasksFromApi error (offline fallback active): $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] fetchTasksFromApi error (offline fallback active): $e');
+      }
     }
 
     return List.unmodifiable(_teamTasks[teamCode] ?? []);
@@ -807,7 +822,9 @@ class TeamTaskRepository with ChangeNotifier {
         return fetched;
       }
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] fetchMilestonesFromApi error (offline fallback active): $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] fetchMilestonesFromApi error (offline fallback active): $e');
+      }
     }
 
     return getMilestones(teamCode);
@@ -890,7 +907,9 @@ class TeamTaskRepository with ChangeNotifier {
         token: token,
       );
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] _pushCreateMilestone error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] _pushCreateMilestone error: $e');
+      }
     }
   }
 
@@ -934,7 +953,9 @@ class TeamTaskRepository with ChangeNotifier {
         token: token,
       );
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] _pushUpdateMilestone error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] _pushUpdateMilestone error: $e');
+      }
     }
   }
 
@@ -1022,7 +1043,9 @@ class TeamTaskRepository with ChangeNotifier {
         token: token,
       );
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] _pushDeleteMilestone error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] _pushDeleteMilestone error: $e');
+      }
     }
   }
 
@@ -1118,7 +1141,9 @@ class TeamTaskRepository with ChangeNotifier {
             'You do not have permission to create or assign team tasks.';
       }
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] _pushCreateTask error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] _pushCreateTask error: $e');
+      }
     }
   }
 
@@ -1164,7 +1189,9 @@ class TeamTaskRepository with ChangeNotifier {
             'You do not have permission to edit team tasks.';
       }
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] _pushUpdateTask error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] _pushUpdateTask error: $e');
+      }
     }
   }
 
@@ -1180,7 +1207,9 @@ class TeamTaskRepository with ChangeNotifier {
         token: token,
       );
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] _pushDeleteTask error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] _pushDeleteTask error: $e');
+      }
     }
   }
 
@@ -1203,7 +1232,9 @@ class TeamTaskRepository with ChangeNotifier {
         );
       }
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] _pushToggleTask error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] _pushToggleTask error: $e');
+      }
     }
   }
 
@@ -1222,7 +1253,9 @@ class TeamTaskRepository with ChangeNotifier {
         token: token,
       );
     } catch (e) {
-      debugPrint('[TEAM_TASK_REPO] _pushSetTaskMilestone error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_TASK_REPO] _pushSetTaskMilestone error: $e');
+      }
     }
   }
 

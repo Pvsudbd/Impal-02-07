@@ -315,7 +315,9 @@ class TaskTagRepository extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      debugPrint('[TAG_REPO] fetchTagsFromApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TAG_REPO] fetchTagsFromApi error: $e');
+      }
     }
   }
 
@@ -456,7 +458,9 @@ class TaskTagRepository extends ChangeNotifier {
         await _persistSharedPrefs();
       }
     } catch (e) {
-      debugPrint('[TAG_REPO] _pushCreateTag error: $e');
+      if (kDebugMode) {
+        debugPrint('[TAG_REPO] _pushCreateTag error: $e');
+      }
     }
   }
 
@@ -475,7 +479,9 @@ class TaskTagRepository extends ChangeNotifier {
       try {
         await ApiClient.delete('/api/tags/${Uri.encodeComponent(id)}', token: token);
       } catch (e) {
-        debugPrint('[TAG_REPO] deleteTag API error: $e');
+        if (kDebugMode) {
+          debugPrint('[TAG_REPO] deleteTag API error: $e');
+        }
       }
     }
   }

@@ -180,7 +180,9 @@ class TeamRepository {
         }
       }
     } catch (e) {
-      debugPrint('[TEAM_REPO] fetchTeamsFromApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_REPO] fetchTeamsFromApi error: $e');
+      }
     }
   }
 
@@ -427,7 +429,9 @@ class TeamRepository {
           }
         }
       } catch (e) {
-        debugPrint('[TEAM_REPO] fetchGroupMembers error: $e');
+        if (kDebugMode) {
+          debugPrint('[TEAM_REPO] fetchGroupMembers error: $e');
+        }
       }
     }
 
@@ -497,7 +501,9 @@ class TeamRepository {
           return false;
         }
       } catch (e) {
-        debugPrint('[TEAM_REPO] kickMember error: $e');
+        if (kDebugMode) {
+          debugPrint('[TEAM_REPO] kickMember error: $e');
+        }
         return false;
       }
     }
@@ -541,7 +547,9 @@ class TeamRepository {
           return null;
         }
       } catch (e) {
-        debugPrint('[TEAM_REPO] updateMemberPermissions error: $e');
+        if (kDebugMode) {
+          debugPrint('[TEAM_REPO] updateMemberPermissions error: $e');
+        }
         return null;
       }
     }
@@ -787,7 +795,9 @@ class TeamRepository {
       }
       return null;
     } catch (e) {
-      debugPrint('[TEAM_REPO] lookupTeamByCodeApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_REPO] lookupTeamByCodeApi error: $e');
+      }
       return null;
     }
   }
@@ -824,7 +834,9 @@ class TeamRepository {
 
       return res;
     } catch (e) {
-      debugPrint('[TEAM_REPO] joinTeamApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_REPO] joinTeamApi error: $e');
+      }
       return {
         'status': 'error',
         'message': 'Failed to connect to server: $e',
@@ -869,7 +881,9 @@ class TeamRepository {
 
       return res;
     } catch (e) {
-      debugPrint('[TEAM_REPO] createTeamApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_REPO] createTeamApi error: $e');
+      }
       return {
         'status': 'error',
         'message': 'Failed to connect to server: $e',
@@ -921,7 +935,9 @@ class TeamRepository {
       }
       return res;
     } catch (e) {
-      debugPrint('[TEAM_REPO] updateGroupInfoApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_REPO] updateGroupInfoApi error: $e');
+      }
       return {
         'status': 'error',
         'message': 'Failed to update group settings: $e',
@@ -957,7 +973,9 @@ class TeamRepository {
       }
       return res;
     } catch (e) {
-      debugPrint('[TEAM_REPO] leaveGroupApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_REPO] leaveGroupApi error: $e');
+      }
       return {
         'status': 'error',
         'message': 'Failed to leave group: $e',
@@ -993,7 +1011,9 @@ class TeamRepository {
       }
       return res;
     } catch (e) {
-      debugPrint('[TEAM_REPO] disbandGroupApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TEAM_REPO] disbandGroupApi error: $e');
+      }
       return {
         'status': 'error',
         'message': 'Failed to disband group: $e',

@@ -126,12 +126,12 @@ Daftar optimasi khusus **Mobile (Android & iOS)** hasil audit statis seluruh cod
 
 ## Fase 4 — Ukuran APK, Dead Code, Android Build & Production Logging
 
-- [ ] **16. Bersihkan skema Isar DB yang tidak terpakai**
+- [x] **16. Bersihkan skema Isar DB yang tidak terpakai**
   - **Lokasi:** `lib/data/local/isar_service_io.dart` (baris 47–60) & `lib/data/local/collections/*.dart`
   - **Masalah:** `Isar.open()` memuat 7 koleksi (~14.000 baris `.g.dart`), padahal 5 koleksi (`Task`, `Agenda`, `Course`, `TodoItem`, `Group`) memiliki **0 pemanggil** di luar `data/local/`. Hanya `TagCollection` dan `UserCollection.preferencesJson` yang dipakai (dan keduanya sudah punya fallback `SharedPreferences`).
   - **Optimasi:** Hapus 5 koleksi yang tidak digunakan (atau konsolidasi ke satu mekanisme penyimpanan lokal jika Isar belum digunakan untuk offline-first penuh) guna mempercepat startup `Isar.open()`, waktu kompilasi, dan memangkas ukuran APK (`isar_flutter_libs`).
 
-- [ ] **17. Hapus dependency tidak terpakai, aktifkan R8 Shrinking Android, bundle font Inter lokal & guard `debugPrint`**
+- [x] **17. Hapus dependency tidak terpakai, aktifkan R8 Shrinking Android, bundle font Inter lokal & guard `debugPrint`**
   - **Dependency:** Hapus `flutter_localizations` di `pubspec.yaml` (baris 13–14) karena memiliki **0 import** di `lib/`.
   - **Android Release Build:** Aktifkan `isMinifyEnabled = true` dan `isShrinkResources = true` pada `buildTypes.release` di `android/app/build.gradle.kts` (baris 32–38).
   - **Local Font:** Daftarkan file font `Inter` (`Regular`, `Medium`, `SemiBold`, `Bold`, `ExtraBold`) di `assets/fonts/` dan `pubspec.yaml` agar render teks di mobile langsung konsisten (0ms, tanpa fallback font sistem).
@@ -141,6 +141,6 @@ Daftar optimasi khusus **Mobile (Android & iOS)** hasil audit statis seluruh cod
 
 ## Kriteria Verifikasi Setelah Implementasi
 
-- [ ] `flutter analyze` → **0 Error, 0 Warning**
+- [x] `flutter analyze` → **0 Error, 0 Warning**
 - [ ] `flutter test` → seluruh unit & widget test lulus tanpa regresi UI/UX
 - [ ] Uji manual pada viewport sempit (`320–360 dp`) dan standar (`390 dp`) → **0 overflow**, animasi 60 FPS halus di mode profile/release

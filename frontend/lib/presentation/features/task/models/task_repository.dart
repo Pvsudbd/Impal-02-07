@@ -76,14 +76,20 @@ class TaskRepository with ChangeNotifier {
   Future<void> _performFetchTasksFromApi() async {
     final token = await _getToken();
     if (token == null || token.isEmpty) {
-      debugPrint('[TASK_REPO] fetchTasksFromApi: No token found, keeping local data.');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] fetchTasksFromApi: No token found, keeping local data.');
+      }
       return;
     }
 
     try {
-      debugPrint('[TASK_REPO] fetchTasksFromApi: Calling GET /api/task');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] fetchTasksFromApi: Calling GET /api/task');
+      }
       final res = await ApiClient.get('/api/task', token: token);
-      debugPrint('[TASK_REPO] fetchTasksFromApi response: status=${res['status']}, count=${res['count']}');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] fetchTasksFromApi response: status=${res['status']}, count=${res['count']}');
+      }
       if (res['status'] == 'success' && res['data'] is List) {
         _lastFetchedAt = DateTime.now();
         final List<dynamic> raw = res['data'];
@@ -97,7 +103,9 @@ class TaskRepository with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      debugPrint('[TASK_REPO] fetchTasksFromApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] fetchTasksFromApi error: $e');
+      }
     }
   }
 
@@ -120,7 +128,9 @@ class TaskRepository with ChangeNotifier {
   Future<TaskItemModel?> createTaskApi(TaskItemModel task) async {
     final token = await _getToken();
     if (token == null || token.isEmpty) {
-      debugPrint('[TASK_REPO] No auth token found! User must log in.');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] No auth token found! User must log in.');
+      }
       throw Exception('Session token not found. Please sign in again.');
     }
 
@@ -145,11 +155,15 @@ class TaskRepository with ChangeNotifier {
         return created;
       } else {
         final msg = res['message']?.toString() ?? 'Server failed to save task';
-        debugPrint('[TASK_REPO] Server rejected task: $msg');
+        if (kDebugMode) {
+          debugPrint('[TASK_REPO] Server rejected task: $msg');
+        }
         throw Exception(msg);
       }
     } catch (e) {
-      debugPrint('[TASK_REPO] createTaskApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] createTaskApi error: $e');
+      }
       rethrow;
     }
   }
@@ -184,7 +198,9 @@ class TaskRepository with ChangeNotifier {
           throw Exception(res['message']?.toString() ?? 'Failed to update task');
         }
       } catch (e) {
-        debugPrint('[TASK_REPO] updateTaskApi error: $e');
+        if (kDebugMode) {
+          debugPrint('[TASK_REPO] updateTaskApi error: $e');
+        }
         rethrow;
       }
     }
@@ -217,7 +233,9 @@ class TaskRepository with ChangeNotifier {
           throw Exception(res['message']?.toString() ?? 'Failed to delete task');
         }
       } catch (e) {
-        debugPrint('[TASK_REPO] deleteTaskApi error: $e');
+        if (kDebugMode) {
+          debugPrint('[TASK_REPO] deleteTaskApi error: $e');
+        }
         rethrow;
       }
     }
@@ -240,7 +258,9 @@ class TaskRepository with ChangeNotifier {
         try {
           await ApiClient.put('/api/task/$id/toggle', {}, token: token);
         } catch (e) {
-          debugPrint('[TASK_REPO] toggleTaskCompletion error: $e');
+          if (kDebugMode) {
+            debugPrint('[TASK_REPO] toggleTaskCompletion error: $e');
+          }
         }
       }
     }
