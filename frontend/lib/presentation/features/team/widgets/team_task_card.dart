@@ -3,6 +3,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/task_accordion_reveal.dart';
 import '../../../../core/widgets/task_card_tag_list.dart';
+import '../../../../core/widgets/task_card_title.dart';
 import '../../../../core/widgets/task_swipe_reveal_action.dart';
 import '../../task/models/task_item_model.dart';
 import '../models/team_member_model.dart';
@@ -19,6 +20,12 @@ class TeamTaskCard extends StatefulWidget {
   final bool isAssignedToCurrentUser;
   final bool enablePeekHint;
   final bool isInitiallyExpanded;
+  final bool enableSwipe;
+  final bool enableAccordion;
+  final bool showCompletionCheckbox;
+  final bool showPriorityStrip;
+  final bool showAssignedTo;
+  final String? teamNameSuffix;
 
   const TeamTaskCard({
     super.key,
@@ -29,6 +36,12 @@ class TeamTaskCard extends StatefulWidget {
     this.isAssignedToCurrentUser = true,
     this.enablePeekHint = false,
     this.isInitiallyExpanded = false,
+    this.enableSwipe = true,
+    this.enableAccordion = true,
+    this.showCompletionCheckbox = false,
+    this.showPriorityStrip = false,
+    this.showAssignedTo = true,
+    this.teamNameSuffix,
   });
 
   @override
@@ -171,36 +184,99 @@ class _TeamTaskCardState extends State<TeamTaskCard>
     final cardBody = Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: toggleAccordion,
+        onTap: widget.enableAccordion ? toggleAccordion : null,
         borderRadius: BorderRadius.circular(16),
         splashColor: Colors.transparent,
         highlightColor: Colors.transparent,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // Title + Priority Tag
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Text(
-                      task.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: task.isDone ? const Color(0xFF7E8696) : Colors.white,
-                        decoration: task.isDone ? TextDecoration.lineThrough : null,
-                        decorationColor: const Color(0xFF7E8696),
-                        fontSize: context.rFont(14.5, min: 13, max: 16),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
+              if (widget.showPriorityStrip) ...[
+                Container(
+                  width: 3,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: priorityColor,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              if (widget.showCompletionCheckbox) ...[
+                MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onToggleCompletion,
+                    child: Container(
+                      width: 18,
+                      height: 18,
+                      decoration: BoxDecoration(
+                        color: task.isDone
+                            ? priorityColor
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(5),
+                        border: Border.all(
+                          color: priorityColor,
+                          width: 1.8,
+                        ),
                       ),
+                      child: task.isDone
+                          ? Icon(
+                              Icons.check_rounded,
+                              size: 13,
+                              color: priorityColor.computeLuminance() > 0.5
+                                  ? const Color(0xFF1F2937)
+                                  : Colors.white,
+                            )
+                          : null,
                     ),
                   ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Title + Priority Tag
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: widget.showAssignedTo &&
+                                  widget.teamNameSuffix != null &&
+                                  widget.teamNameSuffix!.trim().isNotEmpty
+                              ? TaskCardTitle(
+                                  title: task.title,
+                                  teamName: widget.teamNameSuffix,
+                                  isTeamTask: true,
+                                  isCompleted: task.isDone,
+                                )
+                              : Text(
+                                  task.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: task.isDone
+                                        ? const Color(0xFF7E8696)
+                                        : Colors.white,
+                                    decoration: task.isDone
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                    decorationColor: const Color(0xFF7E8696),
+                                    fontSize:
+                                        context.rFont(14.5, min: 13, max: 16),
+                                    fontFamily: 'Inter',
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                  ),
+                                ),
+                        ),
                   const SizedBox(width: 8),
                   Row(
                     mainAxisSize: MainAxisSize.min,
@@ -256,61 +332,219 @@ class _TeamTaskCardState extends State<TeamTaskCard>
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-
-              // "Assign to:" + Profile avatars on left & Deadline/Time on right
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
+                    // "Assign to:" + Profile avatars on left & Deadline/Time on right
+                    // (On Desktop with showAssignedTo == false: team name + tags (+N) on left, dd/mm/yyyy on right)
+                    if (!widget.showAssignedTo) ...[
+                      if ((widget.teamNameSuffix != null &&
+                              widget.teamNameSuffix!.trim().isNotEmpty) ||
+                          task.tags.isNotEmpty ||
+                          task.deadline != null) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            Text(
-                              'Assign to:',
-                              style: TextStyle(
-                                color: task.isDone ? const Color(0xFF6B7280) : AppColors.textMuted,
-                                fontSize: context.rFont(11, min: 10, max: 12),
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w500,
+                            Expanded(
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (widget.teamNameSuffix != null &&
+                                      widget.teamNameSuffix!.trim().isNotEmpty)
+                                    ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 140),
+                                      child: Text(
+                                        widget.teamNameSuffix!.trim(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: AppColors.textMuted,
+                                          fontSize: 11.5,
+                                          fontFamily: 'Inter',
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ...task.tags.take(1).map((tag) {
+                                    final accent =
+                                        tag.backgroundColor.computeLuminance() <
+                                                0.15
+                                            ? (tag.textColor
+                                                        .computeLuminance() >=
+                                                    0.15
+                                                ? tag.textColor
+                                                : Color.lerp(
+                                                    tag.backgroundColor,
+                                                    Colors.white,
+                                                    0.35,
+                                                  )!)
+                                            : tag.backgroundColor;
+                                    return Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 2.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: task.isDone
+                                            ? const Color(0xFF363C48)
+                                            : accent.withValues(alpha: 0.22),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        tag.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: task.isDone
+                                              ? const Color(0xFF8E95A5)
+                                              : accent,
+                                          fontSize: 10.5,
+                                          fontFamily: 'Inter',
+                                          fontWeight: FontWeight.w600,
+                                          letterSpacing: 0.1,
+                                        ),
+                                      ),
+                                    );
+                                  }),
+                                  if (task.tags.length > 1)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.borderSubtle
+                                            .withValues(alpha: 0.5),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        '+${task.tags.length - 1}',
+                                        style: const TextStyle(
+                                          color: AppColors.textMuted,
+                                          fontSize: 10.5,
+                                          fontFamily: 'Inter',
+                                          fontWeight: FontWeight.w600,
+                                          fontFeatures: [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                             const SizedBox(width: 8),
-                            if (isMultiple)
-                              SizedBox(
-                                height: 24,
-                                width: 24.0 + (assignedMembers.length - 1) * 15.0,
-                                child: Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    for (int i = 0; i < assignedMembers.length; i++)
-                                      Positioned(
-                                        left: i * 15.0,
-                                        child: _buildAvatarCircle(
-                                          assignedMembers[i],
-                                          hasOverlapBorder: true,
-                                        ),
-                                      ),
-                                  ],
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 15,
+                                  height: 15,
+                                  decoration: BoxDecoration(
+                                    color: task.isDone
+                                        ? const Color(0xFF363C48)
+                                        : AppColors.primaryAccent
+                                            .withValues(alpha: 0.2),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Icon(
+                                    task.isDone
+                                        ? Icons.check_rounded
+                                        : Icons.access_time_filled_rounded,
+                                    size: 9,
+                                    color: task.isDone
+                                        ? const Color(0xFF8E95A5)
+                                        : AppColors.primaryAccent,
+                                  ),
                                 ),
-                              )
-                            else
-                              _buildAvatarCircle(
-                                assignedMembers.first,
-                                hasOverlapBorder: false,
-                              ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  task.deadline != null
+                                      ? '${task.deadline!.day.toString().padLeft(2, '0')}/${task.deadline!.month.toString().padLeft(2, '0')}/${task.deadline!.year}, ${task.deadline!.hour.toString().padLeft(2, '0')}:${task.deadline!.minute.toString().padLeft(2, '0')} WIB'
+                                      : task.timeRange,
+                                  style: TextStyle(
+                                    color: task.isDone
+                                        ? const Color(0xFF7E8696)
+                                        : AppColors.textMuted,
+                                    fontSize:
+                                        context.rFont(10.5, min: 9.5, max: 12),
+                                    fontFamily: 'Inter',
+                                    fontWeight: FontWeight.w500,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
+                        ),
+                      ],
+                    ] else ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  if (widget.showAssignedTo) ...[
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Assign to:',
+                                style: TextStyle(
+                                  color: task.isDone
+                                      ? const Color(0xFF6B7280)
+                                      : AppColors.textMuted,
+                                  fontSize: context.rFont(11, min: 10, max: 12),
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              if (isMultiple)
+                                SizedBox(
+                                  height: 24,
+                                  width:
+                                      24.0 + (assignedMembers.length - 1) * 15.0,
+                                  child: Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      for (int i = 0;
+                                          i < assignedMembers.length;
+                                          i++)
+                                        Positioned(
+                                          left: i * 15.0,
+                                          child: _buildAvatarCircle(
+                                            assignedMembers[i],
+                                            hasOverlapBorder: true,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                )
+                              else
+                                _buildAvatarCircle(
+                                  assignedMembers.first,
+                                  hasOverlapBorder: false,
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
+                    const SizedBox(width: 8),
+                  ],
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -332,19 +566,27 @@ class _TeamTaskCardState extends State<TeamTaskCard>
                       ),
                       const SizedBox(width: 5),
                       Text(
-                        task.timeRange,
+                        !widget.showAssignedTo && task.deadline != null
+                            ? TaskItemModel.formatDeadlineDateTime(
+                                task.deadline!,
+                              )
+                            : task.timeRange,
                         style: TextStyle(
-                          color: task.isDone ? const Color(0xFF7E8696) : AppColors.textMuted,
+                          color: task.isDone
+                              ? const Color(0xFF7E8696)
+                              : AppColors.textMuted,
                           fontSize: context.rFont(10.5, min: 9.5, max: 12),
                           fontFamily: 'Inter',
                           fontWeight: FontWeight.w500,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
                   ),
                 ],
               ),
-              if (task.tags.isNotEmpty) ...[
+                    ],
+                      if (widget.showAssignedTo && task.tags.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 TaskCardTagList(
                   itemCount: task.tags.length,
@@ -357,15 +599,20 @@ class _TeamTaskCardState extends State<TeamTaskCard>
                   ),
                   itemBuilder: (_, index) {
                     final tag = task.tags[index];
+                    final accent = tag.backgroundColor.computeLuminance() < 0.15
+                        ? (tag.textColor.computeLuminance() >= 0.15
+                            ? tag.textColor
+                            : Color.lerp(tag.backgroundColor, Colors.white, 0.35)!)
+                        : tag.backgroundColor;
                     return Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
+                        horizontal: 9,
                         vertical: 2.5,
                       ),
                       decoration: BoxDecoration(
                         color: task.isDone
                             ? const Color(0xFF363C48)
-                            : tag.backgroundColor,
+                            : accent.withValues(alpha: 0.22),
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
@@ -375,10 +622,11 @@ class _TeamTaskCardState extends State<TeamTaskCard>
                         style: TextStyle(
                           color: task.isDone
                               ? const Color(0xFF8E95A5)
-                              : tag.textColor,
-                          fontSize: 10,
+                              : accent,
+                          fontSize: 10.5,
                           fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.1,
                         ),
                       ),
                     );
@@ -521,6 +769,9 @@ class _TeamTaskCardState extends State<TeamTaskCard>
               ),
             ],
           ),
+              ),
+              ],
+            ),
         ),
       ),
     );
@@ -569,6 +820,10 @@ class _TeamTaskCardState extends State<TeamTaskCard>
         widget.onToggleCompletion != null && widget.isAssignedToCurrentUser;
 
     if (!hasEditAction && !canComplete) {
+      return cardContent;
+    }
+
+    if (!widget.enableSwipe) {
       return cardContent;
     }
 

@@ -1,35 +1,41 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/utils/responsive_context.dart';
+import '../../../../common_widgets/impal_schedule_card.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../../schedule/models/schedule_model.dart';
 import '../../../schedule/models/schedule_repository.dart';
+import '../../../smart_system/models/course_rubric_repository.dart';
 import '../../models/desktop_team_directory_models.dart';
 import '../../models/team_model.dart';
 import '../../models/team_task_model.dart';
 import '../../models/team_task_repository.dart';
-import '../../pop_up_create_meeting.dart';
-import 'desktop_team_directory_card.dart';
-import 'desktop_team_right_panel.dart';
-import 'desktop_team_schedule_banner.dart';
+import '../../pop_up_join_team.dart';
+import '../team_task_card.dart';
 
-/// Desktop 2-column Group Directory (List Kelompok) workspace matching FigCraft
-/// `Desktop - Group Directory (List Kelompok)` (node 5340, 1440×980).
+/// Desktop 2-pane Team List workspace matching Home Page's flat dark-slate
+/// aesthetic (`#282D37` background, `#323846` cards, collapsible Right Pane
+/// with `Today's Schedule` + `Upcoming Team Deadlines` across all teams).
 class DesktopGroupDirectoryView extends StatefulWidget {
   final String searchQuery;
+  final String userName;
+  final String? userId;
   final List<DesktopTeamCardData> teams;
   final ValueChanged<TeamModel> onTeamSelected;
   final ValueChanged<String> onJoinByCode;
+  final VoidCallback? onCreateTeam;
+  final VoidCallback? onOpenJoinDialog;
   final VoidCallback? onOpenScheduleTap;
 
   const DesktopGroupDirectoryView({
     super.key,
     this.searchQuery = '',
+    this.userName = '',
+    this.userId,
     required this.teams,
     required this.onTeamSelected,
     required this.onJoinByCode,
+    this.onCreateTeam,
+    this.onOpenJoinDialog,
     this.onOpenScheduleTap,
   });
 
@@ -39,13 +45,902 @@ class DesktopGroupDirectoryView extends StatefulWidget {
 }
 
 class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
-  TeamDirectoryCategory _selectedCategory = TeamDirectoryCategory.all;
-  final ScheduleRepository _scheduleRepo = ScheduleRepository();
+  final TextEditingController _searchController = TextEditingController();
   final TeamTaskRepository _teamTaskRepo = TeamTaskRepository();
 
-  void _toggleMeetingAlert(ScheduleModel meeting) {
-    final updated = meeting.copyWith(isAlertEnabled: !meeting.isAlertEnabled);
-    _scheduleRepo.updateSchedule(updated);
+  bool _isRightPaneCollapsed = false;
+  TaskPriority? _selectedTaskPriority;
+  String? _selectedTaskTag;
+  String? _resolvedUserId;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController.text = widget.searchQuery;
+    _resolvedUserId = widget.userId;
+    if (_resolvedUserId == null || _resolvedUserId!.isEmpty) {
+      _teamTaskRepo.resolveCurrentUserId().then((id) {
+        if (mounted && id != null && id.isNotEmpty) {
+          setState(() => _resolvedUserId = id);
+        }
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopGroupDirectoryView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.searchQuery != oldWidget.searchQuery &&
+        _searchController.text != widget.searchQuery) {
+      _searchController.text = widget.searchQuery;
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<DesktopTeamCardData> get _filteredTeams {
+    var list = widget.teams;
+
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      list = list.where((t) {
+        return t.name.toLowerCase().contains(query) ||
+            t.subtitle.toLowerCase().contains(query) ||
+            t.badgeLabel.toLowerCase().contains(query) ||
+            t.inviteCode.toLowerCase().contains(query);
+      }).toList();
+    }
+
+    return list;
+  }
+
+  Future<void> _handleJoinPressed() async {
+    if (widget.onOpenJoinDialog != null) {
+      widget.onOpenJoinDialog!();
+      return;
+    }
+    final code = await PopUpJoinTeam.show(context);
+    if (!mounted || code == null) return;
+    widget.onJoinByCode(code);
+  }
+
+  List<TeamTaskModel> _tasksForTeam(DesktopTeamCardData team) {
+    final seenIds = <String>{};
+    final result = <TeamTaskModel>[];
+    for (final candidate in [team.id.trim(), team.inviteCode.trim()]) {
+      if (candidate.isEmpty) continue;
+      for (final task in _teamTaskRepo.getTasks(candidate)) {
+        if (seenIds.add(task.id)) {
+          result.add(task);
+        }
+      }
+    }
+    return result;
+  }
+
+  List<({DesktopTeamCardData team, TeamTaskModel task})>
+      _collectUpcomingDeadlines() {
+    final entries = <({DesktopTeamCardData team, TeamTaskModel task})>[];
+    final seenTaskIds = <String>{};
+    final effectiveUserId = (widget.userId != null && widget.userId!.isNotEmpty)
+        ? widget.userId
+        : _resolvedUserId;
+    final filterByAssignee = widget.userName.trim().isNotEmpty ||
+        (effectiveUserId != null && effectiveUserId.trim().isNotEmpty);
+
+    for (final team in widget.teams) {
+      final tasks = _tasksForTeam(team).where((t) => !t.isDone);
+      for (final task in tasks) {
+        if (task.id.isNotEmpty && !seenTaskIds.add(task.id)) continue;
+        if (filterByAssignee &&
+            !_teamTaskRepo.isTaskAssignedToUser(
+              task,
+              widget.userName,
+              userId: effectiveUserId,
+            )) {
+          continue;
+        }
+        entries.add((team: team, task: task));
+      }
+    }
+    entries.sort((a, b) {
+      final prioCompare =
+          a.task.priority.index.compareTo(b.task.priority.index);
+      if (prioCompare != 0) return prioCompare;
+      final da = a.task.deadline;
+      final db = b.task.deadline;
+      if (da != null && db != null) return da.compareTo(db);
+      if (da != null) return -1;
+      if (db != null) return 1;
+      return 0;
+    });
+    return entries;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = _filteredTeams;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => FocusScope.of(context).unfocus(),
+      child: Container(
+        color: AppColors.bgPrimary,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final rightPaneWidth = (constraints.maxWidth * 0.34).clamp(
+              320.0,
+              430.0,
+            );
+
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Stack(
+                    children: [
+                      _buildMiddleTeamListPane(filtered),
+                      if (_isRightPaneCollapsed)
+                        Positioned(
+                          right: 0,
+                          top: 20,
+                          child: _buildRightPaneEdgeHandle(
+                            protrudeInwardRightPane: false,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  width: _isRightPaneCollapsed ? 0.0 : rightPaneWidth,
+                  clipBehavior: Clip.hardEdge,
+                  decoration: const BoxDecoration(color: AppColors.bgPrimary),
+                  child: _isRightPaneCollapsed
+                      ? const SizedBox.shrink()
+                      : OverflowBox(
+                          alignment: Alignment.topLeft,
+                          minWidth: rightPaneWidth,
+                          maxWidth: rightPaneWidth,
+                          child: Container(
+                            width: rightPaneWidth,
+                            decoration: const BoxDecoration(
+                              color: AppColors.bgPrimary,
+                              border: Border(
+                                left: BorderSide(color: AppColors.borderSubtle),
+                              ),
+                            ),
+                            child: Stack(
+                              children: [
+                                _buildRightOverviewPane(),
+                                Positioned(
+                                  left: 0,
+                                  top: 20,
+                                  child: _buildRightPaneEdgeHandle(
+                                    protrudeInwardRightPane: true,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  String? _resolveAssignedRubricLabel(DesktopTeamCardData team) {
+    final rubricRepo = CourseRubricRepository();
+    final linked = rubricRepo.getLinkedRubricForTeam(
+          teamId: team.id,
+          teamName: team.name,
+        ) ??
+        (team.inviteCode.trim().isNotEmpty
+            ? rubricRepo.getLinkedRubricForTeam(
+                teamId: team.inviteCode.trim(),
+                teamName: team.name,
+              )
+            : null);
+    if (linked == null) return null;
+    final code = linked.course.courseCode.trim();
+    final courseLabel = code.isNotEmpty ? code : linked.course.courseName.trim();
+    final compLabel = linked.component.name.trim();
+    if (courseLabel.isEmpty && compLabel.isEmpty) return null;
+    if (courseLabel.isEmpty) return compLabel;
+    if (compLabel.isEmpty) return courseLabel;
+    return '$courseLabel · $compLabel';
+  }
+
+  Widget _buildMiddleTeamListPane(List<DesktopTeamCardData> teams) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildTopToolbar(),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: Listenable.merge([
+              _teamTaskRepo,
+              CourseRubricRepository(),
+            ]),
+            builder: (context, _) {
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+                children: [
+                  if (teams.isEmpty)
+                    _buildEmptyState()
+                  else
+                    ...teams.map((team) {
+                      final allTeamTasks = _tasksForTeam(team);
+                      final activeTaskCount = allTeamTasks.isNotEmpty
+                          ? allTeamTasks.where((t) => !t.isDone).length
+                          : (team.totalTasks - team.completedTasks)
+                              .clamp(0, 999);
+                      final rubricLabel = _resolveAssignedRubricLabel(team);
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _TeamOptionACard(
+                          team: team,
+                          activeTaskCount: activeTaskCount,
+                          rubricLabel: rubricLabel,
+                          onTap: () => widget.onTeamSelected(team.toTeamModel()),
+                        ),
+                      );
+                    }),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTopToolbar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          const Text(
+            'Team',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 20,
+              fontFamily: 'Inter',
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const Spacer(),
+          SizedBox(
+            width: 210,
+            height: 38,
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppColors.bgCard,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF475569)),
+              ),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontFamily: 'Inter',
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Search teams...',
+                  hintStyle: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 13,
+                    fontFamily: 'Inter',
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: AppColors.textMuted,
+                    size: 17,
+                  ),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: AppColors.textMuted,
+                            size: 15,
+                          ),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {});
+                          },
+                        )
+                      : null,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            height: 38,
+            child: OutlinedButton(
+              key: const ValueKey('desktop_team_join_code_btn'),
+              onPressed: _handleJoinPressed,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: AppColors.bgCard,
+                foregroundColor: const Color(0xFFE2E8F0),
+                side: const BorderSide(color: Color(0xFF475569)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+              child: const Text(
+                'Join Team',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            height: 38,
+            child: ElevatedButton.icon(
+              key: const ValueKey('desktop_team_create_btn'),
+              onPressed: widget.onCreateTeam,
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text(
+                'Create Team',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 24),
+      decoration: BoxDecoration(
+        color: AppColors.bgCard,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF3E4656)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.groups_2_outlined,
+            size: 40,
+            color: AppColors.textMuted,
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'No teams match your search',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 15,
+              fontFamily: 'Inter',
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Create a new study team or join using an invite code.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 12.5,
+              fontFamily: 'Inter',
+            ),
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton(
+            onPressed: () {
+              _searchController.clear();
+              setState(() {});
+            },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: Color(0xFF475569)),
+            ),
+            child: const Text('Reset Search'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRightPaneEdgeHandle({
+    required bool protrudeInwardRightPane,
+  }) {
+    final radius = protrudeInwardRightPane
+        ? const BorderRadius.only(
+            topRight: Radius.circular(6),
+            bottomRight: Radius.circular(6),
+          )
+        : const BorderRadius.only(
+            topLeft: Radius.circular(6),
+            bottomLeft: Radius.circular(6),
+          );
+    const borderSide = BorderSide(
+      color: AppColors.borderSubtle,
+      width: 1,
+    );
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: const ValueKey('desktop_team_right_detail_toggle'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () =>
+            setState(() => _isRightPaneCollapsed = !_isRightPaneCollapsed),
+        child: Container(
+          width: 14,
+          height: 42,
+          decoration: BoxDecoration(
+            color: AppColors.bgPrimary,
+            borderRadius: radius,
+            border: Border(
+              top: borderSide,
+              bottom: borderSide,
+              right: protrudeInwardRightPane ? borderSide : BorderSide.none,
+              left: protrudeInwardRightPane ? BorderSide.none : borderSide,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            _isRightPaneCollapsed
+                ? Icons.chevron_left_rounded
+                : Icons.chevron_right_rounded,
+            size: 13,
+            color: AppColors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRightOverviewPane() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _RightTeamScheduleStrip(
+          onSeeAllTap: widget.onOpenScheduleTap ?? () {},
+        ),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: _teamTaskRepo,
+            builder: (context, _) {
+              final allActive = _collectUpcomingDeadlines();
+              final availableTags = <String>{};
+              for (final entry in allActive) {
+                for (final tag in entry.task.tags) {
+                  final label = tag.label.trim();
+                  if (label.isNotEmpty) availableTags.add(label);
+                }
+              }
+
+              final filteredTasks = allActive.where((entry) {
+                if (_selectedTaskPriority != null &&
+                    entry.task.priority != _selectedTaskPriority) {
+                  return false;
+                }
+                if (_selectedTaskTag != null) {
+                  final hasTag = entry.task.tags.any(
+                    (t) =>
+                        t.label.trim().toLowerCase() ==
+                        _selectedTaskTag!.toLowerCase(),
+                  );
+                  if (!hasTag) return false;
+                }
+                return true;
+              }).toList();
+
+              return ListView(
+                padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                children: [
+                  Row(
+                    children: [
+                      const Text(
+                        'Team Task',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        '${filteredTasks.length}',
+                        style: const TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 12,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      _TaskFilterPill(
+                        label: 'All',
+                        isSelected: _selectedTaskPriority == null &&
+                            _selectedTaskTag == null,
+                        activeColor: AppColors.primary,
+                        onTap: () => setState(() {
+                          _selectedTaskPriority = null;
+                          _selectedTaskTag = null;
+                        }),
+                      ),
+                      _TaskFilterPill(
+                        label: 'High',
+                        isSelected: _selectedTaskPriority == TaskPriority.high,
+                        activeColor: AppColors.primary,
+                        onTap: () => setState(() {
+                          _selectedTaskPriority =
+                              _selectedTaskPriority == TaskPriority.high
+                                  ? null
+                                  : TaskPriority.high;
+                        }),
+                      ),
+                      _TaskFilterPill(
+                        label: 'Medium',
+                        isSelected:
+                            _selectedTaskPriority == TaskPriority.medium,
+                        activeColor: const Color(0xFFFBBF24),
+                        activeTextColor: const Color(0xFF1F2937),
+                        onTap: () => setState(() {
+                          _selectedTaskPriority =
+                              _selectedTaskPriority == TaskPriority.medium
+                                  ? null
+                                  : TaskPriority.medium;
+                        }),
+                      ),
+                      _TaskFilterPill(
+                        label: 'Low',
+                        isSelected: _selectedTaskPriority == TaskPriority.low,
+                        activeColor: const Color(0xFF6EE7B7),
+                        activeTextColor: const Color(0xFF064E3B),
+                        onTap: () => setState(() {
+                          _selectedTaskPriority =
+                              _selectedTaskPriority == TaskPriority.low
+                                  ? null
+                                  : TaskPriority.low;
+                        }),
+                      ),
+                      ...availableTags.map(
+                        (tag) => _TaskFilterPill(
+                          label: tag,
+                          isSelected: _selectedTaskTag == tag,
+                          activeColor: const Color(0xFF5B93FF),
+                          onTap: () => setState(() {
+                            _selectedTaskTag =
+                                _selectedTaskTag == tag ? null : tag;
+                          }),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (filteredTasks.isEmpty)
+                    const Text(
+                      'No active team tasks.',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 12.5,
+                        fontFamily: 'Inter',
+                      ),
+                    )
+                  else
+                    ...filteredTasks.take(12).map(
+                      (entry) {
+                        final teamKey = entry.team.id.trim().isNotEmpty
+                            ? entry.team.id.trim()
+                            : entry.team.inviteCode.trim();
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: TeamTaskCard(
+                            key: ValueKey(
+                              'desktop_team_list_task_${teamKey}_${entry.task.id}',
+                            ),
+                            task: entry.task,
+                            enableSwipe: false,
+                            enableAccordion: false,
+                            showPriorityStrip: true,
+                            showCompletionCheckbox: true,
+                            showAssignedTo: false,
+                            teamNameSuffix: entry.team.name,
+                            onEdit: () =>
+                                widget.onTeamSelected(entry.team.toTeamModel()),
+                            onToggleCompletion: () =>
+                                _teamTaskRepo.toggleTaskCompletion(
+                              teamCode: teamKey,
+                              taskId: entry.task.id,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TeamOptionACard extends StatelessWidget {
+  final DesktopTeamCardData team;
+  final int activeTaskCount;
+  final String? rubricLabel;
+  final VoidCallback onTap;
+
+  const _TeamOptionACard({
+    required this.team,
+    required this.activeTaskCount,
+    this.rubricLabel,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.bgCard,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        hoverColor: const Color(0xFF383F4F),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: AppColors.borderSubtle,
+              width: 1.0,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      team.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (rubricLabel != null && rubricLabel!.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF47373B),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        rubricLabel!,
+                        style: const TextStyle(
+                          color: AppColors.primaryAccent,
+                          fontSize: 10.5,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF47373B),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      '$activeTaskCount Task',
+                      style: const TextStyle(
+                        color: AppColors.primaryAccent,
+                        fontSize: 10.5,
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 10,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    team.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 12,
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.people_outline_rounded,
+                        size: 13,
+                        color: Color(0xFFCBD5E1),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${team.members.length} Members',
+                        style: const TextStyle(
+                          color: Color(0xFFCBD5E1),
+                          fontSize: 11.5,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w500,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (team.inviteCode.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF5B93FF).withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '#${team.inviteCode}',
+                        style: const TextStyle(
+                          color: Color(0xFF93C5FD),
+                          fontSize: 10.5,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TaskFilterPill extends StatelessWidget {
+  final String label;
+  final bool isSelected;
+  final Color activeColor;
+  final Color activeTextColor;
+  final VoidCallback onTap;
+
+  const _TaskFilterPill({
+    required this.label,
+    required this.isSelected,
+    required this.activeColor,
+    this.activeTextColor = Colors.white,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: isSelected ? activeColor : AppColors.bgCard,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: isSelected ? activeColor : AppColors.borderSubtle,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: isSelected ? activeTextColor : AppColors.textMuted,
+            fontSize: 11,
+            fontFamily: 'Inter',
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Top schedule strip inside the Right Pane reusing the app's
+/// `ImpalScheduleCard` and `ImpalHorizontalScheduleList` widgets.
+class _RightTeamScheduleStrip extends StatelessWidget {
+  final VoidCallback onSeeAllTap;
+
+  const _RightTeamScheduleStrip({required this.onSeeAllTap});
+
+  bool _isTeamMeeting(ScheduleModel s) {
+    final type = s.type.trim().toLowerCase();
+    if (type == 'lecture') return false;
+    if (type == 'team' ||
+        type == 'team meeting' ||
+        type == 'meeting' ||
+        type == 'rapat' ||
+        type == 'group') {
+      return true;
+    }
+    final t = s.title.toLowerCase();
+    return t.contains('meet') ||
+        t.contains('rapat') ||
+        t.contains('diskusi') ||
+        t.contains('team') ||
+        t.contains('kelompok') ||
+        t.contains('mentoring') ||
+        t.contains('sync');
+  }
+
+  void _handleToggleAlert(BuildContext context, ScheduleModel item) {
+    final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
+    ScheduleRepository().updateSchedule(updated);
     PopUpPemberitahuan.show(
       context,
       title: updated.isAlertEnabled
@@ -63,427 +958,117 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
     );
   }
 
-  List<DesktopTeamCardData> get _filteredTeams {
-    var list = widget.teams;
-
-    if (_selectedCategory != TeamDirectoryCategory.all) {
-      list = list.where((t) => t.category == _selectedCategory).toList();
-    }
-
-    final query = widget.searchQuery.trim().toLowerCase();
-    if (query.isNotEmpty) {
-      list = list.where((t) {
-        return t.name.toLowerCase().contains(query) ||
-            t.subtitle.toLowerCase().contains(query) ||
-            t.badgeLabel.toLowerCase().contains(query) ||
-            t.inviteCode.toLowerCase().contains(query);
-      }).toList();
-    }
-
-    return list;
-  }
-
-  Future<void> _handleJoinDiscordVoice() async {
-    const discordUrl = 'https://discord.com/channels/@me';
-    final uri = Uri.parse(discordUrl);
-    bool launched = false;
-    try {
-      launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      launched = false;
-    }
-    await Clipboard.setData(const ClipboardData(text: discordUrl));
-    if (!mounted) return;
-
-    PopUpPemberitahuan.show(
-      context,
-      title: launched ? 'Joining Discord Voice' : 'Meeting Link Copied',
-      message: launched
-          ? 'Opening Discord Group IMPAL voice channel.'
-          : 'Discord voice link copied to clipboard.',
-      icon: Icons.headset_mic_rounded,
-      iconBgColor: PopUpPemberitahuan.positiveColor,
-    );
-  }
-
-  List<ScheduleModel> _teamMeetings(List<ScheduleModel> allSchedules) {
-    return allSchedules.where((s) {
-      final type = s.type.trim().toLowerCase();
-      if (type == 'lecture') return false;
-      if (type == 'team' ||
-          type == 'team meeting' ||
-          type == 'meeting' ||
-          type == 'rapat' ||
-          type == 'group') {
-        return true;
-      }
-      final t = s.title.toLowerCase();
-      final n = (s.notes ?? '').toLowerCase();
-      final loc = (s.location ?? '').toLowerCase();
-      if (t.contains('ujian') ||
-          t.contains('uts') ||
-          t.contains('uas') ||
-          t.contains('kuis')) {
-        return false;
-      }
-      return t.contains('meet') ||
-          t.contains('rapat') ||
-          t.contains('diskusi') ||
-          t.contains('team') ||
-          t.contains('tim') ||
-          t.contains('kelompok') ||
-          t.contains('mentoring') ||
-          t.contains('briefing') ||
-          t.contains('standup') ||
-          t.contains('sync') ||
-          t.contains('sprint') ||
-          t.contains('evaluasi') ||
-          t.contains('koordinasi') ||
-          n.contains('meet') ||
-          n.contains('rapat') ||
-          n.contains('diskusi') ||
-          n.contains('kelompok') ||
-          n.contains('mentoring') ||
-          n.contains('sprint') ||
-          loc.contains('group') ||
-          (s.teamName?.trim().isNotEmpty ?? false);
-    }).toList();
-  }
-
-  Future<void> _handleCreateMeeting() async {
-    await PopUpCreateMeeting.show(
-      context,
-      teamName: 'Group IMPAL',
-    );
-  }
-
-  Future<void> _handleEditMeeting(ScheduleModel meeting) async {
-    final team = meeting.teamName?.trim() ?? '';
-    await PopUpCreateMeeting.showEdit(
-      context,
-      existingSchedule: meeting,
-      teamName: team.isNotEmpty ? team : 'Group IMPAL',
-    );
-  }
-
-  Future<void> _handleJoinMeeting(ScheduleModel? meeting) async {
-    final urlText = meeting?.meetingUrl?.trim() ?? '';
-    if (urlText.isEmpty) {
-      await _handleJoinDiscordVoice();
-      return;
-    }
-    final uri = Uri.tryParse(urlText);
-    if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
-      final launched = await launchUrl(
-        uri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (launched) return;
-    }
-    await Clipboard.setData(ClipboardData(text: urlText));
-    if (mounted) {
-      PopUpPemberitahuan.codeCopied(context, code: urlText);
-    }
-  }
-
-  List<DesktopTeamDeadlineItem> _buildLiveDeadlines() {
-    final items = <DesktopTeamDeadlineItem>[
-      ...DesktopTeamDirectoryFixtures.defaultDeadlines,
-    ];
-    final existingTitles = items.map((e) => e.title.toLowerCase()).toSet();
-    final repoTasks = _teamTaskRepo
-        .getTasks('7X29')
-        .where((t) => !t.isDone)
-        .toList();
-
-    for (final task in repoTasks) {
-      if (existingTitles.contains(task.title.toLowerCase())) continue;
-      existingTitles.add(task.title.toLowerCase());
-      late final Color bg;
-      late final Color fg;
-      switch (task.priority) {
-        case TaskPriority.high:
-          bg = const Color(0xFFFF5E4D);
-          fg = Colors.white;
-        case TaskPriority.medium:
-          bg = const Color(0xFFFBBF24);
-          fg = const Color(0xFF1F2937);
-        case TaskPriority.low:
-          bg = const Color(0xFF6EE7B7);
-          fg = const Color(0xFF064E3B);
-      }
-      items.add(
-        DesktopTeamDeadlineItem(
-          title: task.title,
-          timeText: task.timeRange.isNotEmpty
-              ? task.timeRange
-              : task.effectiveDueBadge,
-          priorityLabel: task.priority.label,
-          pillBgColor: bg,
-          pillTextColor: fg,
-        ),
-      );
-    }
-    return items;
-  }
-
-  Widget _buildLiveScheduleBanner(List<ScheduleModel> meetings) {
-    return DesktopTeamScheduleBanner(
-      meetings: meetings,
-      showCreateMeetingButton: false,
-      onCreateMeetingTap: _handleCreateMeeting,
-      onSeeAllTap: widget.onOpenScheduleTap,
-      onJoinMeetingTap: (meeting) => _handleJoinMeeting(meeting),
-      onEditMeetingTap: _handleEditMeeting,
-      onToggleAlertTap: _toggleMeetingAlert,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final totalTeams = widget.teams.length;
-    final filtered = _filteredTeams;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 18, 0, 12),
+      child: ValueListenableBuilder<List<ScheduleModel>>(
+        valueListenable: ScheduleRepository().schedulesNotifier,
+        builder: (context, schedules, _) {
+          final now = DateTime.now();
+          final teamMeetings = schedules.where(_isTeamMeeting).toList();
+          final displaySchedules = teamMeetings.isNotEmpty
+              ? teamMeetings
+              : (schedules.isNotEmpty
+                    ? schedules
+                    : [
+                        ScheduleModel(
+                          id: 'fallback_team_meeting',
+                          title: 'IMPAL Team Sync',
+                          type: 'Team Meeting',
+                          date: now,
+                          timeStart: '19:00',
+                          timeEnd: '20:30',
+                          location: 'Discord - Group IMPAL',
+                        ),
+                      ]);
 
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        _scheduleRepo.schedulesNotifier,
-        _teamTaskRepo,
-      ]),
-      builder: (context, _) {
-        final repoMeetings = _teamTaskRepo.allMeetings;
-        final meetings = repoMeetings.isNotEmpty
-            ? repoMeetings
-            : _teamMeetings(_scheduleRepo.schedulesNotifier.value);
-        final deadlines = _buildLiveDeadlines();
-
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(32, 20, 32, 24),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  key: const ValueKey('desktop_group_directory_left_scroll'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _buildLiveScheduleBanner(meetings),
-                      const SizedBox(height: 22),
-                      _buildTeamsHeaderRow(context, totalTeams),
-                      const SizedBox(height: 14),
-                      _buildTeamsGrid(context, filtered),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 24),
-              SingleChildScrollView(
-                key: const ValueKey('desktop_group_directory_right_scroll'),
-                child: DesktopTeamRightPanel(
-                  deadlines: deadlines,
-                  activities: DesktopTeamDirectoryFixtures.defaultActivities,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildTeamsHeaderRow(BuildContext context, int totalTeams) {
-    return SizedBox(
-      width: double.infinity,
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 10,
-        children: [
-          Text(
-            'My Teams ($totalTeams Active)',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: context.rFont(15, min: 14, max: 17),
-              fontFamily: 'Inter',
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              _buildFilterPill(
-                label: 'All Teams ($totalTeams)',
-                category: TeamDirectoryCategory.all,
-              ),
-              _buildFilterPill(
-                label: 'Courses',
-                category: TeamDirectoryCategory.mataKuliah,
-              ),
-              _buildFilterPill(
-                label: 'Personal Projects',
-                category: TeamDirectoryCategory.projekMandiri,
-              ),
-              _buildFilterPill(
-                label: 'Competitions',
-                category: TeamDirectoryCategory.kompetisi,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterPill({
-    required String label,
-    required TeamDirectoryCategory category,
-  }) {
-    final isActive = _selectedCategory == category;
-    return Material(
-      color: isActive ? AppColors.primaryAccent : AppColors.bgCard,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        key: ValueKey('desktop_team_filter_${category.name}'),
-        onTap: () => setState(() => _selectedCategory = category),
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Center(
-            widthFactor: 1,
-            child: Text(
-              label,
-              style: TextStyle(
-                color: isActive ? Colors.white : AppColors.textMuted,
-                fontSize: 11,
-                fontFamily: 'Inter',
-                fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTeamsGrid(
-    BuildContext context,
-    List<DesktopTeamCardData> teams,
-  ) {
-    if (teams.isEmpty) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
-        decoration: BoxDecoration(
-          color: AppColors.bgCard,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.borderSubtle, width: 1),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.groups_outlined,
-              size: 32,
-              color: AppColors.textMuted,
-            ),
-            const SizedBox(height: 10),
-            const Text(
-              'No teams match your current filter',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Try another category or clear your search query.',
-              style: TextStyle(
-                color: AppColors.textMuted,
-                fontSize: 12,
-                fontFamily: 'Inter',
-              ),
-            ),
-            if (_selectedCategory != TeamDirectoryCategory.all) ...[
-              const SizedBox(height: 12),
-              TextButton(
-                onPressed: () {
-                  setState(() => _selectedCategory = TeamDirectoryCategory.all);
-                },
-                child: const Text(
-                  'Show All Teams',
-                  style: TextStyle(
-                    color: AppColors.primaryAccent,
-                    fontSize: 12,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-      );
-    }
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final useSingleColumn = constraints.maxWidth < 520;
-        if (useSingleColumn) {
           return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              for (int i = 0; i < teams.length; i++) ...[
-                DesktopTeamDirectoryCard(
-                  team: teams[i],
-                  onOpenTap: () => widget.onTeamSelected(teams[i].toTeamModel()),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 20, 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        "Today's Schedule",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: onSeeAllTap,
+                      borderRadius: BorderRadius.circular(6),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          'See all →',
+                          style: TextStyle(
+                            color: AppColors.primaryAccent,
+                            fontSize: 11.5,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                if (i < teams.length - 1) const SizedBox(height: 14),
-              ],
+              ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const outerPadding = 22.0;
+                  final contentWidth =
+                      (constraints.maxWidth - (outerPadding * 2))
+                          .clamp(220.0, 420.0);
+
+                  if (displaySchedules.length == 1) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: outerPadding,
+                      ),
+                      child: ImpalScheduleCard(
+                        schedule: displaySchedules.first,
+                        isHorizontal: false,
+                        isLast: true,
+                        enforceStandardHeight: true,
+                        width: contentWidth,
+                        onTap: onSeeAllTap,
+                        onToggleAlert: () => _handleToggleAlert(
+                          context,
+                          displaySchedules.first,
+                        ),
+                      ),
+                    );
+                  }
+
+                  return ImpalHorizontalScheduleList(
+                    schedules: displaySchedules,
+                    cardWidth: contentWidth,
+                    cardSpacing: 10.0,
+                    outerHorizontalPadding: outerPadding,
+                    onCardTap: (_) => onSeeAllTap(),
+                    onToggleAlert: (item) => _handleToggleAlert(context, item),
+                  );
+                },
+              ),
             ],
           );
-        }
-
-        final rows = <Widget>[];
-        for (int i = 0; i < teams.length; i += 2) {
-          final first = teams[i];
-          final second = (i + 1 < teams.length) ? teams[i + 1] : null;
-          rows.add(
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: DesktopTeamDirectoryCard(
-                    team: first,
-                    onOpenTap: () => widget.onTeamSelected(first.toTeamModel()),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: second != null
-                      ? DesktopTeamDirectoryCard(
-                          team: second,
-                          onOpenTap: () =>
-                              widget.onTeamSelected(second.toTeamModel()),
-                        )
-                      : const SizedBox.shrink(),
-                ),
-              ],
-            ),
-          );
-          if (i + 2 < teams.length) {
-            rows.add(const SizedBox(height: 14));
-          }
-        }
-
-        return Column(children: rows);
-      },
+        },
+      ),
     );
   }
 }

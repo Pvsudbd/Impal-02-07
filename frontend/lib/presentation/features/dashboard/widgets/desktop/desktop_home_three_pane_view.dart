@@ -1335,7 +1335,9 @@ class _ThreePaneTaskRow extends StatelessWidget {
 
   Widget _buildTagPill(TaskTag tag) {
     final accent = tag.bg.computeLuminance() < 0.15
-        ? const Color(0xFF93C5FD)
+        ? (tag.text.computeLuminance() >= 0.15
+            ? tag.text
+            : Color.lerp(tag.bg, Colors.white, 0.35)!)
         : tag.bg;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2.5),
@@ -1675,7 +1677,9 @@ class _RightDetailContent extends StatelessWidget {
 
   Widget _buildTagPill(TaskTag tag) {
     final accent = tag.bg.computeLuminance() < 0.15
-        ? const Color(0xFF93C5FD)
+        ? (tag.text.computeLuminance() >= 0.15
+            ? tag.text
+            : Color.lerp(tag.bg, Colors.white, 0.35)!)
         : tag.bg;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),

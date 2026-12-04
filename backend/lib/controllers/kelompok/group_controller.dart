@@ -1314,7 +1314,29 @@ class GroupController {
         final isFuzzyAuto =
             rawAuto == true || rawAuto == 1 || rawAuto == 'true';
         updates.add('is_fuzzy_auto = @isFuzzyAuto');
-        params['isFuzzyAuto'] = isFuzzyAuto;
+        params['isFuzzyAuto'] = isFuzzyAuto ? 1 : 0;
+      }
+
+      if (body.containsKey('tags') && body['tags'] is List) {
+        final cleanTags = <dynamic>[];
+        for (final item in (body['tags'] as List).take(20)) {
+          if (item is Map) {
+            final label = (item['label'] ?? '').toString().trim();
+            if (label.isEmpty) continue;
+            cleanTags.add({
+              'label': label,
+              if (item['background_color'] != null)
+                'background_color': item['background_color'],
+              if (item['text_color'] != null)
+                'text_color': item['text_color'],
+            });
+          } else {
+            final s = item.toString().trim();
+            if (s.isNotEmpty) cleanTags.add(s);
+          }
+        }
+        updates.add('tags = @tags::jsonb');
+        params['tags'] = jsonEncode(cleanTags);
       }
 
       updates.add('updated_at = CURRENT_TIMESTAMP');
@@ -1352,15 +1374,6 @@ class GroupController {
             rethrow;
           }
         }
-      }
-
-      if (body['tags'] is List) {
-        try {
-          await Database.query(
-            'UPDATE group_task SET tags = @tags::jsonb WHERE id_group_task::text = @idTask',
-            {'tags': jsonEncode(body['tags']), 'idTask': idTask},
-          );
-        } catch (_) {}
       }
 
       return Response.ok(

@@ -133,7 +133,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                                           DesktopNavDestination.teamMembers
                                       ? Icons.groups_rounded
                                       : Icons.groups_outlined,
-                                  label: 'Team Members',
+                                  label: 'Team List',
                                   badgeText: '${widget.teamCount}',
                                   badgeBg: AppColors.primary,
                                   badgeTextColor: Colors.white,
@@ -365,7 +365,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
   }
 }
 
-class _NavItem extends StatelessWidget {
+class _NavItem extends StatefulWidget {
   final IconData icon;
   final String label;
   final String? badgeText;
@@ -388,93 +388,134 @@ class _NavItem extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final fgColor = isActive ? AppColors.primary : AppColors.textMuted;
-    final disableMotion = context.animationsDisabled;
+  State<_NavItem> createState() => _NavItemState();
+}
 
-    final content = SizedBox(
+class _NavItemState extends State<_NavItem> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final fgColor = widget.isActive
+        ? AppColors.primary
+        : (_isHovered ? const Color(0xFFF8FAFC) : AppColors.textMuted);
+    final disableMotion = context.animationsDisabled;
+    final hoverBg = _isHovered ? AppColors.bgCard : Colors.transparent;
+
+    return SizedBox(
       height: 44,
-      child: Row(
-        children: [
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(12),
-              hoverColor: AppColors.bgCard.withValues(alpha: 0.55),
-              child: SizedBox(
-                width: 42,
-                height: 42,
-                child: Center(
-                  child: Icon(icon, size: 22, color: fgColor),
-                ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _isHovered = true),
+          onExit: (_) => setState(() => _isHovered = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: AnimatedContainer(
+              duration: disableMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 140),
+              curve: Curves.easeOutCubic,
+              width: widget.isCollapsed ? 42.0 : 202.0,
+              height: 42,
+              decoration: BoxDecoration(
+                color: hoverBg,
+                borderRadius: BorderRadius.circular(12),
               ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: IgnorePointer(
-              ignoring: isCollapsed,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onTap,
-                child: AnimatedOpacity(
-                  opacity: isCollapsed ? 0.0 : 1.0,
-                  duration: disableMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 160),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: fgColor,
-                            fontSize: context.rFont(13, min: 12, max: 14.5),
-                            fontFamily: 'Inter',
-                            fontWeight:
-                                isActive ? FontWeight.w700 : FontWeight.w500,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.centerLeft,
+                  minWidth: 202.0,
+                  maxWidth: 202.0,
+                  child: SizedBox(
+                    width: 202.0,
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 42,
+                          height: 42,
+                          child: Center(
+                            child: Icon(widget.icon, size: 22, color: fgColor),
                           ),
                         ),
-                      ),
-                      if (badgeText != null) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: badgeBg ?? AppColors.primary,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            badgeText!,
-                            style: TextStyle(
-                              color: badgeTextColor ?? Colors.white,
-                              fontSize: 11,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
+                        const SizedBox(width: 2),
+                        Expanded(
+                          child: IgnorePointer(
+                            ignoring: widget.isCollapsed,
+                            child: AnimatedOpacity(
+                              opacity: widget.isCollapsed ? 0.0 : 1.0,
+                              duration: disableMotion
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 160),
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 10),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        widget.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: fgColor,
+                                          fontSize: context.rFont(
+                                            13,
+                                            min: 12,
+                                            max: 14.5,
+                                          ),
+                                          fontFamily: 'Inter',
+                                          fontWeight: widget.isActive
+                                              ? FontWeight.w700
+                                              : FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                    if (widget.badgeText != null) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2.5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              widget.badgeBg ?? AppColors.primary,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          widget.badgeText!,
+                                          style: TextStyle(
+                                            color: widget.badgeTextColor ??
+                                                Colors.white,
+                                            fontSize: 11,
+                                            fontFamily: 'Inter',
+                                            fontWeight: FontWeight.w700,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ],
+        ),
       ),
     );
-
-    return content;
   }
 }
 

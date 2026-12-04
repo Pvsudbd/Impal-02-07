@@ -107,8 +107,14 @@ class _HomePageState extends State<HomePage> {
     UserProfileRepository().init(userName: widget.userName);
     NotificationRepository.instance.init();
     ReminderNotificationService().init();
-    TeamRepository().fetchTeamsFromApi().then((_) {
-      if (mounted) _syncAssignedTeamTasksFromApi();
+    TeamRepository().fetchTeamsFromApi().then((_) async {
+      await TeamRepository().preloadAllTeamMembers(
+        fallbackUserName: widget.userName,
+      );
+      if (mounted) {
+        _syncTeamsFromRepo();
+        _syncAssignedTeamTasksFromApi();
+      }
     });
     TeamRepository().teamsNotifier.addListener(_syncTeamsFromRepo);
     _applyTeamsFromRepo(notify: false);
@@ -131,7 +137,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _syncAssignedTeamTasksFromApi() async {
     await TeamTaskRepository().syncTeamsTasksIfNeeded(TeamRepository().teams);
     await TeamRepository().preloadAllTeamMembers(fallbackUserName: widget.userName);
-    if (mounted) setState(() {});
+    if (mounted) _applyTeamsFromRepo(notify: true);
   }
 
   List<TaskItem> _computeMergedTasks() {
@@ -160,40 +166,58 @@ class _HomePageState extends State<HomePage> {
 
     final List<DesktopTeamCardData> updated = [];
     for (final t in apiTeams) {
-      final existingIndex = _desktopTeams.indexWhere(
-        (d) => d.id == t.id || (t.inviteCode != null && d.inviteCode == t.inviteCode),
+      final lookupKey = t.id.trim().isNotEmpty
+          ? t.id.trim()
+          : (t.inviteCode?.trim() ?? '');
+      final cachedMembers = TeamRepository().getCachedMembers(lookupKey);
+      final tasksById = TeamTaskRepository().getTasks(lookupKey);
+      final teamTasks = tasksById.isNotEmpty
+          ? tasksById
+          : (t.inviteCode != null && t.inviteCode!.trim().isNotEmpty
+              ? TeamTaskRepository().getTasks(t.inviteCode!.trim())
+              : const <TeamTaskModel>[]);
+      final completedCount = teamTasks.where((task) => task.isDone).length;
+      final totalCount = teamTasks.length;
+
+      final avatars = cachedMembers.isNotEmpty
+          ? cachedMembers
+              .map(
+                (m) => TeamMemberAvatar(
+                  initials: m.initials,
+                  bgColor: m.avatarColor,
+                ),
+              )
+              .toList()
+          : t.memberColors
+              .map(
+                (c) => TeamMemberAvatar(
+                  initials: t.name.isNotEmpty ? t.name[0].toUpperCase() : 'M',
+                  bgColor: c,
+                ),
+              )
+              .toList();
+
+      final subtitle = (t.description != null && t.description!.trim().isNotEmpty)
+          ? t.description!.trim()
+          : t.membersLabel;
+
+      updated.add(
+        DesktopTeamCardData(
+          id: t.id,
+          name: t.name,
+          subtitle: subtitle,
+          badgeLabel: 'Team',
+          badgeBgColor: const Color(0xFF47373B),
+          badgeTextColor: AppColors.primaryAccent,
+          category: TeamDirectoryCategory.mataKuliah,
+          members: avatars,
+          completedTasks: completedCount,
+          totalTasks: totalCount,
+          progressColor: AppColors.primaryAccent,
+          percentTextColor: AppColors.primaryAccent,
+          inviteCode: t.inviteCode ?? t.id,
+        ),
       );
-      if (existingIndex != -1) {
-        updated.add(_desktopTeams[existingIndex]);
-      } else {
-        updated.add(
-          DesktopTeamCardData(
-            id: t.id,
-            name: t.name,
-            subtitle: 'Kelompok kolaborasi',
-            badgeLabel: 'Mata Kuliah',
-            badgeBgColor: const Color(0xFF47373B),
-            badgeTextColor: AppColors.primaryAccent,
-            category: TeamDirectoryCategory.mataKuliah,
-            members: t.memberColors
-                .map((c) => TeamMemberAvatar(
-                      initials: t.name.isNotEmpty ? t.name[0].toUpperCase() : 'M',
-                      bgColor: c,
-                    ))
-                .toList(),
-            completedTasks: 0,
-            totalTasks: 0,
-            progressColor: AppColors.primaryAccent,
-            percentTextColor: AppColors.primaryAccent,
-            inviteCode: t.inviteCode ?? t.id,
-          ),
-        );
-      }
-    }
-    for (final d in _desktopTeams) {
-      if (!updated.any((u) => u.id == d.id || u.inviteCode == d.inviteCode)) {
-        updated.add(d);
-      }
     }
     final nextTasks = _computeMergedTasks();
     if (!notify) {
@@ -1197,7 +1221,8 @@ class _HomePageState extends State<HomePage> {
               Expanded(
                 child: Column(
                   children: [
-                    if (_currentTab != 0)
+                    if (_currentTab != 0 &&
+                        !(_currentTab == 2 && _selectedTeam == null))
                       Builder(
                         builder: (_) {
                         final isGroupDirectoryRoot =
@@ -1210,7 +1235,7 @@ class _HomePageState extends State<HomePage> {
                           title: headerTitle,
                           subtitle: headerSubtitle,
                           breadcrumbParent:
-                              isGroupWorkspace ? 'Team Members' : null,
+                              isGroupWorkspace ? 'Team List' : null,
                           onBreadcrumbParentTap: isGroupWorkspace
                               ? () => setState(() {
                                     _selectedTeam = null;
@@ -1445,8 +1470,12 @@ class _HomePageState extends State<HomePage> {
         return DesktopGroupDirectoryView(
           key: const ValueKey('desktop_team_tab'),
           searchQuery: _desktopSearchQuery,
+          userName: widget.userName,
+          userId: _currentUserId,
           teams: _desktopTeams,
           onJoinByCode: _handleJoinTeamByCode,
+          onOpenJoinDialog: _openJoinTeamDialog,
+          onCreateTeam: _openCreateTeamDialog,
           onOpenScheduleTap: () => _onTabSelected(3),
           onTeamSelected: (team) {
             final match = _desktopTeams

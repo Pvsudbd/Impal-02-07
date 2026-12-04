@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../task/models/tag_repository.dart';
 import '../../task/models/task_item_model.dart';
 import 'team_member_model.dart';
 
@@ -188,21 +190,54 @@ class TeamTaskModel {
       Color(0xFF786FA6),
       Color(0xFFE77F67),
     ];
-    final rawTags = map['tags'];
+    var rawTags = map['tags'];
+    if (rawTags is String && rawTags.trim().startsWith('[')) {
+      try {
+        rawTags = jsonDecode(rawTags);
+      } catch (_) {}
+    }
     final parsedTags = <TaskTagModel>[];
     if (rawTags is List) {
       for (final item in rawTags) {
         if (item is String) {
-          final label = item.trim();
+          var label = item.trim();
           if (label.isEmpty) continue;
-          final color = tagColors[label.hashCode.abs() % tagColors.length];
-          parsedTags.add(
-            TaskTagModel(
-              label: label,
-              backgroundColor: color.withValues(alpha: 0.22),
-              textColor: color,
-            ),
-          );
+          if (label.startsWith('{') && label.contains('label:')) {
+            final labelMatch = RegExp(r'label:\s*([^,}]+)').firstMatch(label);
+            final bgMatch = RegExp(r'background_color:\s*(\d+)').firstMatch(label);
+            final fgMatch = RegExp(r'text_color:\s*(\d+)').firstMatch(label);
+            final parsedLabel = labelMatch?.group(1)?.trim() ?? '';
+            if (parsedLabel.isNotEmpty) {
+              final bgInt = int.tryParse(bgMatch?.group(1) ?? '');
+              final fgInt = int.tryParse(fgMatch?.group(1) ?? '');
+              final matched = TaskTagRepository().findByLabel(parsedLabel);
+              parsedTags.add(
+                TaskTagModel(
+                  label: parsedLabel,
+                  backgroundColor: bgInt != null
+                      ? Color(bgInt)
+                      : (matched?.backgroundColor ?? const Color(0xFF778BEB)),
+                  textColor: fgInt != null
+                      ? Color(fgInt)
+                      : (matched?.textColor ?? const Color(0xFF1E296B)),
+                ),
+              );
+              continue;
+            }
+          }
+          final matched = TaskTagRepository().findByLabel(label);
+          if (matched != null) {
+            parsedTags.add(matched.toTaskTagModel());
+          } else {
+            final color = tagColors[label.hashCode.abs() % tagColors.length];
+            parsedTags.add(
+              TaskTagModel(
+                label: label,
+                backgroundColor: color.withValues(alpha: 0.22),
+                textColor: color,
+              ),
+            );
+          }
         } else if (item is Map) {
           final label = (item['label'] ?? '').toString().trim();
           if (label.isEmpty) continue;
@@ -266,7 +301,15 @@ class TeamTaskModel {
         'id_assigned_to': assignedMemberId!.trim(),
       if (assignedTo.trim().isNotEmpty)
         'assigned_to': assignedTo.trim(),
-      'tags': tags.map((t) => t.label).toList(),
+      'tags': tags
+          .map(
+            (t) => {
+              'label': t.label,
+              'background_color': t.backgroundColor.toARGB32(),
+              'text_color': t.textColor.toARGB32(),
+            },
+          )
+          .toList(),
     };
   }
 

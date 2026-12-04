@@ -1262,16 +1262,26 @@ class TeamTaskRepository with ChangeNotifier {
   /// Updates an existing team task.
   void updateTask(String teamCode, TeamTaskModel updatedTask) {
     init();
-    final list = _teamTasks[teamCode];
-    if (list != null) {
-      final index = list.indexWhere((t) => t.id == updatedTask.id);
-      if (index != -1) {
-        final previousTask = list[index];
-        list[index] = updatedTask;
-        _syncWithTaskRepository(teamCode);
-        notifyListeners();
-        _pushUpdateTask(teamCode, updatedTask, previousTask: previousTask);
+    var targetKey = teamCode;
+    TeamTaskModel? previousTask;
+    var updatedAny = false;
+
+    for (final entry in _teamTasks.entries) {
+      final foundIdx = entry.value.indexWhere((t) => t.id == updatedTask.id);
+      if (foundIdx != -1) {
+        if (!updatedAny) {
+          targetKey = entry.key;
+          previousTask = entry.value[foundIdx];
+        }
+        entry.value[foundIdx] = updatedTask;
+        updatedAny = true;
       }
+    }
+
+    if (updatedAny) {
+      _syncWithTaskRepository(targetKey);
+      notifyListeners();
+      _pushUpdateTask(targetKey, updatedTask, previousTask: previousTask);
     }
   }
 
@@ -1378,10 +1388,10 @@ class TeamTaskRepository with ChangeNotifier {
     List<TeamModel>? teams,
   }) {
     init();
-    final seenIds = <String>{};
-    final seenTitles = existingRepoTasks
-        .map((r) => r.title.trim().toLowerCase())
-        .toSet();
+    final seenIds = <String>{
+      for (final r in existingRepoTasks)
+        if (r.id.isNotEmpty) r.id.replaceFirst('team_task_', ''),
+    };
     final result = <TaskItemModel>[];
 
     final entries = teamCode != null
@@ -1393,9 +1403,6 @@ class TeamTaskRepository with ChangeNotifier {
       for (final task in entry.value) {
         if (task.id.isNotEmpty && !seenIds.add(task.id)) continue;
         if (!isTaskAssignedToUser(task, userName, userId: userId)) continue;
-        final lowerTitle = task.title.trim().toLowerCase();
-        if (seenTitles.contains(lowerTitle)) continue;
-        seenTitles.add(lowerTitle);
         result.add(
           _convertTeamTaskToTaskItem(
             task,

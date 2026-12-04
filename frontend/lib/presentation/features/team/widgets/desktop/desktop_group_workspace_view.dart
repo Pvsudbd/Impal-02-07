@@ -1077,14 +1077,6 @@ class _DesktopWorkspaceTaskCard extends StatelessWidget {
     final dueFg =
         task.isDone ? AppColors.textMuted : const Color(0xFF1E398A);
 
-    final categoryTag = task.title.toLowerCase().contains('report') ||
-            task.title.toLowerCase().contains('laporan')
-        ? 'Laporan'
-        : (task.title.toLowerCase().contains('ui') ||
-                task.title.toLowerCase().contains('figma')
-            ? 'UI/UX'
-            : 'Code');
-
     return Material(
       color: task.isDone ? const Color(0xFF252932) : AppColors.bgCard,
       borderRadius: BorderRadius.circular(16),
@@ -1383,58 +1375,36 @@ class _DesktopWorkspaceTaskCard extends StatelessWidget {
                     child: Wrap(
                       spacing: 6,
                       runSpacing: 4,
-                      children: [
-                        Container(
+                      children: task.tags.map((tag) {
+                        final accent =
+                            tag.backgroundColor.computeLuminance() < 0.15
+                                ? const Color(0xFF93C5FD)
+                                : tag.backgroundColor;
+                        return Container(
                           height: 22,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 9),
                           decoration: BoxDecoration(
                             color: task.isDone
                                 ? const Color(0xFF363C48)
-                                : AppColors.purpleAccent,
-                            borderRadius: BorderRadius.circular(6),
+                                : accent.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(999),
                           ),
                           child: Center(
                             widthFactor: 1.0,
                             heightFactor: 1.0,
                             child: Text(
-                              'Kelompok',
+                              tag.label,
                               style: TextStyle(
-                                color: task.isDone
-                                    ? AppColors.textMuted
-                                    : const Color(0xFF4A3C8C),
-                                fontSize: 10,
+                                color:
+                                    task.isDone ? AppColors.textMuted : accent,
+                                fontSize: 10.5,
                                 fontFamily: 'Inter',
-                                fontWeight: FontWeight.w700,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
-                        ),
-                        Container(
-                          height: 22,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          decoration: BoxDecoration(
-                            color: task.isDone
-                                ? const Color(0xFF363C48)
-                                : const Color(0xFF63CDDA),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Center(
-                            widthFactor: 1.0,
-                            heightFactor: 1.0,
-                            child: Text(
-                              categoryTag,
-                              style: TextStyle(
-                                color: task.isDone
-                                    ? AppColors.textMuted
-                                    : const Color(0xFF2A8F9C),
-                                fontSize: 10,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+                        );
+                      }).toList(),
                     ),
                   ),
                   Tooltip(
