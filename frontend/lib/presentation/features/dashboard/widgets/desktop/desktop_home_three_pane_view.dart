@@ -66,7 +66,7 @@ class DesktopHomeThreePaneView extends StatefulWidget {
 
 class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
   _HomeSmartFilter _smartFilter = _HomeSmartFilter.all;
-  _HomeSortMode _sortMode = _HomeSortMode.deadline;
+  final _HomeSortMode _sortMode = _HomeSortMode.deadline;
   String? _selectedTaskId;
 
   /// Returns approximate days until due from `task.dueBadge`:
@@ -237,16 +237,26 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
     return !canDelete;
   }
 
+  String _taskSelectionKey(TaskItem task) {
+    final trimmed = task.id.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    return '${task.title}|${task.deadline}|${task.dateCreated}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final visibleTasks = _computeVisibleTasks(now);
+    final groups = _groupTasksByDate(visibleTasks, now);
+    final defaultTask = groups.isNotEmpty && groups.first.items.isNotEmpty
+        ? groups.first.items.first
+        : (visibleTasks.isNotEmpty ? visibleTasks.first : null);
 
     TaskItem? selectedTask;
-    if (visibleTasks.isNotEmpty) {
+    if (visibleTasks.isNotEmpty && defaultTask != null) {
       selectedTask = visibleTasks.firstWhere(
-        (t) => t.id == _selectedTaskId,
-        orElse: () => visibleTasks.first,
+        (t) => _taskSelectionKey(t) == _selectedTaskId,
+        orElse: () => defaultTask,
       );
     }
 
@@ -265,7 +275,7 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
               ),
             Expanded(
               child: _buildMiddleTaskListPane(
-                now: now,
+                groups: groups,
                 visibleTasks: visibleTasks,
                 selectedTask: selectedTask,
               ),
@@ -519,14 +529,12 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
   }
 
   Widget _buildMiddleTaskListPane({
-    required DateTime now,
+    required List<({String label, bool isUrgent, List<TaskItem> items})> groups,
     required List<TaskItem> visibleTasks,
     required TaskItem? selectedTask,
   }) {
-    final groups = _groupTasksByDate(visibleTasks, now);
-
     return Container(
-      color: AppColors.bgPrimary,
+      color: AppColors.bgSidebar,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -576,95 +584,31 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
                         ],
                       ),
                     ),
-                    Tooltip(
-                      message: _sortMode == _HomeSortMode.deadline
-                          ? 'Sorted by Deadline (tap for Priority)'
-                          : 'Sorted by Priority (tap for Deadline)',
-                      child: InkWell(
-                        onTap: () {
-                          setState(() {
-                            _sortMode = _sortMode == _HomeSortMode.deadline
-                                ? _HomeSortMode.priority
-                                : _HomeSortMode.deadline;
-                          });
-                        },
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.bgSidebar,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: AppColors.borderSubtle),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.swap_vert_rounded,
-                                size: 15,
-                                color: AppColors.textMuted,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                _sortMode == _HomeSortMode.deadline
-                                    ? 'Deadline'
-                                    : 'Priority',
-                                style: const TextStyle(
-                                  color: AppColors.textBody,
-                                  fontSize: 11.5,
-                                  fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
+                    ElevatedButton.icon(
+                      onPressed: widget.onAddTaskTap,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 17),
+                      label: const Text(
+                        'Add Task',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 12),
-
-                // Inline "+ Add task" bar matching TickTick reference
-                Material(
-                  color: AppColors.bgSidebar,
-                  borderRadius: BorderRadius.circular(10),
-                  child: InkWell(
-                    onTap: widget.onAddTaskTap,
-                    borderRadius: BorderRadius.circular(10),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 11,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: AppColors.borderSubtle),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(
-                            Icons.add_rounded,
-                            size: 18,
-                            color: AppColors.primaryAccent,
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            'Add task...',
-                            style: TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 13,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
                 ),
               ],
             ),
@@ -717,11 +661,14 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
                           for (int i = 0; i < group.items.length; i++) ...[
                             _ThreePaneTaskRow(
                               task: group.items[i],
-                              isSelected: selectedTask?.id == group.items[i].id,
+                              isSelected: selectedTask != null &&
+                                  _taskSelectionKey(selectedTask) ==
+                                      _taskSelectionKey(group.items[i]),
                               onSelect: () {
-                                setState(
-                                  () => _selectedTaskId = group.items[i].id,
-                                );
+                                final key = _taskSelectionKey(group.items[i]);
+                                if (_selectedTaskId != key) {
+                                  setState(() => _selectedTaskId = key);
+                                }
                               },
                               onToggleComplete: () =>
                                   widget.onToggleComplete(group.items[i]),
@@ -831,6 +778,7 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
               ),
             )
           : _RightDetailContent(
+              key: ValueKey(_taskSelectionKey(task)),
               task: task,
               canEdit: widget.canEditTask?.call(task) ?? true,
               showDeleteRestrictionNotice:
@@ -1156,25 +1104,69 @@ class _ThreePaneTaskRow extends StatelessWidget {
     required this.onToggleComplete,
   });
 
-  Color get _priorityColor => switch (task.effectivePriority) {
-        TaskPriorityLevel.high => AppColors.primary,
-        TaskPriorityLevel.medium => const Color(0xFFFBBF24),
-        TaskPriorityLevel.low => const Color(0xFF6EE7B7),
+  ({String label, Color bg, Color text}) get _priorityTokens =>
+      switch (task.effectivePriority) {
+        TaskPriorityLevel.high => (
+            label: 'High',
+            bg: AppColors.primary,
+            text: Colors.white,
+          ),
+        TaskPriorityLevel.medium => (
+            label: 'Medium',
+            bg: const Color(0xFFFBBF24),
+            text: const Color(0xFF1F2937),
+          ),
+        TaskPriorityLevel.low => (
+            label: 'Low',
+            bg: const Color(0xFF6EE7B7),
+            text: const Color(0xFF064E3B),
+          ),
       };
+
+  Color get _priorityColor => _priorityTokens.bg;
+
+  Widget _buildTagPill(TaskTag tag) {
+    final accent = tag.bg.computeLuminance() < 0.15
+        ? const Color(0xFF93C5FD)
+        : tag.bg;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        tag.label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: accent,
+          fontSize: 10.5,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.1,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final isGroup = task.isTeamTask;
     final isParentTeamProject = isGroup && !task.id.startsWith('team_task_');
+    final courseLabel = task.course.trim();
+    final visibleTags = task.tags.take(3).toList();
+    final extraTagCount = task.tags.length - visibleTags.length;
 
     return Material(
-      color: isSelected ? AppColors.bgCard : AppColors.bgSidebar,
+      color: isSelected ? AppColors.bgCard : AppColors.bgPrimary,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
+        onTapDown: (_) => onSelect(),
         onTap: onSelect,
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
@@ -1185,17 +1177,18 @@ class _ThreePaneTaskRow extends StatelessWidget {
             ),
           ),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // Left Priority Strip (matching TickTick reference)
+              // Left Priority Strip
               Container(
                 width: 3.5,
-                height: 28,
+                height: 36,
                 decoration: BoxDecoration(
                   color: _priorityColor,
                   borderRadius: BorderRadius.circular(999),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
 
               // Completion Checkbox
               InkWell(
@@ -1233,54 +1226,152 @@ class _ThreePaneTaskRow extends StatelessWidget {
               ),
               const SizedBox(width: 12),
 
-              // Title (Team uses TaskCardTitle, Personal/College uses Text)
+              // Two-Line Content: Top Row (Title + Priority/Due Badges) & Meta Row (Course + Deadline + Tags)
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    TaskCardTitle(
-                      title: task.title,
-                      teamName: task.effectiveTeamName,
-                      isTeamTask: isGroup,
-                      isCompleted: task.isCompleted,
-                    ),
-                    if (!isGroup &&
-                        task.course.trim().isNotEmpty &&
-                        task.isCollegeTask) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        task.course,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 11,
-                          fontFamily: 'Inter',
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(
+                          child: TaskCardTitle(
+                            title: task.title,
+                            teamName: task.effectiveTeamName,
+                            isTeamTask: isGroup,
+                            isCompleted: task.isCompleted,
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 10),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _priorityTokens.bg,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                _priorityTokens.label,
+                                style: TextStyle(
+                                  color: _priorityTokens.text,
+                                  fontSize: 10,
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: task.dueColor,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                task.dueBadge,
+                                style: TextStyle(
+                                  color: task.dueTextColor,
+                                  fontSize: 10,
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (courseLabel.isNotEmpty)
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 190),
+                            child: Text(
+                              courseLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 11.5,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        if (task.deadline.trim().isNotEmpty)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 13,
+                                height: 13,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFFF826E),
+                                  shape: BoxShape.circle,
+                                ),
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.access_time_filled_rounded,
+                                  size: 8.5,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                task.deadline,
+                                style: const TextStyle(
+                                  color: Color(0xFFCBD5E1),
+                                  fontSize: 11.5,
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w500,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
+                          ),
+                        for (final tag in visibleTags) _buildTagPill(tag),
+                        if (extraTagCount > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.borderSubtle.withValues(
+                                alpha: 0.5,
+                              ),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              '+$extraTagCount',
+                              style: const TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 10.5,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ],
-                ),
-              ),
-              const SizedBox(width: 10),
-
-              // Right-side Due Badge
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: task.dueColor,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  task.dueBadge,
-                  style: TextStyle(
-                    color: task.dueTextColor,
-                    fontSize: 10,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
                 ),
               ),
             ],
@@ -1300,6 +1391,7 @@ class _RightDetailContent extends StatelessWidget {
   final VoidCallback onSmartPriorityTap;
 
   const _RightDetailContent({
+    super.key,
     required this.task,
     required this.canEdit,
     required this.showDeleteRestrictionNotice,
