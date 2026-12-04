@@ -750,7 +750,7 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
                           )
                         else
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
                             child: Wrap(
                               spacing: 6,
                               runSpacing: 6,
@@ -1344,40 +1344,43 @@ class _FilterNavItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: isSelected ? AppColors.bgCard : Colors.transparent,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           child: Row(
             children: [
-              if (dotColor != null) ...[
+              if (leadingIcon != null)
+                Icon(
+                  leadingIcon,
+                  size: 16,
+                  color: isSelected
+                      ? AppColors.primaryAccent
+                      : AppColors.textMuted,
+                )
+              else if (dotColor != null)
                 Container(
-                  width: 8,
-                  height: 8,
+                  width: 9,
+                  height: 9,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
                   decoration: BoxDecoration(
                     color: dotColor,
                     shape: BoxShape.circle,
                   ),
                 ),
-                const SizedBox(width: 8),
-              ] else if (leadingIcon != null) ...[
-                Icon(leadingIcon, size: 15, color: AppColors.textMuted),
-                const SizedBox(width: 8),
-              ],
+              const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: isSelected
-                        ? Colors.white
-                        : const Color(0xFFCBD5E1),
+                    color: isSelected ? Colors.white : AppColors.textBody,
                     fontSize: 13,
                     fontFamily: 'Inter',
-                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ),
