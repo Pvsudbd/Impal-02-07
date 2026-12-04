@@ -312,7 +312,7 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           const Text(
-            'Team',
+            'Team List',
             style: TextStyle(
               color: Colors.white,
               fontSize: 20,
