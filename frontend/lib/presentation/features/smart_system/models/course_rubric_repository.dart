@@ -33,6 +33,17 @@ class CourseRubricRepository extends ChangeNotifier {
   static const String _storageKey = 'saved_course_rubrics_v1';
 
   final Map<String, LinkedTeamRubric> _sharedTeamRubrics = {};
+  String? _loadedOwnerKey;
+
+  Future<String> _scopedStorageKey() async {
+    try {
+      final userId = (await AuthSessionCache.instance.getUserId()).trim();
+      if (userId.isNotEmpty) {
+        return '${_storageKey}_$userId';
+      }
+    } catch (_) {}
+    return _storageKey;
+  }
 
   static const List<CourseRubricModel> _defaultCourses = [
     CourseRubricModel(
@@ -245,11 +256,13 @@ class CourseRubricRepository extends ChangeNotifier {
 
   /// Loads courses from local storage once without triggering a network fetch.
   Future<void> ensureLocalLoaded() async {
-    if (_initialized) return;
+    final key = await _scopedStorageKey();
+    if (_initialized && _loadedOwnerKey == key) return;
     _initialized = true;
+    _loadedOwnerKey = key;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(_storageKey);
+      final raw = prefs.getString(key);
       if (raw != null && raw.isNotEmpty) {
         final decoded = json.decode(raw) as List<dynamic>;
         _courses = decoded
@@ -272,11 +285,29 @@ class CourseRubricRepository extends ChangeNotifier {
     await fetchCoursesFromApi(force: force);
   }
 
+  /// Resets in-memory state when signing out so another account never inherits
+  /// the previous user's course rubrics or team links.
+  Future<void> clearForLogout() async {
+    _initialized = false;
+    _loadedOwnerKey = null;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
+    _sharedTeamRubrics.clear();
+    _courses = List<CourseRubricModel>.from(_defaultCourses);
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_storageKey);
+    } catch (_) {}
+  }
+
   /// Resets courses to defaults (handy for deterministic unit/widget tests).
   void resetToDefaults() {
     _initialized = false;
+    _loadedOwnerKey = null;
     _inFlightFetch = null;
     _lastFetchedAt = null;
+    _sharedTeamRubrics.clear();
     _courses = List<CourseRubricModel>.from(_defaultCourses);
     notifyListeners();
   }
@@ -957,9 +988,10 @@ class CourseRubricRepository extends ChangeNotifier {
 
   Future<void> _persist() async {
     try {
+      final key = await _scopedStorageKey();
       final prefs = await SharedPreferences.getInstance();
       final encoded = json.encode(_courses.map((c) => c.toMap()).toList());
-      await prefs.setString(_storageKey, encoded);
+      await prefs.setString(key, encoded);
     } catch (_) {
       // Ignore persistence errors in headless widget test environments.
     }

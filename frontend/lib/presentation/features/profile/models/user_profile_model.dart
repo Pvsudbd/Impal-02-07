@@ -646,10 +646,14 @@ class UserProfileRepository with ChangeNotifier {
   static const String _prefsOwnerKey = 'user_preferences_owner';
   static const String _prefsDirtyKey = 'user_preferences_dirty';
 
+  static const Duration _fetchTtl = Duration(seconds: 45);
+
   UserProfileModel _profile = UserProfileModel.defaultProfile;
   bool _initialized = false;
   String? _activeUserId;
   Timer? _prefSyncDebounce;
+  Future<void>? _inFlightFetch;
+  DateTime? _lastFetchedAt;
 
   UserProfileModel get profile => _profile;
   bool get isInitialized => _initialized;
@@ -691,9 +695,11 @@ class UserProfileRepository with ChangeNotifier {
     if (userName != null && userName.trim().isNotEmpty && userName != 'Jarvis') {
       _profile = _profile.copyWith(fullName: userName);
     }
-    _loadLocalProfile();
+    if (!_initialized) {
+      _initialized = true;
+      _loadLocalProfile();
+    }
     fetchProfileFromApi();
-    _initialized = true;
   }
 
   Future<void> _loadLocalProfile() async {
@@ -741,16 +747,33 @@ class UserProfileRepository with ChangeNotifier {
   }
 
   /// Sinkronisasi profil mahasiswa & preferensi reminder dari backend API
-  Future<void> fetchProfileFromApi() async {
+  Future<void> fetchProfileFromApi({bool force = false}) {
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _fetchTtl) {
+      return Future.value();
+    }
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    final future = _performFetchProfileFromApi().whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _performFetchProfileFromApi() async {
     try {
+      final token = await AuthSessionCache.instance.getToken();
+      if (token == null || token.isEmpty) return;
       final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
       final savedPhone = prefs.getString('user_phone');
       final savedBio = prefs.getString('user_bio');
-      if (token == null || token.isEmpty) return;
 
       final res = await ApiClient.get('/api/profile', token: token);
       if (res['status'] == 'success' && res['data'] is Map<String, dynamic>) {
+        _lastFetchedAt = DateTime.now();
         final data = res['data'] as Map<String, dynamic>;
         final stats = data['statistics'] as Map<String, dynamic>?;
         final apiUserId = (data['idUser'] ?? data['userId'] ?? data['idStudent'])?.toString();
@@ -855,9 +878,9 @@ class UserProfileRepository with ChangeNotifier {
 
   Future<void> _syncPreferencesToBackend(UserProfileModel profile) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.isEmpty) return;
+      final prefs = await SharedPreferences.getInstance();
 
       final res = await ApiClient.put(
         '/api/profile/preferences',
@@ -897,6 +920,8 @@ class UserProfileRepository with ChangeNotifier {
     _profile = UserProfileModel.defaultProfile;
     _initialized = false;
     _activeUserId = null;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -911,8 +936,7 @@ class UserProfileRepository with ChangeNotifier {
 
   Future<void> _syncToBackend(UserProfileModel newProfile) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.isEmpty) return;
 
       await ApiClient.put(

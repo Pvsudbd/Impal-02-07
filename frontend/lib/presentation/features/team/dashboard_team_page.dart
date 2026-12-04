@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/services/session_logout_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/page_transitions.dart';
 import '../../../core/utils/responsive_context.dart';
@@ -894,14 +894,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
             ),
             onPressed: () async {
               Navigator.pop(ctx);
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.setBool('is_logged_in', false);
-              await prefs.remove('auth_token');
-              await prefs.remove('jwt_token');
-              await prefs.remove('auth_user');
-              TeamRepository().clear();
-              TaskRepository().clear();
-              TeamTaskRepository().clear();
+              await SessionLogoutService.logout();
               if (mounted) {
                 Navigator.pushReplacement(
                   context,

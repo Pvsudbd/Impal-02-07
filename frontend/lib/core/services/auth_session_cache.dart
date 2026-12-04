@@ -23,8 +23,12 @@ class AuthSessionCache {
   Future<String> getUserId() async {
     if (_userId != null && _userId!.isNotEmpty) return _userId!;
     final prefs = await SharedPreferences.getInstance();
-    final raw =
-        prefs.getString('user_id') ?? prefs.getString('auth_user') ?? '';
+    final raw = prefs.getString('user_id') ??
+        prefs.getString('auth_user_id') ??
+        prefs.getString('id_user') ??
+        prefs.getString('id_student') ??
+        prefs.getString('auth_user') ??
+        '';
     if (raw.isNotEmpty) {
       _userId = raw;
     }

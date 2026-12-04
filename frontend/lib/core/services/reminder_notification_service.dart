@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'auth_session_cache.dart';
 
 import '../../presentation/features/notifikasi/models/notification_model.dart';
 import '../../presentation/features/notifikasi/models/notification_repository.dart';
@@ -214,56 +215,64 @@ class ReminderNotificationService {
     return !now.isBefore(triggerAt) && !now.isAfter(windowEnd);
   }
 
+  bool _keysDirty = false;
+
   Future<void> evaluateNow([DateTime? customNow]) async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+    final token = await AuthSessionCache.instance.getToken();
     if (token == null || token.isEmpty) return;
 
     final now = customNow ?? DateTime.now();
     final profile = UserProfileRepository().profile;
 
-    // 1. Personal Task Deadlines
-    if (profile.taskDeadlineAlerts.enabled) {
-      for (final task in TaskRepository().tasks) {
-        if (task.isCompleted || !task.isAlertEnabled) continue;
-        await _evaluateTaskDeadline(task, profile.taskDeadlineAlerts, profile, now);
-      }
-    }
-
-    // 2. Lecture, External & Team Meeting Schedules
-    final seenScheduleIds = <String>{};
-    final allSchedules = <ScheduleModel>[
-      ...ScheduleRepository().schedulesNotifier.value,
-      ...TeamTaskRepository().allMeetings,
-    ];
-    for (final sch in allSchedules) {
-      if (!seenScheduleIds.add(sch.id) || !sch.isAlertEnabled) continue;
-
-      final isTeamMeeting = sch.type.toLowerCase() == 'meeting' ||
-          (sch.teamName != null && sch.teamName!.trim().isNotEmpty);
-      final isLecture = sch.type.toLowerCase() == 'lecture';
-
-      final config = isTeamMeeting
-          ? profile.teamMeetingAlerts
-          : (isLecture ? profile.lectureScheduleAlerts : profile.externalScheduleAlerts);
-      if (!config.enabled) continue;
-
-      await _evaluateSchedule(sch, config, profile, now, isTeamMeeting: isTeamMeeting);
-    }
-
-    // 3. Team Tasks
-    if (profile.teamTaskAlerts.enabled) {
-      for (final teamTask in TeamTaskRepository().allTasks) {
-        if (teamTask.isDone || !teamTask.isAlertEnabled || teamTask.deadline == null) {
-          continue;
+    try {
+      // 1. Personal Task Deadlines
+      if (profile.taskDeadlineAlerts.enabled) {
+        for (final task in TaskRepository().tasks) {
+          if (task.isCompleted || !task.isAlertEnabled) continue;
+          await _evaluateTaskDeadline(task, profile.taskDeadlineAlerts, profile, now);
         }
-        await _evaluateTeamTask(teamTask, profile.teamTaskAlerts, profile, now);
       }
-    }
 
-    // 4. Daily Morning Briefing
-    if (profile.isDailyBriefingEnabled && profile.dailyBriefingTopics.isNotEmpty) {
-      await _evaluateDailyBriefing(profile, now, allSchedules);
+      // 2. Lecture, External & Team Meeting Schedules
+      final seenScheduleIds = <String>{};
+      final allSchedules = <ScheduleModel>[
+        ...ScheduleRepository().schedulesNotifier.value,
+        ...TeamTaskRepository().allMeetings,
+      ];
+      for (final sch in allSchedules) {
+        if (!seenScheduleIds.add(sch.id) || !sch.isAlertEnabled) continue;
+
+        final isTeamMeeting = sch.type.toLowerCase() == 'meeting' ||
+            (sch.teamName != null && sch.teamName!.trim().isNotEmpty);
+        final isLecture = sch.type.toLowerCase() == 'lecture';
+
+        final config = isTeamMeeting
+            ? profile.teamMeetingAlerts
+            : (isLecture ? profile.lectureScheduleAlerts : profile.externalScheduleAlerts);
+        if (!config.enabled) continue;
+
+        await _evaluateSchedule(sch, config, profile, now, isTeamMeeting: isTeamMeeting);
+      }
+
+      // 3. Team Tasks
+      if (profile.teamTaskAlerts.enabled) {
+        for (final teamTask in TeamTaskRepository().allTasks) {
+          if (teamTask.isDone || !teamTask.isAlertEnabled || teamTask.deadline == null) {
+            continue;
+          }
+          await _evaluateTeamTask(teamTask, profile.teamTaskAlerts, profile, now);
+        }
+      }
+
+      // 4. Daily Morning Briefing
+      if (profile.isDailyBriefingEnabled && profile.dailyBriefingTopics.isNotEmpty) {
+        await _evaluateDailyBriefing(profile, now, allSchedules);
+      }
+    } finally {
+      if (_keysDirty) {
+        _keysDirty = false;
+        await _saveTriggeredKeys();
+      }
     }
   }
 
@@ -507,7 +516,7 @@ class ReminderNotificationService {
     required DateTime now,
   }) async {
     _triggeredKeys.add(dedupKey);
-    await _saveTriggeredKeys();
+    _keysDirty = true;
 
     final accent = NotificationModel.accentColorFor(category);
     final model = NotificationModel(

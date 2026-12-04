@@ -115,7 +115,7 @@ class _ImpalDropdownFieldState<T> extends State<ImpalDropdownField<T>>
   void _open() {
     if (_isOpen) return;
     final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     _computePlacement();
     setState(() => _isOpen = true);
     if (!_overlayController.isShowing) {
@@ -136,10 +136,12 @@ class _ImpalDropdownFieldState<T> extends State<ImpalDropdownField<T>>
       return;
     }
     final topLeft = box.localToGlobal(Offset.zero);
-    final mq = MediaQuery.of(context);
-    final safeTop = mq.padding.top + 12.0;
+    final padding = MediaQuery.paddingOf(context);
+    final size = MediaQuery.sizeOf(context);
+    final viewInsets = MediaQuery.viewInsetsOf(context);
+    final safeTop = padding.top + 12.0;
     final safeBottom =
-        mq.size.height - math.max(mq.padding.bottom, mq.viewInsets.bottom) - 12.0;
+        size.height - math.max(padding.bottom, viewInsets.bottom) - 12.0;
     final spaceBelow = math.max(0.0, safeBottom - (topLeft.dy + _headerHeight));
     final spaceAbove = math.max(0.0, topLeft.dy - safeTop);
 
@@ -152,7 +154,7 @@ class _ImpalDropdownFieldState<T> extends State<ImpalDropdownField<T>>
   void _close() {
     if (!_isOpen) return;
     final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     setState(() => _isOpen = false);
     if (reduceMotion) {
       _controller.value = 0.0;
@@ -283,7 +285,7 @@ class _ImpalDropdownFieldState<T> extends State<ImpalDropdownField<T>>
     const dropdownBg = Color(0xFF242832);
     const dropdownBorder = AppColors.borderSubtle;
     final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
     return Positioned.fill(
       child: Stack(

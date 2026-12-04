@@ -194,15 +194,8 @@ class TaskTagRepository extends ChangeNotifier {
 
   Future<String> _getActiveUserId() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final rawId = prefs.getString('id_user') ??
-          prefs.getString('id_student') ??
-          prefs.getString('user_id');
-      if (rawId != null && rawId.trim().isNotEmpty) return rawId.trim();
-      final rawAuthUser = prefs.getString('auth_user');
-      if (rawAuthUser != null && rawAuthUser.trim().isNotEmpty) {
-        return rawAuthUser.trim();
-      }
+      final cachedId = (await AuthSessionCache.instance.getUserId()).trim();
+      if (cachedId.isNotEmpty) return cachedId;
     } catch (_) {}
     return 'local_user';
   }

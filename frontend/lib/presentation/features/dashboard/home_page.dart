@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/services/session_logout_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/services/reminder_notification_service.dart';
 import '../notifikasi/models/notification_repository.dart';
@@ -1066,16 +1067,7 @@ class _HomePageState extends State<HomePage> {
             ),
             onPressed: () async {
               Navigator.pop(ctx);
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.setBool('is_logged_in', false);
-              await prefs.remove('auth_token');
-              await prefs.remove('jwt_token');
-              await prefs.remove('auth_user');
-              await prefs.remove('saved_task_tags_v1');
-              TeamRepository().clear();
-              TaskRepository().clear();
-              TeamTaskRepository().clear();
-              TaskTagRepository().clear();
+              await SessionLogoutService.logout();
               if (mounted) {
                 Navigator.pushReplacement(
                   context,

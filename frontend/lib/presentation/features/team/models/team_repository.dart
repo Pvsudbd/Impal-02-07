@@ -192,17 +192,21 @@ class TeamRepository {
     _lastFetchedAt = null;
     _cachedMembers.clear();
     _memberFetchedAt.clear();
+    _inFlightMemberFetches.clear();
     teamsNotifier.value = [];
     CourseRubricRepository().clearSharedTeamRubrics();
   }
 
+  static const Duration _memberFetchTtl = Duration(seconds: 45);
   final Map<String, List<TeamMemberModel>> _cachedMembers = {};
   final Map<String, DateTime> _memberFetchedAt = {};
+  final Map<String, Future<List<TeamMemberModel>>> _inFlightMemberFetches = {};
 
   /// Mengambil daftar anggota grup dari Backend (GET /api/groups/<idGroup>)
   Future<List<TeamMemberModel>> fetchGroupMembers(
     String teamCodeOrId, {
     String? fallbackUserName,
+    bool force = false,
   }) async {
     if (_teams.isEmpty && !_hasFetchedFromApi) {
       await fetchTeamsFromApi();
@@ -220,6 +224,43 @@ class TeamRepository {
     if (matchedTeam != null) {
       targetId = matchedTeam.id;
     }
+
+    if (!force) {
+      final fetchedAt =
+          _memberFetchedAt[targetId] ?? _memberFetchedAt[teamCodeOrId.trim()];
+      final cached =
+          _cachedMembers[targetId] ?? _cachedMembers[teamCodeOrId.trim()];
+      if (fetchedAt != null &&
+          cached != null &&
+          cached.isNotEmpty &&
+          DateTime.now().difference(fetchedAt) < _memberFetchTtl) {
+        return cached;
+      }
+    }
+
+    final inFlight = _inFlightMemberFetches[targetId];
+    if (inFlight != null) {
+      return inFlight;
+    }
+
+    final future = _performFetchGroupMembers(
+      teamCodeOrId,
+      targetId: targetId,
+      matchedTeam: matchedTeam,
+      fallbackUserName: fallbackUserName,
+    ).whenComplete(() {
+      _inFlightMemberFetches.remove(targetId);
+    });
+    _inFlightMemberFetches[targetId] = future;
+    return future;
+  }
+
+  Future<List<TeamMemberModel>> _performFetchGroupMembers(
+    String teamCodeOrId, {
+    required String targetId,
+    required TeamModel? matchedTeam,
+    String? fallbackUserName,
+  }) async {
 
     final token = await _getToken();
     if (token != null && token.isNotEmpty) {

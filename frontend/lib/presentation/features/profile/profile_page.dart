@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../core/services/session_logout_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/page_transitions.dart';
 import '../../../../core/utils/responsive_context.dart';
@@ -8,7 +8,6 @@ import '../auth/forgot_password_page.dart';
 import '../auth/login_page.dart';
 import '../auth/terms_privacy_page.dart';
 import '../dashboard/widgets/desktop/desktop_top_header.dart';
-import '../schedule/models/schedule_repository.dart';
 import '../smart_system/models/course_rubric_repository.dart';
 import '../smart_system/smart_priority_page.dart';
 import 'edit_profile_page.dart';
@@ -23,8 +22,6 @@ import 'widgets/profile_stats_row.dart';
 import '../team/models/team_repository.dart';
 import '../task/models/task_repository.dart';
 import '../team/models/team_task_repository.dart';
-import '../notifikasi/models/notification_repository.dart';
-import '../../../../core/services/reminder_notification_service.dart';
 
 // Aliases for backwards compatibility with Figma exports
 typedef Profile = ProfilePage;
@@ -344,18 +341,7 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             onPressed: () async {
               Navigator.pop(ctx);
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.setBool('is_logged_in', false);
-              await prefs.remove('auth_token');
-              await prefs.remove('jwt_token');
-              await prefs.remove('auth_user');
-              await ScheduleRepository().clearLocalCache();
-              TeamRepository().clear();
-              TaskRepository().clear();
-              TeamTaskRepository().clear();
-              await UserProfileRepository().resetForLogout();
-              await NotificationRepository.instance.clearForLogout();
-              await ReminderNotificationService().stopAndReset();
+              await SessionLogoutService.logout();
               if (context.mounted) {
                 Navigator.pushReplacement(
                   context,

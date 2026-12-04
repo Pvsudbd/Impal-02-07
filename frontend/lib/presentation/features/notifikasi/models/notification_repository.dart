@@ -19,10 +19,21 @@ class NotificationRepository extends ChangeNotifier {
   }
 
   late List<NotificationModel> _notifications;
+  final Set<String> _dedupKeys = {};
   bool _initializedForSession = false;
   Future<void>? _inFlightFetch;
   DateTime? _lastFetchedAt;
   Timer? _persistDebounce;
+
+  void _rebuildDedupKeys() {
+    _dedupKeys.clear();
+    for (final n in _notifications) {
+      final k = n.dedupKey;
+      if (k != null && k.isNotEmpty) {
+        _dedupKeys.add(k);
+      }
+    }
+  }
 
   List<NotificationModel> get notifications => List.unmodifiable(_notifications);
 
@@ -127,13 +138,13 @@ class NotificationRepository extends ChangeNotifier {
     if (_initializedForSession) return;
     _initializedForSession = true;
 
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+    final token = await AuthSessionCache.instance.getToken();
     if (token == null || token.isEmpty) {
       return;
     }
 
-    final currentUserId = prefs.getString('user_id') ?? prefs.getString('auth_user') ?? '';
+    final prefs = await SharedPreferences.getInstance();
+    final currentUserId = await AuthSessionCache.instance.getUserId();
     final owner = prefs.getString(_ownerKey);
     if (owner == null || owner == currentUserId) {
       final raw = prefs.getString(_storageKey);
@@ -145,15 +156,18 @@ class NotificationRepository extends ChangeNotifier {
                 .whereType<Map>()
                 .map((m) => NotificationModel.fromApiMap(Map<String, dynamic>.from(m)))
                 .toList();
+            _rebuildDedupKeys();
             notifyListeners();
           }
         } catch (_) {}
       } else {
         _notifications = [];
+        _dedupKeys.clear();
         notifyListeners();
       }
     } else {
       _notifications = [];
+      _dedupKeys.clear();
       notifyListeners();
     }
 
@@ -193,8 +207,7 @@ class NotificationRepository extends ChangeNotifier {
 
   Future<void> _performFetchFromApi() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.isEmpty) return;
 
       final res = await ApiClient.get('/api/notifications?limit=100', token: token);
@@ -208,6 +221,7 @@ class NotificationRepository extends ChangeNotifier {
               .map((m) => NotificationModel.fromApiMap(Map<String, dynamic>.from(m)))
               .toList();
           _notifications = serverList;
+          _rebuildDedupKeys();
           await _persistLocal();
           notifyListeners();
         }
@@ -217,9 +231,7 @@ class NotificationRepository extends ChangeNotifier {
     }
   }
 
-  bool hasDedupKey(String dedupKey) {
-    return _notifications.any((n) => n.dedupKey == dedupKey);
-  }
+  bool hasDedupKey(String dedupKey) => _dedupKeys.contains(dedupKey);
 
   Future<void> recordReminder(
     NotificationModel notification, {
@@ -251,12 +263,14 @@ class NotificationRepository extends ChangeNotifier {
     );
 
     _notifications = [item, ..._notifications.where((n) => n.id != item.id)];
+    if (effectiveKey != null && effectiveKey.isNotEmpty) {
+      _dedupKeys.add(effectiveKey);
+    }
     notifyListeners();
     await _persistLocal();
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.isEmpty) return;
 
       final res = await ApiClient.post(
@@ -295,8 +309,7 @@ class NotificationRepository extends ChangeNotifier {
   Future<void> _syncMarkRead(String id) async {
     if (id.startsWith('notif-') || id.startsWith('local-')) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.isEmpty) return;
       await ApiClient.patch('/api/notifications/$id/read', {}, token: token);
     } catch (e) {
@@ -321,8 +334,7 @@ class NotificationRepository extends ChangeNotifier {
 
   Future<void> _syncMarkAllRead() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.isEmpty) return;
       await ApiClient.patch('/api/notifications/read-all', {}, token: token);
     } catch (e) {
@@ -349,6 +361,7 @@ class NotificationRepository extends ChangeNotifier {
     _inFlightFetch = null;
     _lastFetchedAt = null;
     _initDefaultNotifications();
+    _rebuildDedupKeys();
     notifyListeners();
   }
 
@@ -357,6 +370,7 @@ class NotificationRepository extends ChangeNotifier {
     _inFlightFetch = null;
     _lastFetchedAt = null;
     _notifications = [];
+    _dedupKeys.clear();
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();

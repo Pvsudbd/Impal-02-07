@@ -81,7 +81,7 @@ Daftar optimasi khusus **Mobile (Android & iOS)** hasil audit statis seluruh cod
 
 ## Fase 3 — Network, Caching, Storage & Background Efficiency
 
-- [ ] **11. Tambahkan TTL & `_inFlightFetch` deduplication pada Repository yang belum terlindungi**
+- [x] **11. Tambahkan TTL & `_inFlightFetch` deduplication pada Repository yang belum terlindungi**
   - **Lokasi:**
     - `lib/presentation/features/profile/models/user_profile_model.dart` (baris 690–697, 744–812)
     - `lib/presentation/features/team/models/team_task_repository.dart` (baris 196–726)
@@ -91,7 +91,7 @@ Daftar optimasi khusus **Mobile (Android & iOS)** hasil audit statis seluruh cod
     - `TeamTaskRepository` (`fetchTasksFromApi`, `fetchMilestonesFromApi`, `fetchMeetingsFromApi`) dan `TeamRepository.fetchGroupMembers()` belum memiliki map TTL & in-flight per `teamCode`, sehingga tap Edit di `HomePage`/`TaskPage` atau app resume di `DashboardTeamPage` selalu menembak API ulang.
   - **Optimasi:** Tambahkan `_fetchTtl` (mis. 45 detik) dan `Map<String, Future<...>> _inFlight` per `teamCode` (serta guard pada `UserProfileRepository.init()`/`fetchProfileFromApi()`).
 
-- [ ] **12. Seragamkan akses token/userId lewat `AuthSessionCache`**
+- [x] **12. Seragamkan akses token/userId lewat `AuthSessionCache`**
   - **Lokasi:**
     - `lib/core/services/reminder_notification_service.dart` (baris 218)
     - `lib/presentation/features/notifikasi/models/notification_repository.dart` (baris 196, 258, 298, 324)
@@ -101,21 +101,21 @@ Daftar optimasi khusus **Mobile (Android & iOS)** hasil audit statis seluruh cod
   - **Masalah:** Masih memanggil `SharedPreferences.getInstance()` berulang kali pada jalur rutin (termasuk timer 45 detik di `ReminderNotificationService`) padahal `AuthSessionCache` sudah tersedia.
   - **Optimasi:** Arahkan seluruh pembacaan token/userId ke `AuthSessionCache.instance`.
 
-- [ ] **13. Batch persistensi & indeks $O(1)$ pada `ReminderNotificationService` dan `NotificationRepository`**
+- [x] **13. Batch persistensi & indeks $O(1)$ pada `ReminderNotificationService` dan `NotificationRepository`**
   - **Lokasi:**
     - `lib/core/services/reminder_notification_service.dart` (baris 227–267, 509–547)
     - `lib/presentation/features/notifikasi/models/notification_repository.dart` (baris 220–222)
   - **Masalah:** Saat beberapa reminder jatuh tempo sekaligus, `_saveTriggeredKeys()` men-serialize seluruh 250 key JSON ke `SharedPreferences` pada tiap iterasi loop. `NotificationRepository.hasDedupKey()` juga melakukan linear scan `.any()`.
   - **Optimasi:** Simpan `_saveTriggeredKeys()` cukup 1x di akhir `evaluateNow()` jika ada key baru yang ditambahkan, dan pelihara `Set<String>` index untuk `dedupKey` di `NotificationRepository`.
 
-- [ ] **14. Ganti `MediaQuery.of(context)` yang terlalu luas**
+- [x] **14. Ganti `MediaQuery.of(context)` yang terlalu luas**
   - **Lokasi:**
     - `lib/main.dart` (baris 58–63)
     - `lib/presentation/common_widgets/impal_dropdown_field.dart` (baris 139, 155)
   - **Masalah:** `MediaQuery.of(context)` di root `MaterialApp.builder` berlangganan seluruh perubahan `MediaQuery` (termasuk setiap frame animasi `viewInsets` keyboard).
   - **Optimasi:** Gunakan granular lookup (`MediaQuery.sizeOf`, `paddingOf`, `viewInsetsOf`, `disableAnimationsOf`) di komponen yang hanya butuh properti tertentu, dan evaluasi ulang kebutuhan override `alwaysUse24HourFormat` di root builder (atau pindahkan hanya ke `showTimePicker` / picker kustom).
 
-- [ ] **15. Satukan pembersihan Timer & Cache pada semua jalur Logout Mobile**
+- [x] **15. Satukan pembersihan Timer & Cache pada semua jalur Logout Mobile**
   - **Lokasi:**
     - `lib/presentation/features/team/dashboard_team_page.dart` (baris 913–929)
     - `lib/presentation/features/dashboard/widgets/home_header.dart` (baris 70–89)

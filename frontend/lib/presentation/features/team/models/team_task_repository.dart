@@ -23,10 +23,18 @@ class TeamTaskRepository with ChangeNotifier {
   factory TeamTaskRepository() => _instance;
   TeamTaskRepository._internal();
 
+  static const Duration _fetchTtl = Duration(seconds: 45);
+
   final Map<String, List<TeamTaskModel>> _teamTasks = {};
   final Map<String, List<TeamMilestoneModel>> _teamMilestones = {};
   final Map<String, List<ScheduleModel>> _teamMeetings = {};
   final Set<String> _syncedTeamKeys = {};
+  final Map<String, DateTime> _tasksFetchedAt = {};
+  final Map<String, DateTime> _milestonesFetchedAt = {};
+  final Map<String, DateTime> _meetingsFetchedAt = {};
+  final Map<String, Future<List<TeamTaskModel>>> _inFlightTasks = {};
+  final Map<String, Future<List<TeamMilestoneModel>>> _inFlightMilestones = {};
+  final Map<String, Future<List<ScheduleModel>>> _inFlightMeetings = {};
   bool _initialized = false;
 
   final ValueNotifier<String?> permissionErrorNotifier =
@@ -198,6 +206,33 @@ class TeamTaskRepository with ChangeNotifier {
   Future<List<ScheduleModel>> fetchMeetingsFromApi(
     String teamCode, {
     String? targetTeamName,
+    bool force = false,
+  }) async {
+    final key = teamCode.trim();
+    if (key.isEmpty) return [];
+    if (!force) {
+      final fetchedAt = _meetingsFetchedAt[key];
+      final cached = _teamMeetings[key];
+      if (fetchedAt != null &&
+          cached != null &&
+          DateTime.now().difference(fetchedAt) < _fetchTtl) {
+        return List.unmodifiable(cached);
+      }
+    }
+    final inFlight = _inFlightMeetings[key];
+    if (inFlight != null) return inFlight;
+
+    final future = _performFetchMeetingsFromApi(
+      teamCode,
+      targetTeamName: targetTeamName,
+    ).whenComplete(() => _inFlightMeetings.remove(key));
+    _inFlightMeetings[key] = future;
+    return future;
+  }
+
+  Future<List<ScheduleModel>> _performFetchMeetingsFromApi(
+    String teamCode, {
+    String? targetTeamName,
   }) async {
     final token = await _getToken();
     if (token == null || token.isEmpty) {
@@ -314,6 +349,7 @@ class TeamTaskRepository with ChangeNotifier {
           );
         }
 
+        _meetingsFetchedAt[teamCode.trim()] = DateTime.now();
         _teamMeetings[teamCode.trim()] = fetched;
         if (targetTeamName != null &&
             targetTeamName.trim().isNotEmpty &&
@@ -500,14 +536,13 @@ class TeamTaskRepository with ChangeNotifier {
     }
   }
 
-  /// Resolves the active user's ID from SharedPreferences or JWT payload.
+  /// Resolves the active user's ID from AuthSessionCache or JWT payload.
   Future<String?> resolveCurrentUserId() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getString('auth_user_id')?.trim();
-      if (stored != null && stored.isNotEmpty) return stored;
+      final cachedId = (await AuthSessionCache.instance.getUserId()).trim();
+      if (cachedId.isNotEmpty) return cachedId;
 
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.trim().isEmpty) return null;
       final parts = token.split('.');
       if (parts.length < 2) return null;
@@ -630,10 +665,32 @@ class TeamTaskRepository with ChangeNotifier {
 
   /// Sinkronisasi daftar task dari Backend API (GET /api/groups/<teamCode>/tasks).
   /// Offline-first: data lama tetap tampil jika request gagal.
-  Future<List<TeamTaskModel>> fetchTasksFromApi(String teamCode) async {
+  Future<List<TeamTaskModel>> fetchTasksFromApi(
+    String teamCode, {
+    bool force = false,
+  }) async {
     init();
-    if (teamCode.trim().isEmpty) return [];
+    final key = teamCode.trim();
+    if (key.isEmpty) return [];
+    if (!force) {
+      final fetchedAt = _tasksFetchedAt[key];
+      final cached = _teamTasks[teamCode] ?? _teamTasks[key];
+      if (fetchedAt != null &&
+          cached != null &&
+          DateTime.now().difference(fetchedAt) < _fetchTtl) {
+        return List.unmodifiable(cached);
+      }
+    }
+    final inFlight = _inFlightTasks[key];
+    if (inFlight != null) return inFlight;
 
+    final future = _performFetchTasksFromApi(teamCode)
+        .whenComplete(() => _inFlightTasks.remove(key));
+    _inFlightTasks[key] = future;
+    return future;
+  }
+
+  Future<List<TeamTaskModel>> _performFetchTasksFromApi(String teamCode) async {
     final token = await _getToken();
     if (token == null || token.isEmpty) {
       return List.unmodifiable(_teamTasks[teamCode] ?? []);
@@ -659,6 +716,7 @@ class TeamTaskRepository with ChangeNotifier {
           }
         }
 
+        _tasksFetchedAt[teamCode.trim()] = DateTime.now();
         _teamTasks[teamCode] = fetched;
         final existingMilestones = _teamMilestones[teamCode];
         if (existingMilestones != null && milestoneTaskMap.isNotEmpty) {
@@ -691,10 +749,34 @@ class TeamTaskRepository with ChangeNotifier {
 
   /// Sinkronisasi daftar milestone dari Backend API (GET /api/groups/<teamCode>/milestones)
   /// dengan Fallback ke Local Storage (Offline-First).
-  Future<List<TeamMilestoneModel>> fetchMilestonesFromApi(String teamCode) async {
+  Future<List<TeamMilestoneModel>> fetchMilestonesFromApi(
+    String teamCode, {
+    bool force = false,
+  }) async {
     init();
-    if (teamCode.trim().isEmpty) return [];
+    final key = teamCode.trim();
+    if (key.isEmpty) return [];
+    if (!force) {
+      final fetchedAt = _milestonesFetchedAt[key];
+      final cached = _teamMilestones[teamCode] ?? _teamMilestones[key];
+      if (fetchedAt != null &&
+          cached != null &&
+          DateTime.now().difference(fetchedAt) < _fetchTtl) {
+        return List.unmodifiable(cached);
+      }
+    }
+    final inFlight = _inFlightMilestones[key];
+    if (inFlight != null) return inFlight;
 
+    final future = _performFetchMilestonesFromApi(teamCode)
+        .whenComplete(() => _inFlightMilestones.remove(key));
+    _inFlightMilestones[key] = future;
+    return future;
+  }
+
+  Future<List<TeamMilestoneModel>> _performFetchMilestonesFromApi(
+    String teamCode,
+  ) async {
     // 1. Baca dari cache lokal dulu (0ms - Offline First)
     await _loadMilestonesFromLocal(teamCode);
 
@@ -712,6 +794,7 @@ class TeamTaskRepository with ChangeNotifier {
             .map((item) => TeamMilestoneModel.fromMap(item as Map<String, dynamic>))
             .toList();
 
+        _milestonesFetchedAt[teamCode.trim()] = DateTime.now();
         _teamMilestones[teamCode] = fetched;
         for (final m in fetched) {
           if (m.teamCode.isNotEmpty && m.teamCode != teamCode) {
@@ -916,7 +999,14 @@ class TeamTaskRepository with ChangeNotifier {
   void clear() {
     _teamTasks.clear();
     _teamMilestones.clear();
+    _teamMeetings.clear();
     _syncedTeamKeys.clear();
+    _tasksFetchedAt.clear();
+    _milestonesFetchedAt.clear();
+    _meetingsFetchedAt.clear();
+    _inFlightTasks.clear();
+    _inFlightMilestones.clear();
+    _inFlightMeetings.clear();
     notifyListeners();
   }
 
