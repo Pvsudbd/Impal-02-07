@@ -71,6 +71,7 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
   _HomeSmartFilter _smartFilter = _HomeSmartFilter.all;
   final _HomeSortMode _sortMode = _HomeSortMode.deadline;
   String? _selectedTaskId;
+  TaskPriorityLevel? _selectedPriorityFilter;
   bool _isRightPaneCollapsed = false;
 
   /// Returns approximate days until due from `task.dueBadge`:
@@ -147,6 +148,11 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
           (tag) => selectedLower.contains(tag.label.trim().toLowerCase()),
         ),
       );
+    }
+
+    // Priority filter
+    if (_selectedPriorityFilter != null) {
+      base = base.where((t) => t.effectivePriority == _selectedPriorityFilter);
     }
 
     // Search query
@@ -405,6 +411,15 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
     final personalCount =
         widget.activeTasks.where((t) => !t.isCollegeTask).length;
     final teamCount = widget.activeTasks.where((t) => t.isTeamTask).length;
+    final highCount = widget.activeTasks
+        .where((t) => t.effectivePriority == TaskPriorityLevel.high)
+        .length;
+    final mediumCount = widget.activeTasks
+        .where((t) => t.effectivePriority == TaskPriorityLevel.medium)
+        .length;
+    final lowCount = widget.activeTasks
+        .where((t) => t.effectivePriority == TaskPriorityLevel.low)
+        .length;
 
     return Container(
       decoration: const BoxDecoration(
@@ -462,13 +477,12 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 10),
                   child: Text(
-                    'LISTS',
+                    'Lists',
                     style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 10.5,
+                      color: Colors.white,
+                      fontSize: 13,
                       fontFamily: 'Inter',
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.7,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
@@ -509,6 +523,64 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
                 const Divider(height: 1, color: AppColors.borderSubtle),
                 const SizedBox(height: 14),
 
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(
+                    'Priority',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _LeftNavRow(
+                  dotColor: AppColors.primary,
+                  label: 'High',
+                  count: highCount,
+                  isSelected:
+                      _selectedPriorityFilter == TaskPriorityLevel.high,
+                  onTap: () => setState(() {
+                    _selectedPriorityFilter =
+                        _selectedPriorityFilter == TaskPriorityLevel.high
+                            ? null
+                            : TaskPriorityLevel.high;
+                  }),
+                ),
+                const SizedBox(height: 2),
+                _LeftNavRow(
+                  dotColor: const Color(0xFFFBBF24),
+                  label: 'Medium',
+                  count: mediumCount,
+                  isSelected:
+                      _selectedPriorityFilter == TaskPriorityLevel.medium,
+                  onTap: () => setState(() {
+                    _selectedPriorityFilter =
+                        _selectedPriorityFilter == TaskPriorityLevel.medium
+                            ? null
+                            : TaskPriorityLevel.medium;
+                  }),
+                ),
+                const SizedBox(height: 2),
+                _LeftNavRow(
+                  dotColor: const Color(0xFF6EE7B7),
+                  label: 'Low',
+                  count: lowCount,
+                  isSelected:
+                      _selectedPriorityFilter == TaskPriorityLevel.low,
+                  onTap: () => setState(() {
+                    _selectedPriorityFilter =
+                        _selectedPriorityFilter == TaskPriorityLevel.low
+                            ? null
+                            : TaskPriorityLevel.low;
+                  }),
+                ),
+                const SizedBox(height: 14),
+                const Divider(height: 1, color: AppColors.borderSubtle),
+                const SizedBox(height: 14),
+
                 // Tags Section
                 ListenableBuilder(
                   listenable: TaskTagRepository(),
@@ -526,13 +598,12 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               const Text(
-                                'TAGS',
+                                'Tags',
                                 style: TextStyle(
-                                  color: AppColors.textMuted,
-                                  fontSize: 10.5,
+                                  color: Colors.white,
+                                  fontSize: 13,
                                   fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.7,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                               InkWell(
@@ -816,7 +887,10 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
             const SizedBox(height: 14),
             OutlinedButton(
               onPressed: () {
-                setState(() => _smartFilter = _HomeSmartFilter.all);
+                setState(() {
+                  _smartFilter = _HomeSmartFilter.all;
+                  _selectedPriorityFilter = null;
+                });
                 widget.onClearFilterTap();
               },
               style: OutlinedButton.styleFrom(
