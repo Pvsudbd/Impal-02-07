@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
+import '../../pop_up_create_meeting.dart';
 import '../../../../common_widgets/impal_liquid_toggle.dart';
 import '../../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
@@ -71,10 +73,9 @@ class DesktopTeamMeetingModal extends StatefulWidget {
     bool showTeamMeetingOption = true,
     ValueChanged<ScheduleModel>? onCreated,
   }) {
-    return showDialog<ScheduleModel>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => DesktopTeamMeetingModal(
+    return showDesktopMobileFormPopup<ScheduleModel>(
+      context,
+      child: PopUpCreateMeeting(
         initialName: initialName,
         initialLocation: initialLocation,
         initialDescription: initialDescription,
@@ -100,10 +101,9 @@ class DesktopTeamMeetingModal extends StatefulWidget {
   }) {
     final target = schedule ?? existingSchedule;
     assert(target != null, 'Either schedule or existingSchedule must be provided');
-    return showDialog<ScheduleModel>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => DesktopTeamMeetingModal(
+    return showDesktopMobileFormPopup<ScheduleModel>(
+      context,
+      child: PopUpCreateMeeting(
         existingSchedule: target,
         teamName: teamName,
         showTeamMeetingOption: showTeamMeetingOption,

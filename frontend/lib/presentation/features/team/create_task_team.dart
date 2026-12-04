@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../common_widgets/impal_dropdown_field.dart';
 import '../profile/models/user_profile_model.dart';
 import '../schedule/pop_up_konfirmasi_delete.dart';
@@ -670,47 +671,59 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
   }
 
   Widget _buildTopHeader(BuildContext context) {
+    final isDesktopPopup = DesktopMobileFormPopupScope.isPopupContext(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         // Back Button & Page Title
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: const Color(0xFF323846),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFF3B4150), width: 1.0),
-              ),
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                icon: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  color: Colors.white,
-                  size: 16,
+        Expanded(
+          child: Row(
+            children: [
+              if (!isDesktopPopup) ...[
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF323846),
+                    borderRadius: BorderRadius.circular(10),
+                    border:
+                        Border.all(color: const Color(0xFF3B4150), width: 1.0),
+                  ),
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                    onPressed:
+                        widget.onBack ?? () => Navigator.of(context).maybePop(),
+                  ),
                 ),
-                onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
-              ),
-            ),
-            SizedBox(width: context.rSpacing(12)),
-            Flexible(
-              child: Text(
-                widget.existingTask != null ? 'Edit Team Task' : 'Create Team Task',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: context.rFont(20, min: 18, max: 24),
-                  fontFamily: 'Inter',
-                  fontWeight: FontWeight.w700,
+                SizedBox(width: context.rSpacing(12)),
+              ],
+              Flexible(
+                child: Text(
+                  widget.existingTask != null
+                      ? 'Edit Team Task'
+                      : 'Create Team Task',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: context.rFont(20, min: 18, max: 24),
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+        if (isDesktopPopup) ...[
+          const SizedBox(width: 8),
+          DesktopPopupCloseButton(onClose: widget.onBack),
+        ],
       ],
     );
   }

@@ -3,7 +3,9 @@ import 'package:intl/intl.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../../../common_widgets/form_additional_details_section.dart';
+import '../../schedule_form_page.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
 import '../../../../common_widgets/impal_liquid_toggle.dart';
 import '../../../../common_widgets/impal_time_picker_dialog.dart';
@@ -44,10 +46,12 @@ class DesktopScheduleModal extends StatefulWidget {
     DateTime? initialDate,
     String? initialType,
   }) {
-    return showDialog<bool>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => DesktopScheduleModal(
+    return showDesktopMobileFormPopup<bool>(
+      context,
+      width: 560.0,
+      height: 620.0,
+      maxHeightFactor: 0.90,
+      child: ScheduleFormPage(
         schedule: schedule,
         initialDate: initialDate,
         initialType: initialType,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../common_widgets/form_additional_details_section.dart';
 import '../../common_widgets/impal_date_picker_dialog.dart';
 import '../../common_widgets/impal_time_picker_dialog.dart';
@@ -487,33 +488,37 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Scrollable Top Header (Back Button + Centered Title)
+                      // Scrollable Top Header (Left-aligned Title; Back on Mobile, Close [✕] on Desktop Pop-Up)
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF323846),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0xFF3B4150),
-                                width: 1.0,
+                          if (!DesktopMobileFormPopupScope.isPopupContext(
+                              context)) ...[
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF323846),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: const Color(0xFF3B4150),
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: IconButton(
+                                key: const ValueKey('close_create_meeting_button'),
+                                padding: EdgeInsets.zero,
+                                icon: const Icon(
+                                  Icons.arrow_back_ios_new_rounded,
+                                  color: Colors.white,
+                                  size: 16,
+                                ),
+                                onPressed: () =>
+                                    Navigator.of(context).maybePop(),
                               ),
                             ),
-                            child: IconButton(
-                              key: const ValueKey('close_create_meeting_button'),
-                              padding: EdgeInsets.zero,
-                              icon: const Icon(
-                                Icons.arrow_back_ios_new_rounded,
-                                color: Colors.white,
-                                size: 16,
-                              ),
-                              onPressed: () => Navigator.of(context).maybePop(),
-                            ),
-                          ),
+                            const SizedBox(width: 12),
+                          ],
                           Expanded(
                             child: Text(
                               isEdit
@@ -523,7 +528,6 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                                   : (_selectedType == 'Meeting'
                                       ? 'Create Meeting'
                                       : 'Add Schedule'),
-                              textAlign: TextAlign.center,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -534,7 +538,11 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 38),
+                          if (DesktopMobileFormPopupScope.isPopupContext(
+                              context)) ...[
+                            const SizedBox(width: 8),
+                            const DesktopPopupCloseButton(),
+                          ],
                         ],
                       ),
                       const SizedBox(height: 20),

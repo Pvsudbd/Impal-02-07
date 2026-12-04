@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import 'models/user_profile_model.dart';
 import 'widgets/profile_text_field.dart';
@@ -337,33 +338,36 @@ class _EditProfilePageState extends State<EditProfilePage> {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: widget.onBack ?? () => Navigator.of(context).maybePop(),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: AppColors.bgCard,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.borderSubtle,
-                            width: 1,
+                  if (!DesktopMobileFormPopupScope.isPopupContext(context)) ...[
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: widget.onBack ??
+                            () => Navigator.of(context).maybePop(),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: AppColors.bgCard,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: AppColors.borderSubtle,
+                              width: 1,
+                            ),
                           ),
-                        ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            color: Colors.white,
-                            size: 16,
+                          child: const Center(
+                            child: Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
+                    const SizedBox(width: 12),
+                  ],
                   Expanded(
                     child: Text(
                       'Edit Profile',
@@ -377,6 +381,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
                       ),
                     ),
                   ),
+                  if (DesktopMobileFormPopupScope.isPopupContext(context)) ...[
+                    const SizedBox(width: 8),
+                    DesktopPopupCloseButton(onClose: widget.onBack),
+                  ],
                 ],
               ),
               SizedBox(height: context.rSpacing(20)),

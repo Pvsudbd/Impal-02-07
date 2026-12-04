@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
+import '../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../common_widgets/form_additional_details_section.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import 'models/course_rubric_model.dart';
@@ -350,28 +351,31 @@ class _CourseFormPageState extends State<CourseFormPage> {
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
                 child: Row(
                   children: [
-                    Material(
-                      color: AppColors.bgCard,
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        onTap: () => Navigator.of(context).maybePop(),
+                    if (!DesktopMobileFormPopupScope.isPopupContext(
+                        context)) ...[
+                      Material(
+                        color: AppColors.bgCard,
                         borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.borderSubtle),
-                          ),
-                          child: const Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            color: Colors.white,
-                            size: 18,
+                        child: InkWell(
+                          onTap: () => Navigator.of(context).maybePop(),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.borderSubtle),
+                            ),
+                            child: const Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              color: Colors.white,
+                              size: 18,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
+                      const SizedBox(width: 12),
+                    ],
                     Expanded(
                       child: Text(
                         widget.isEdit ? 'Edit Course' : 'Create Course',
@@ -385,6 +389,11 @@ class _CourseFormPageState extends State<CourseFormPage> {
                         ),
                       ),
                     ),
+                    if (DesktopMobileFormPopupScope.isPopupContext(
+                        context)) ...[
+                      const SizedBox(width: 8),
+                      const DesktopPopupCloseButton(),
+                    ],
                   ],
                 ),
               ),

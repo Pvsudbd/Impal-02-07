@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../../common_widgets/impal_dropdown_field.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../team/models/team_repository.dart';
+import '../course_form_page.dart';
 import '../models/course_rubric_model.dart';
 import '../models/course_rubric_repository.dart';
 
@@ -26,10 +28,12 @@ class CourseEditorDialog extends StatefulWidget {
     BuildContext context, {
     CourseRubricModel? existingCourse,
   }) {
-    return showDialog<bool>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => CourseEditorDialog(existingCourse: existingCourse),
+    return showDesktopMobileFormPopup<bool>(
+      context,
+      width: 560.0,
+      height: 620.0,
+      maxHeightFactor: 0.90,
+      child: CourseFormPage(existingCourse: existingCourse),
     );
   }
 

@@ -10,7 +10,6 @@ import '../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../models/team_task_model.dart';
 import '../models/team_task_repository.dart';
-import 'desktop/desktop_milestone_modal.dart';
 
 /// Modal dialog for creating and editing a team task Milestone with a General Deadline.
 ///
@@ -34,12 +33,23 @@ class PopUpCreateMilestone extends StatefulWidget {
     bool canDelete = true,
   }) {
     if (MediaQuery.sizeOf(context).width >= 1024) {
-      return DesktopMilestoneModal.show(
-        context,
-        teamCode: teamCode,
-        existingMilestone: existingMilestone,
-        onMilestoneDeleted: onMilestoneDeleted,
-        canDelete: canDelete,
+      return showDialog<TeamMilestoneModel>(
+        context: context,
+        barrierDismissible: true,
+        barrierColor: Colors.black.withValues(alpha: 0.65),
+        builder: (dialogContext) {
+          final parentMedia = MediaQuery.of(dialogContext);
+          final size = parentMedia.size;
+          return MediaQuery(
+            data: parentMedia.copyWith(
+              size: Size(430.0, size.height),
+            ),
+            child: PopUpCreateMilestone(
+              teamCode: teamCode,
+              existingMilestone: existingMilestone,
+            ),
+          );
+        },
       );
     }
 

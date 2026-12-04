@@ -10,6 +10,7 @@ import '../../../core/utils/responsive_context.dart';
 import '../../../core/utils/web_back_guard.dart';
 import '../../../core/widgets/desktop_slide_drawer_pane.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
 import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
@@ -23,6 +24,7 @@ import '../schedule/schedule_form_page.dart';
 import '../schedule/schedule_page.dart';
 import '../schedule/widgets/desktop/desktop_schedule_matrix_view.dart';
 import '../schedule/widgets/desktop/desktop_schedule_modal.dart';
+import '../smart_system/course_form_page.dart';
 import '../smart_system/models/course_rubric_repository.dart';
 import '../smart_system/smart_priority_page.dart';
 import '../smart_system/widgets/course_rubric_modals.dart';
@@ -936,12 +938,6 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _openCreateSchedule() async {
     if (context.isDesktop) {
-      if (_currentTab == 3) {
-        setState(
-          () => _isDesktopSchedulePanelOpen = !_isDesktopSchedulePanelOpen,
-        );
-        return;
-      }
       await DesktopScheduleModal.show(context);
       return;
     }
@@ -1308,23 +1304,40 @@ class _HomePageState extends State<HomePage> {
                                     profile: UserProfileRepository().profile,
                                   )
                               : (isSmartPriority
-                                  ? () => setState(
-                                        () => _isDesktopAddCoursePanelOpen =
-                                            !_isDesktopAddCoursePanelOpen,
+                                  ? () => showDesktopMobileFormPopup<bool>(
+                                        context,
+                                        width: 560.0,
+                                        height: 620.0,
+                                        maxHeightFactor: 0.90,
+                                        child: const CourseFormPage(),
                                       )
                                   : (isGroupDirectoryRoot
                                       ? _openCreateTeamDialog
                                       : (isGroupWorkspace
-                                          ? () => setState(
-                                                () => _desktopTeamDrawerMode =
-                                                    _desktopTeamDrawerMode ==
-                                                            DesktopTeamDrawerMode
-                                                                .createTask
-                                                        ? DesktopTeamDrawerMode
-                                                            .none
-                                                        : DesktopTeamDrawerMode
-                                                            .createTask,
-                                              )
+                                          ? () {
+                                              final team = _selectedTeam!;
+                                              final lookupKey =
+                                                  (team.inviteCode != null &&
+                                                          team.inviteCode!
+                                                              .isNotEmpty)
+                                                      ? team.inviteCode!
+                                                      : (_selectedTeamCode
+                                                              .isNotEmpty
+                                                          ? _selectedTeamCode
+                                                          : team.id);
+                                              DesktopTeamTaskModal.show(
+                                                context,
+                                                teamCode: lookupKey,
+                                                teamName: team.name,
+                                                userName: widget.userName,
+                                                onTaskCreated: (task) {
+                                                  TeamTaskRepository().addTask(
+                                                    lookupKey,
+                                                    task,
+                                                  );
+                                                },
+                                              );
+                                            }
                                           : (_currentTab == 3
                                               ? _openCreateSchedule
                                               : _openCreateTask)))),
@@ -1424,12 +1437,13 @@ class _HomePageState extends State<HomePage> {
           searchQuery: _desktopSearchQuery,
           isDrawerOpen: _isDesktopAddCoursePanelOpen,
           onOpenAddCourse: () {
-            if (mounted) {
-              setState(
-                () => _isDesktopAddCoursePanelOpen =
-                    !_isDesktopAddCoursePanelOpen,
-              );
-            }
+            showDesktopMobileFormPopup<bool>(
+              context,
+              width: 560.0,
+              height: 620.0,
+              maxHeightFactor: 0.90,
+              child: const CourseFormPage(),
+            );
           },
         ),
         drawer: CourseEditorDialog(

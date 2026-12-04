@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../common_widgets/impal_dropdown_field.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../profile/models/user_profile_model.dart';
@@ -14,7 +15,6 @@ import 'models/task_item_model.dart';
 import 'models/task_repository.dart';
 import 'widgets/course_grade_weight_chips.dart';
 import 'widgets/pop_up_overdue_task_dialog.dart';
-import 'widgets/desktop/desktop_personal_task_modal.dart';
 import 'widgets/task_category_selector.dart';
 import 'widgets/task_tag_picker.dart';
 
@@ -35,6 +35,7 @@ class CreateTaskPage extends StatefulWidget {
   final TaskItemModel? existingTask;
   final void Function(TaskItemModel task)? onTaskCreated;
   final void Function(TaskItemModel updatedTask)? onTaskUpdated;
+  final VoidCallback? onTaskDeleted;
   final VoidCallback? onBack;
   final String userInitials;
 
@@ -44,6 +45,7 @@ class CreateTaskPage extends StatefulWidget {
     this.existingTask,
     this.onTaskCreated,
     this.onTaskUpdated,
+    this.onTaskDeleted,
     this.onBack,
     this.userInitials = 'JS',
   });
@@ -413,19 +415,6 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (context.isDesktop) {
-      return Scaffold(
-        backgroundColor: AppColors.bgSecondary,
-        body: DesktopPersonalTaskModal(
-          task: widget.targetTask,
-          userInitials: widget.userInitials,
-          onTaskCreated: widget.onTaskCreated,
-          onTaskUpdated: widget.onTaskUpdated,
-          onClose: widget.onBack,
-        ),
-      );
-    }
-
     final disableMotion = MediaQuery.disableAnimationsOf(context);
 
     return UnfocusOnTap(
@@ -804,6 +793,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
   }
 
   Widget _buildTopBar(BuildContext context) {
+    final isDesktopPopup = DesktopMobileFormPopupScope.isPopupContext(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -811,26 +801,29 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
         Expanded(
           child: Row(
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF323846),
-                  borderRadius: BorderRadius.circular(10),
-                  border:
-                      Border.all(color: const Color(0xFF3B4150), width: 1.0),
-                ),
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    color: Colors.white,
-                    size: 16,
+              if (!isDesktopPopup) ...[
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF323846),
+                    borderRadius: BorderRadius.circular(10),
+                    border:
+                        Border.all(color: const Color(0xFF3B4150), width: 1.0),
                   ),
-                  onPressed: widget.onBack ?? () => Navigator.of(context).pop(),
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                    onPressed:
+                        widget.onBack ?? () => Navigator.of(context).pop(),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
+                const SizedBox(width: 12),
+              ],
               Flexible(
                 child: Text(
                   _isEditing ? 'Edit Task' : 'Create Task',
@@ -847,6 +840,10 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
             ],
           ),
         ),
+        if (isDesktopPopup) ...[
+          const SizedBox(width: 8),
+          DesktopPopupCloseButton(onClose: widget.onBack),
+        ],
       ],
     );
   }
@@ -1086,6 +1083,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                   context,
                   taskName: widget.targetTask!.title,
                 );
+                widget.onTaskDeleted?.call();
                 Navigator.of(context).pop();
               }
             } catch (e) {

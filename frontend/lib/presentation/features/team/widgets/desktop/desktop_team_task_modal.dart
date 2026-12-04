@@ -3,7 +3,9 @@ import 'package:intl/intl.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../../../common_widgets/form_additional_details_section.dart';
+import '../../create_task_team.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
 import '../../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../profile/models/user_profile_model.dart';
@@ -13,9 +15,7 @@ import '../../../smart_system/models/course_rubric_repository.dart';
 import '../../../smart_system/widgets/course_rubric_modals.dart';
 import '../../../task/models/tag_repository.dart';
 import '../../../task/widgets/task_tag_picker.dart';
-import '../../models/team_member_model.dart';
 import '../../models/team_repository.dart';
-import '../../models/team_task_model.dart';
 import '../../models/team_task_repository.dart';
 import '../../pop_up_pemberitahuan_team.dart';
 
@@ -66,17 +66,18 @@ class DesktopTeamTaskModal extends StatefulWidget {
     List<TeamMemberModel>? groupMembers,
     bool canDelete = true,
   }) {
-    return showDialog<TeamTaskModel>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => DesktopTeamTaskModal(
+    return showDesktopMobileFormPopup<TeamTaskModel>(
+      context,
+      width: 560.0,
+      height: 620.0,
+      maxHeightFactor: 0.90,
+      child: CreateTaskTeamPage(
         existingTask: existingTask,
         teamCode: teamCode,
         teamName: teamName,
         userName: userName,
         onTaskCreated: onTaskCreated,
         onTaskUpdated: onTaskUpdated,
-        onTaskDeleted: onTaskDeleted,
         groupMembers: groupMembers,
         canDelete: canDelete,
       ),

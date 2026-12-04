@@ -2,16 +2,20 @@
 <!-- Lokasi Resmi: .agents/rules/desktop_form_modal_rules.md -->
 
 ## 1. Tujuan & Lingkup Penggunaan
-Aturan ini mengikat seluruh modal/dialog formulir Desktop (`>= 1024 dp`) maupun modal terpadu Mobile–Desktop pada proyek **IMPAL**:
-- `DesktopPersonalTaskModal` (`features/task/widgets/desktop/desktop_personal_task_modal.dart`)
-- `DesktopScheduleModal` (`features/schedule/widgets/desktop/desktop_schedule_modal.dart`)
-- `DesktopTeamTaskModal` (`features/team/widgets/desktop/desktop_team_task_modal.dart`)
-- `DesktopTeamMeetingModal` (`features/team/widgets/desktop/desktop_team_meeting_modal.dart`)
-- `DesktopMilestoneModal` (`features/team/widgets/desktop/desktop_milestone_modal.dart`)
+Aturan ini mengikat seluruh modal/dialog formulir Desktop (`>= 1024 dp`) maupun modal terpadu Mobile–Desktop pada proyek **IMPAL**.
+
+> **Desktop Mobile-Form Pop-Up Law:** Seluruh formulir pada Desktop wajib menggunakan **widget formulir Mobile asli** yang dibungkus dalam pop-up dialog terpusat via `showDesktopMobileFormPopup` (`common_widgets/desktop_mobile_form_popup.dart`, lebar `430 dp`, `MediaQuery` mobile-clamped) — dilarang memakai form desktop terpisah atau slide drawer untuk formulir:
+- `DesktopPersonalTaskModal.show` → `CreateTaskPage` (`features/task/create_task.dart`)
+- `DesktopScheduleModal.show` → `ScheduleFormPage` (`features/schedule/schedule_form_page.dart`)
+- `DesktopTeamTaskModal.show` → `CreateTaskTeamPage` (`features/team/create_task_team.dart`)
+- `DesktopTeamMeetingModal.show` / `showEdit` → `PopUpCreateMeeting` (`features/team/pop_up_create_meeting.dart`)
+- `PopUpCreateMilestone.show` → `PopUpCreateMilestone` (`features/team/widgets/pop_up_create_milestone.dart`, `MediaQuery` mobile-clamped)
 - `PopUpJoinTeam` & `PopUpCreateTeam` (`features/team/`)
-- `DesktopDailyBriefingModal` (`features/profile/widgets/desktop/desktop_daily_briefing_modal.dart`)
-- `DesktopAlertSettingsModal` (`features/profile/widgets/desktop/desktop_alert_settings_modal.dart`) — *Task Deadlines, Schedule Alerts, Team Alerts*
-- `DesktopEditProfileModal` & `DesktopChangePasswordModal` (`features/profile/widgets/desktop/desktop_profile_modals.dart`)
+- `DesktopEditProfileModal.show` → `EditProfilePage` (`features/profile/edit_profile_page.dart`)
+- `DailyBriefingSettingsModal.show` → `DailyBriefingSettingsModal` (`features/profile/widgets/daily_briefing_settings_modal.dart`)
+- `DeadlineAlertSettingsModal.show` → `DeadlineAlertSettingsModal` (`features/profile/widgets/deadline_alert_settings_modal.dart`)
+- `CourseEditorDialog.show` / Smart Priority Add Course → `CourseFormPage` (`features/smart_system/course_form_page.dart`)
+- `DesktopChangePasswordModal` (`features/profile/widgets/desktop/desktop_profile_modals.dart`)
 
 ---
 

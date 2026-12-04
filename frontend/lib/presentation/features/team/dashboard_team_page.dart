@@ -364,14 +364,6 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
       return;
     }
     if (!mounted) return;
-    if (context.isDesktop) {
-      _setDrawerMode(
-        _effectiveDrawerMode == DesktopTeamDrawerMode.createMeeting
-            ? DesktopTeamDrawerMode.none
-            : DesktopTeamDrawerMode.createMeeting,
-      );
-      return;
-    }
     final result = await PopUpCreateMeeting.show(
       context,
       teamName: widget.teamName,
@@ -459,11 +451,23 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
     }
     if (!mounted) return;
     if (context.isDesktop) {
-      _setDrawerMode(
-        _effectiveDrawerMode == DesktopTeamDrawerMode.createTask
-            ? DesktopTeamDrawerMode.none
-            : DesktopTeamDrawerMode.createTask,
+      final result = await DesktopTeamTaskModal.show(
+        context,
+        teamCode: _teamLookupKey,
+        teamName: widget.teamName,
+        userName: widget.userName,
+        groupMembers: _teamMembers,
+        onTaskCreated: (task) {
+          _teamTaskRepository.addTask(_teamLookupKey, task);
+        },
       );
+      if (result != null && mounted) {
+        if (!_teamTaskRepository
+            .getTasks(_teamLookupKey)
+            .any((t) => t.id == result.id)) {
+          _teamTaskRepository.addTask(_teamLookupKey, result);
+        }
+      }
       return;
     }
     final result = await Navigator.of(context).push<TeamTaskModel>(

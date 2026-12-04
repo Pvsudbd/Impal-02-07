@@ -13,6 +13,8 @@ import '../../../task/models/task_repository.dart';
 import '../../../team/models/team_repository.dart';
 import '../../../team/models/team_task_repository.dart';
 import '../../models/user_profile_model.dart';
+import '../daily_briefing_settings_modal.dart';
+import '../deadline_alert_settings_modal.dart';
 import '../profile_account_integration_group.dart';
 import '../profile_fuzzy_card.dart';
 import '../profile_hero_card.dart';
@@ -171,20 +173,21 @@ class _DesktopProfileSettingsViewState
     UserProfileModel profile,
     AlertCategoryType category,
   ) {
-    switch (category) {
-      case AlertCategoryType.taskDeadline:
-        _toggleDrawer(_DesktopProfileDrawerKind.taskAlerts);
-      case AlertCategoryType.schedule:
-      case AlertCategoryType.classSchedule:
-        _toggleDrawer(_DesktopProfileDrawerKind.scheduleAlerts);
-      case AlertCategoryType.team:
-      case AlertCategoryType.teamMeeting:
-        _toggleDrawer(_DesktopProfileDrawerKind.teamAlerts);
-    }
+    DeadlineAlertSettingsModal.show(
+      context,
+      profile: profile,
+      category: category,
+    );
   }
 
   void _openDailyBriefingModal(UserProfileModel profile) {
-    _toggleDrawer(_DesktopProfileDrawerKind.dailyBriefing);
+    DailyBriefingSettingsModal.show(
+      context,
+      profile: profile,
+      onSaved: () {
+        if (mounted) setState(() {});
+      },
+    );
   }
 
   Widget _buildDrawerPanel(UserProfileModel profile) {

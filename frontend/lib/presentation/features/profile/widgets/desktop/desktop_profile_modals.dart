@@ -5,8 +5,10 @@ import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/page_transitions.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../../auth/forgot_password_page.dart';
+import '../../edit_profile_page.dart';
 import '../../models/user_profile_model.dart';
 
 /// Desktop Pop-Up Dialog mirroring Mobile [EditProfilePage] layout & fields
@@ -30,13 +32,11 @@ class DesktopEditProfileModal extends StatefulWidget {
     required UserProfileModel profile,
     ValueChanged<UserProfileModel>? onSaved,
   }) {
-    return showDialog<void>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => DesktopEditProfileModal(
-        profile: profile,
-        parentContext: context,
-        onSaved: onSaved,
+    return showDesktopMobileFormPopup<void>(
+      context,
+      child: EditProfilePage(
+        currentProfile: profile,
+        onProfileSaved: onSaved,
       ),
     );
   }

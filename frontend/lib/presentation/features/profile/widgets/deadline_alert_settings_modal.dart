@@ -2,10 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../../common_widgets/impal_liquid_toggle.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../models/user_profile_model.dart';
-import 'desktop/desktop_alert_settings_modal.dart';
 
 /// Interactive modal bottom sheet for customizing:
 /// 1. Category alert timings (Days, Hours, Minutes, or Custom)
@@ -40,11 +40,13 @@ class DeadlineAlertSettingsModal extends StatefulWidget {
     })? onSave,
   }) async {
     if (MediaQuery.sizeOf(context).width >= 1024) {
-      await DesktopAlertSettingsModal.show(
+      await showDesktopMobileFormPopup<void>(
         context,
-        profile: profile,
-        category: category,
-        onSave: onSave,
+        child: DeadlineAlertSettingsModal(
+          profile: profile,
+          category: category,
+          onSave: onSave,
+        ),
       );
       return;
     }
@@ -377,33 +379,35 @@ class _DeadlineAlertSettingsModalState
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => Navigator.of(context).maybePop(),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: AppColors.bgCard,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.borderSubtle,
-                            width: 1,
+                  if (!DesktopMobileFormPopupScope.isPopupContext(context)) ...[
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () => Navigator.of(context).maybePop(),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: AppColors.bgCard,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: AppColors.borderSubtle,
+                              width: 1,
+                            ),
                           ),
-                        ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            color: Colors.white,
-                            size: 16,
+                          child: const Center(
+                            child: Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
+                    const SizedBox(width: 12),
+                  ],
                   Expanded(
                     child: Text(
                       '${widget.category.label} Settings',
@@ -417,6 +421,10 @@ class _DeadlineAlertSettingsModalState
                       ),
                     ),
                   ),
+                  if (DesktopMobileFormPopupScope.isPopupContext(context)) ...[
+                    const SizedBox(width: 8),
+                    const DesktopPopupCloseButton(),
+                  ],
                 ],
               ),
               SizedBox(height: context.rSpacing(16)),

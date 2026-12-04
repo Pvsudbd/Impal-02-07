@@ -3,7 +3,9 @@ import 'package:intl/intl.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../../../common_widgets/form_additional_details_section.dart';
+import '../../create_task.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
 import '../../../../common_widgets/impal_dropdown_field.dart';
 import '../../../../common_widgets/impal_time_picker_dialog.dart';
@@ -13,7 +15,6 @@ import '../../../schedule/pop_up_konfirmasi_delete.dart';
 import '../../../smart_system/models/course_rubric_model.dart';
 import '../../../smart_system/models/course_rubric_repository.dart';
 import '../../models/tag_repository.dart';
-import '../../models/task_item_model.dart';
 import '../../models/task_repository.dart';
 import '../task_tag_picker.dart';
 
@@ -51,10 +52,12 @@ class DesktopPersonalTaskModal extends StatefulWidget {
     void Function(TaskItemModel updatedTask)? onTaskUpdated,
     VoidCallback? onTaskDeleted,
   }) {
-    return showDialog<TaskItemModel>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => DesktopPersonalTaskModal(
+    return showDesktopMobileFormPopup<TaskItemModel>(
+      context,
+      width: 560.0,
+      height: 620.0,
+      maxHeightFactor: 0.90,
+      child: CreateTaskPage(
         task: task,
         userInitials: userInitials,
         onTaskCreated: onTaskCreated,
