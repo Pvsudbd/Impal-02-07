@@ -879,11 +879,6 @@ class _HomePageState extends State<HomePage> {
       : 'JS';
 
   Future<void> _openCreateTask() async {
-    if (context.isDesktop && (_currentTab == 0 || _currentTab == 1)) {
-      setState(() => _isDesktopAddTaskPanelOpen = !_isDesktopAddTaskPanelOpen);
-      return;
-    }
-
     final newTask = context.isDesktop
         ? await DesktopPersonalTaskModal.show(
             context,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/impal_dropdown_field.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../profile/models/user_profile_model.dart';
 import '../schedule/pop_up_konfirmasi_delete.dart';
@@ -505,142 +506,110 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                     crossFadeState: _isCollegeTask
                         ? CrossFadeState.showFirst
                         : CrossFadeState.showSecond,
-                    firstChild: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _buildFieldLabel(context, 'Course'),
-                        const SizedBox(height: 6),
-                        if (_rubricRepo.courses.isNotEmpty ||
-                            (_activeRubricCourse == null &&
-                                _selectedCourseLabel.isNotEmpty)) ...[
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            physics: const BouncingScrollPhysics(),
-                            clipBehavior: Clip.none,
-                            child: Row(
-                              children: [
-                                if (_activeRubricCourse == null &&
-                                    _selectedCourseLabel.isNotEmpty) ...[
-                                  Container(
-                                    key: const ValueKey(
-                                        'task_course_chip_legacy'),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary
-                                          .withValues(alpha: 0.2),
-                                      borderRadius: BorderRadius.circular(999),
-                                      border:
-                                          Border.all(color: AppColors.primary),
-                                    ),
-                                    child: Text(
-                                      _selectedCourseLabel,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: context.rFont(11,
-                                            min: 10, max: 12.5),
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
+                    firstChild: Builder(
+                      builder: (context) {
+                        final activeCourse = _activeRubricCourse;
+                        final hasLegacyCourse = activeCourse == null &&
+                            _selectedCourseLabel.trim().isNotEmpty;
+                        final dropdownValue = activeCourse?.id ??
+                            (hasLegacyCourse ? '__legacy__' : null);
+                        final courseItems = <DropdownMenuItem<String>>[
+                          if (hasLegacyCourse)
+                            DropdownMenuItem<String>(
+                              value: '__legacy__',
+                              child: Text(
+                                _selectedCourseLabel.trim(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          for (final courseItem in _rubricRepo.courses)
+                            DropdownMenuItem<String>(
+                              value: courseItem.id,
+                              child: Text(
+                                courseItem.courseCode.isNotEmpty
+                                    ? '${courseItem.courseCode} • ${courseItem.courseName}'
+                                    : courseItem.courseName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          if (_selectedCourseId != null || hasLegacyCourse)
+                            const DropdownMenuItem<String>(
+                              value: '',
+                              child: Text(
+                                'Select Course (None)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ];
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildFieldLabel(context, 'Course'),
+                            const SizedBox(height: 6),
+                            if (courseItems.isNotEmpty)
+                              ImpalDropdownField<String>(
+                                key: const ValueKey(
+                                  'mobile_task_course_dropdown',
+                                ),
+                                value: dropdownValue,
+                                hintText: 'Select Course (None)',
+                                items: courseItems,
+                                onChanged: (selectedId) {
+                                  if (selectedId == '__legacy__') return;
+                                  if (selectedId == null ||
+                                      selectedId.isEmpty) {
+                                    setState(() {
+                                      _selectedCourseId = null;
+                                      _selectedCourseLabel = '';
+                                      _customWeightPercent = null;
+                                      _selectedComponentId = null;
+                                    });
+                                    return;
+                                  }
+                                  final matched =
+                                      _rubricRepo.getCourseById(selectedId);
+                                  if (matched == null) return;
+                                  setState(() {
+                                    _selectedCourseId = matched.id;
+                                    _selectedCourseLabel = matched.displayLabel;
+                                    _customWeightPercent = null;
+                                    _selectedComponentId = null;
+                                  });
+                                },
+                              )
+                            else
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.bgCard,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppColors.borderSubtle,
                                   ),
-                                  const SizedBox(width: 8),
-                                ],
-                                for (int i = 0;
-                                    i < _rubricRepo.courses.length;
-                                    i++) ...[
-                                  Builder(builder: (context) {
-                                    final courseItem = _rubricRepo.courses[i];
-                                    final isSelected =
-                                        _activeRubricCourse?.id ==
-                                            courseItem.id;
-                                    return InkWell(
-                                      key: ValueKey(
-                                          'task_course_chip_${courseItem.id}'),
-                                      onTap: () {
-                                        setState(() {
-                                          _selectedCourseId = courseItem.id;
-                                          _selectedCourseLabel =
-                                              courseItem.displayLabel;
-                                          _customWeightPercent = null;
-                                          _selectedComponentId = null;
-                                        });
-                                      },
-                                      borderRadius: BorderRadius.circular(999),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: isSelected
-                                              ? AppColors.primary
-                                                  .withValues(alpha: 0.2)
-                                              : AppColors.bgCard,
-                                          borderRadius:
-                                              BorderRadius.circular(999),
-                                          border: Border.all(
-                                            color: isSelected
-                                                ? AppColors.primary
-                                                : AppColors.borderSubtle,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          courseItem.courseCode.isNotEmpty
-                                              ? '${courseItem.courseCode} • ${courseItem.courseName}'
-                                              : courseItem.courseName,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: isSelected
-                                                ? Colors.white
-                                                : AppColors.textMuted,
-                                            fontSize: context.rFont(11,
-                                                min: 10, max: 12.5),
-                                            fontWeight: isSelected
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  }),
-                                  if (i < _rubricRepo.courses.length - 1)
-                                    const SizedBox(width: 8),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ] else
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.bgCard,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: AppColors.borderSubtle,
+                                ),
+                                child: Text(
+                                  'No courses available yet. Add a course in Smart Priority.',
+                                  style: TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize:
+                                        context.rFont(12, min: 11, max: 13.5),
+                                    fontFamily: 'Inter',
+                                  ),
+                                ),
                               ),
-                            ),
-                            child: Text(
-                              'No courses available yet. Add a course in Smart Priority.',
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize:
-                                    context.rFont(12, min: 11, max: 13.5),
-                                fontFamily: 'Inter',
-                              ),
-                            ),
-                          ),
-                        SizedBox(height: context.rSpacing(14)),
-                      ],
+                            SizedBox(height: context.rSpacing(14)),
+                          ],
+                        );
+                      },
                     ),
                     secondChild: const SizedBox(
                       width: double.infinity,

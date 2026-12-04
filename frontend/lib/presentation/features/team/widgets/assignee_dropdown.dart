@@ -175,13 +175,6 @@ class _AssigneeDropdownState extends State<AssigneeDropdown>
                                   : AppColors.borderSubtle,
                               width: _isExpanded ? 1.5 : 1.0,
                             ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.2),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
                           ),
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,

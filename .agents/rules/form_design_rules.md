@@ -11,11 +11,13 @@ Berlaku untuk seluruh halaman dan modal formulir (`Create`, `Edit`, `Auth`, `Set
 
 ---
 
-## 2. Aturan Ikon pada Formulir (*Icon Restraint*)
+## 2. Aturan Ikon & Shadow pada Formulir (*Icon Restraint & Flat Inputs*)
 
-1. **Dilarang `prefixIcon` / `leadingIcon` Dekoratif pada Kolom Teks:**
+1. **Zero BoxShadow pada Kotak Input Formulir (*Flat Form Controls*):**
+   - Seluruh kotak input formulir (`TextField`, `TextFormField`, `ImpalDropdownField`, `AssigneeDropdown`, pemilih tanggal/jam, dan kontrol isian lainnya) baik di **Desktop** maupun **Mobile** **DILARANG keras memiliki `boxShadow` / efek bayangan** pada kotak inputnya agar tetap rata (*flat*), bersih, dan konsisten. *(Bayangan hanya diperbolehkan pada cangkang modal/dialog terluar atau menu overlay mengambang.)*
+2. **Dilarang `prefixIcon` / `leadingIcon` Dekoratif pada Kolom Teks:**
    - Seluruh `TextField` / `TextFormField` untuk input teks biasa (`Title`, `Name`, `Location / Room`, `Meeting Link`, `Notes`, `Description`, `Email`, `Username`, `Password`, `Phone`, `Bio`) **wajib tanpa ikon di dalam kotak input**.
-2. **Ikon yang Wajib Dipertahankan (Fungsional):**
+3. **Ikon yang Wajib Dipertahankan (Fungsional):**
    - **Tanggal & Jam:** Ikon kalender (`Icons.calendar_today_rounded`, `Icons.edit_calendar_rounded`) dan jam (`Icons.access_time_rounded`) tetap ditampilkan dengan warna `AppColors.textMuted` sebagai penanda kontrol picker.
    - **Kontrol Interaktif:** Panah dropdown (`Icons.keyboard_arrow_down_rounded`), tombol *show/hide password*, serta ikon status/toggle fungsional (`Repeat Weekly`, `Additional Details`, `Alert On`, `ScheduleTypeSelector`).
 
@@ -88,3 +90,4 @@ Berlaku untuk seluruh halaman dan modal formulir (`Create`, `Edit`, `Auth`, `Set
 - **Dilarang** menggunakan `hintText` berawalan `"e.g."` atau kalimat tanpa `"..."` pada input teks.
 - **Dilarang** membuat form yang hanya mengubah state UI lokal tanpa memanggil API Backend Dart Frog dan menyimpan ke PostgreSQL.
 - **Dilarang** memakai `Switch` Material bawaan pada form/pengaturan; wajib memakai [`ImpalLiquidToggle`](../../frontend/lib/presentation/common_widgets/impal_liquid_toggle.dart).
+- **Dilarang** menambahkan `boxShadow` pada kotak input formulir (`TextField`, `ImpalDropdownField`, `AssigneeDropdown`, date/time picker) baik di Desktop maupun Mobile.
