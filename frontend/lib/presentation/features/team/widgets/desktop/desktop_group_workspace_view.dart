@@ -1,24 +1,22 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
+import '../../../../common_widgets/impal_schedule_card.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../../schedule/models/schedule_model.dart';
+import '../../../schedule/models/schedule_repository.dart';
 import '../../../smart_system/models/course_rubric_repository.dart';
-import '../../../smart_system/widgets/course_rubric_modals.dart';
+import '../../../task/models/task_item_model.dart';
+import '../../../../../core/widgets/task_card_title.dart';
+import '../../../task/widgets/task_tag_picker.dart';
 import '../../models/team_member_model.dart';
-import '../../models/team_repository.dart';
 import '../../models/team_task_model.dart';
 import '../../models/team_task_repository.dart';
-import 'desktop_team_schedule_banner.dart';
-import 'desktop_team_workspace_panel.dart';
+import '../team_milestone_card.dart';
 
-enum _WorkspacePriorityFilter { all, high, medium, low }
-
-/// Shared interactive Discord Voice badge placed in the Desktop Top Header
-/// when viewing a Group Workspace (`Desktop - Group Workspace` node `5656`).
+/// Shared interactive Discord Voice badge.
 class DesktopVoiceActiveBadge extends StatelessWidget {
   final int onlineCount;
 
@@ -94,12 +92,17 @@ class DesktopVoiceActiveBadge extends StatelessWidget {
   }
 }
 
-/// Full 2-column Desktop Group Workspace view matching FigCraft
-/// `Desktop - Group Workspace (Kelompok IMPAL)` (node `5598`, `1440×980`).
+enum _WorkspaceTimeFilter { all, today, next7Days }
+
+/// 3-pane Desktop Dashboard Team workspace matching Home Page & Team List
+/// (`#282D37` background, collapsible Left Filter Pane with `Milestones`,
+/// Middle Task List reusing `TeamTaskCard`, and collapsible Right Detail
+/// Inspector with `ImpalScheduleCard` / `ImpalHorizontalScheduleList`).
 class DesktopGroupWorkspaceView extends StatefulWidget {
   final String userName;
   final String teamName;
   final String teamCode;
+  final String? inviteCode;
   final String searchQuery;
   final List<Color> memberColors;
   final List<TeamMilestoneModel> milestones;
@@ -125,12 +128,15 @@ class DesktopGroupWorkspaceView extends StatefulWidget {
   final bool Function(TeamTaskModel) isAssignedToCurrentUser;
   final List<ScheduleModel>? meetings;
   final bool isCurrentUserLeader;
+  final VoidCallback? onBackToTeamList;
+  final VoidCallback? onOpenScheduleTap;
 
   const DesktopGroupWorkspaceView({
     super.key,
     required this.userName,
     required this.teamName,
     required this.teamCode,
+    this.inviteCode,
     this.searchQuery = '',
     required this.memberColors,
     required this.milestones,
@@ -156,6 +162,8 @@ class DesktopGroupWorkspaceView extends StatefulWidget {
     required this.isAssignedToCurrentUser,
     this.meetings,
     this.isCurrentUserLeader = false,
+    this.onBackToTeamList,
+    this.onOpenScheduleTap,
   });
 
   @override
@@ -164,27 +172,1250 @@ class DesktopGroupWorkspaceView extends StatefulWidget {
 }
 
 class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
-  _WorkspacePriorityFilter _priorityFilter = _WorkspacePriorityFilter.all;
+  final TextEditingController _searchController = TextEditingController();
+  final TeamTaskRepository _teamTaskRepo = TeamTaskRepository();
 
-  static const List<({String initials, Color color})> _heroAvatars = [
-    (initials: 'JS', color: Color(0xFFFF7D65)),
-    (initials: 'AS', color: Color(0xFF63CDDA)),
-    (initials: 'MK', color: Color(0xFF786FA6)),
-    (initials: 'YP', color: Color(0xFFF3A683)),
-    (initials: 'RD', color: Color(0xFF778BEB)),
-  ];
+  bool _isRightPaneCollapsed = false;
+  _WorkspaceTimeFilter _timeFilter = _WorkspaceTimeFilter.all;
+  bool _showCompletedOnly = false;
+  TaskPriority? _selectedPriority;
+  String? _selectedTagLabel;
+  String? _selectedTaskId;
+  final Map<String, TaskTagModel> _customTeamTags = {};
 
-  Future<void> _copyTeamCode() async {
-    HapticFeedback.lightImpact();
-    PopUpPemberitahuan.codeCopied(context, code: widget.teamCode);
-    try {
-      await Clipboard.setData(ClipboardData(text: widget.teamCode));
-    } catch (_) {}
+  @override
+  void initState() {
+    super.initState();
+    _searchController.text = widget.searchQuery;
+    if (widget.allTasks.isNotEmpty) {
+      _selectedTaskId = widget.allTasks.first.id;
+    }
   }
 
-  void _handleToggleMeetingAlert(ScheduleModel meeting) {
-    final updated = meeting.copyWith(isAlertEnabled: !meeting.isAlertEnabled);
-    TeamTaskRepository().updateMeeting(widget.teamCode, updated);
+  @override
+  void didUpdateWidget(covariant DesktopGroupWorkspaceView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.searchQuery != oldWidget.searchQuery &&
+        _searchController.text != widget.searchQuery) {
+      _searchController.text = widget.searchQuery;
+    }
+    if (_selectedTaskId == null && widget.allTasks.isNotEmpty) {
+      _selectedTaskId = widget.allTasks.first.id;
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool _isDueToday(TeamTaskModel task, DateTime now) {
+    final d = task.deadline;
+    if (d == null) return task.isUrgent;
+    return d.year == now.year && d.month == now.month && d.day == now.day;
+  }
+
+  bool _isDueNext7Days(TeamTaskModel task, DateTime now) {
+    final d = task.deadline;
+    if (d == null) return false;
+    final start = DateTime(now.year, now.month, now.day);
+    final end = start.add(const Duration(days: 7));
+    return !d.isBefore(start) && d.isBefore(end);
+  }
+
+  List<TeamTaskModel> get _filteredTasks {
+    final now = DateTime.now();
+    var list = widget.allTasks.where((t) {
+      if (_showCompletedOnly) return t.isDone;
+      return !t.isDone;
+    }).toList();
+
+    if (!_showCompletedOnly) {
+      if (_timeFilter == _WorkspaceTimeFilter.today) {
+        list = list.where((t) => _isDueToday(t, now) || t.isUrgent).toList();
+      } else if (_timeFilter == _WorkspaceTimeFilter.next7Days) {
+        list = list.where((t) => _isDueNext7Days(t, now)).toList();
+      }
+    }
+
+    if (widget.assignedToMeOnly) {
+      list = list.where(widget.isAssignedToCurrentUser).toList();
+    }
+
+    if (widget.selectedMilestoneId != null &&
+        widget.selectedMilestoneId!.trim().isNotEmpty) {
+      TeamMilestoneModel? selectedMilestone;
+      for (final m in widget.milestones) {
+        if (m.id == widget.selectedMilestoneId) {
+          selectedMilestone = m;
+          break;
+        }
+      }
+      if (selectedMilestone != null) {
+        list = selectedMilestone.getMemberTasks(list);
+      }
+    }
+
+    if (_selectedPriority != null) {
+      list = list.where((t) => t.priority == _selectedPriority).toList();
+    }
+
+    if (_selectedTagLabel != null) {
+      final target = _selectedTagLabel!.toLowerCase();
+      list = list
+          .where(
+            (t) => t.tags.any((tag) => tag.label.trim().toLowerCase() == target),
+          )
+          .toList();
+    }
+
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isNotEmpty) {
+      list = list.where((t) {
+        return t.title.toLowerCase().contains(query) ||
+            (t.description ?? '').toLowerCase().contains(query) ||
+            t.assignedTo.toLowerCase().contains(query) ||
+            t.tags.any((tag) => tag.label.toLowerCase().contains(query));
+      }).toList();
+    }
+
+    list.sort((a, b) {
+      final prio = a.priority.index.compareTo(b.priority.index);
+      if (prio != 0) return prio;
+      return TeamTaskModel.compareTeamTaskDeadlines(a, b);
+    });
+    return list;
+  }
+
+  TeamTaskModel? _resolveSelectedTask(List<TeamTaskModel> visible) {
+    if (_selectedTaskId != null) {
+      for (final t in visible) {
+        if (t.id == _selectedTaskId) return t;
+      }
+      for (final t in widget.allTasks) {
+        if (t.id == _selectedTaskId) return t;
+      }
+    }
+    return visible.isNotEmpty
+        ? visible.first
+        : (widget.allTasks.isNotEmpty ? widget.allTasks.first : null);
+  }
+
+  String get _displayInviteCode {
+    final explicit = widget.inviteCode?.trim() ?? '';
+    if (explicit.isNotEmpty) return explicit;
+    return widget.teamCode.trim();
+  }
+
+  Future<void> _openAddTagDialog() async {
+    final created = await AddCustomTagDialog.show(context);
+    if (created != null && mounted) {
+      final key = created.label.trim().toLowerCase();
+      setState(() {
+        if (key.isNotEmpty) {
+          _customTeamTags[key] = TaskTagModel(
+            label: created.label.trim(),
+            backgroundColor: created.backgroundColor,
+            textColor: created.textColor,
+          );
+        }
+        _selectedTagLabel = created.label.trim();
+      });
+    }
+  }
+
+  Future<void> _copyTeamCode() async {
+    final code = _displayInviteCode;
+    if (code.isEmpty) return;
+    HapticFeedback.lightImpact();
+    try {
+      await Clipboard.setData(ClipboardData(text: code));
+    } catch (_) {}
+    if (!mounted) return;
+    PopUpPemberitahuan.codeCopied(context, code: code);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final visibleTasks = _filteredTasks;
+    final selectedTask = _resolveSelectedTask(visibleTasks);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => FocusScope.of(context).unfocus(),
+      child: Container(
+        color: AppColors.bgPrimary,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final showLeftPane = constraints.maxWidth >= 820;
+            const leftWidth = 240.0;
+            final rightWidth = (constraints.maxWidth * 0.34).clamp(
+              320.0,
+              430.0,
+            );
+
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showLeftPane)
+                  SizedBox(
+                    width: leftWidth,
+                    child: _buildLeftFilterPane(),
+                  ),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      _buildMiddleWorkspacePane(visibleTasks, selectedTask),
+                      if (_isRightPaneCollapsed)
+                        Positioned(
+                          right: 0,
+                          top: 20,
+                          child: _buildRightPaneEdgeHandle(
+                            protrudeInwardRightPane: false,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  width: _isRightPaneCollapsed ? 0.0 : rightWidth,
+                  clipBehavior: Clip.hardEdge,
+                  decoration: const BoxDecoration(color: AppColors.bgPrimary),
+                  child: _isRightPaneCollapsed
+                      ? const SizedBox.shrink()
+                      : OverflowBox(
+                          alignment: Alignment.topLeft,
+                          minWidth: rightWidth,
+                          maxWidth: rightWidth,
+                          child: Container(
+                            width: rightWidth,
+                            decoration: const BoxDecoration(
+                              color: AppColors.bgPrimary,
+                              border: Border(
+                                left: BorderSide(color: AppColors.borderSubtle),
+                              ),
+                            ),
+                            child: Stack(
+                              children: [
+                                _buildRightDetailPane(selectedTask),
+                                Positioned(
+                                  left: 0,
+                                  top: 20,
+                                  child: _buildRightPaneEdgeHandle(
+                                    protrudeInwardRightPane: true,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRightPaneEdgeHandle({required bool protrudeInwardRightPane}) {
+    final radius = protrudeInwardRightPane
+        ? const BorderRadius.only(
+            topRight: Radius.circular(6),
+            bottomRight: Radius.circular(6),
+          )
+        : const BorderRadius.only(
+            topLeft: Radius.circular(6),
+            bottomLeft: Radius.circular(6),
+          );
+    const borderSide = BorderSide(color: AppColors.borderSubtle, width: 1);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () =>
+            setState(() => _isRightPaneCollapsed = !_isRightPaneCollapsed),
+        child: Container(
+          width: 14,
+          height: 42,
+          decoration: BoxDecoration(
+            color: AppColors.bgPrimary,
+            borderRadius: radius,
+            border: Border(
+              top: borderSide,
+              bottom: borderSide,
+              right: protrudeInwardRightPane ? borderSide : BorderSide.none,
+              left: protrudeInwardRightPane ? BorderSide.none : borderSide,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            _isRightPaneCollapsed
+                ? Icons.chevron_left_rounded
+                : Icons.chevron_right_rounded,
+            size: 13,
+            color: AppColors.textMuted,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLeftFilterPane() {
+    final now = DateTime.now();
+    final activeTasks = widget.allTasks.where((t) => !t.isDone).toList();
+    final completedCount = widget.allTasks.where((t) => t.isDone).length;
+    final todayCount =
+        activeTasks.where((t) => _isDueToday(t, now) || t.isUrgent).length;
+    final next7Count =
+        activeTasks.where((t) => _isDueNext7Days(t, now)).length;
+    final assignedToMeCount =
+        activeTasks.where(widget.isAssignedToCurrentUser).length;
+    final highCount =
+        activeTasks.where((t) => t.priority == TaskPriority.high).length;
+    final medCount =
+        activeTasks.where((t) => t.priority == TaskPriority.medium).length;
+    final lowCount =
+        activeTasks.where((t) => t.priority == TaskPriority.low).length;
+
+    final tagSet = <String, TaskTagModel>{};
+    for (final task in activeTasks) {
+      for (final tag in task.tags) {
+        final key = tag.label.trim().toLowerCase();
+        if (key.isNotEmpty) {
+          tagSet.putIfAbsent(key, () => tag);
+        }
+      }
+    }
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.bgPrimary,
+        border: Border(
+          right: BorderSide(color: AppColors.borderSubtle, width: 1),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+              children: [
+                _FilterNavItem(
+                  leadingIcon: Icons.all_inbox_rounded,
+                  label: 'All',
+                  count: activeTasks.length,
+                  isSelected: !_showCompletedOnly &&
+                      !widget.assignedToMeOnly &&
+                      _timeFilter == _WorkspaceTimeFilter.all,
+                  onTap: () {
+                    setState(() {
+                      _showCompletedOnly = false;
+                      _timeFilter = _WorkspaceTimeFilter.all;
+                    });
+                    if (widget.assignedToMeOnly) {
+                      widget.onAssignedToMeChanged(false);
+                    }
+                  },
+                ),
+                const SizedBox(height: 2),
+                _FilterNavItem(
+                  leadingIcon: Icons.today_rounded,
+                  label: 'Today',
+                  count: todayCount,
+                  isSelected: !_showCompletedOnly &&
+                      _timeFilter == _WorkspaceTimeFilter.today,
+                  onTap: () => setState(() {
+                    _showCompletedOnly = false;
+                    _timeFilter = _WorkspaceTimeFilter.today;
+                  }),
+                ),
+                const SizedBox(height: 2),
+                _FilterNavItem(
+                  leadingIcon: Icons.date_range_rounded,
+                  label: 'Next 7 Days',
+                  count: next7Count,
+                  isSelected: !_showCompletedOnly &&
+                      _timeFilter == _WorkspaceTimeFilter.next7Days,
+                  onTap: () => setState(() {
+                    _showCompletedOnly = false;
+                    _timeFilter = _WorkspaceTimeFilter.next7Days;
+                  }),
+                ),
+                const SizedBox(height: 14),
+                const Divider(height: 1, color: AppColors.borderSubtle),
+                const SizedBox(height: 14),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(
+                    'Lists',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _FilterNavItem(
+                  dotColor: const Color(0xFF5B93FF),
+                  label: 'All Tasks',
+                  count: activeTasks.length,
+                  isSelected: !_showCompletedOnly && !widget.assignedToMeOnly,
+                  onTap: () {
+                    setState(() {
+                      _showCompletedOnly = false;
+                      _timeFilter = _WorkspaceTimeFilter.all;
+                    });
+                    if (widget.assignedToMeOnly) {
+                      widget.onAssignedToMeChanged(false);
+                    }
+                  },
+                ),
+                const SizedBox(height: 2),
+                _FilterNavItem(
+                  dotColor: AppColors.primary,
+                  label: 'Assigned to Me',
+                  count: assignedToMeCount,
+                  isSelected: !_showCompletedOnly && widget.assignedToMeOnly,
+                  onTap: () {
+                    setState(() {
+                      _showCompletedOnly = false;
+                      _timeFilter = _WorkspaceTimeFilter.all;
+                    });
+                    if (!widget.assignedToMeOnly) {
+                      widget.onAssignedToMeChanged(true);
+                    }
+                  },
+                ),
+                const SizedBox(height: 14),
+                const Divider(height: 1, color: AppColors.borderSubtle),
+                const SizedBox(height: 14),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(
+                    'Priority',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _FilterNavItem(
+                  dotColor: AppColors.primary,
+                  label: 'High',
+                  count: highCount,
+                  isSelected: _selectedPriority == TaskPriority.high,
+                  onTap: () => setState(
+                    () => _selectedPriority =
+                        _selectedPriority == TaskPriority.high
+                            ? null
+                            : TaskPriority.high,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                _FilterNavItem(
+                  dotColor: const Color(0xFFFBBF24),
+                  label: 'Medium',
+                  count: medCount,
+                  isSelected: _selectedPriority == TaskPriority.medium,
+                  onTap: () => setState(
+                    () => _selectedPriority =
+                        _selectedPriority == TaskPriority.medium
+                            ? null
+                            : TaskPriority.medium,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                _FilterNavItem(
+                  dotColor: const Color(0xFF6EE7B7),
+                  label: 'Low',
+                  count: lowCount,
+                  isSelected: _selectedPriority == TaskPriority.low,
+                  onTap: () => setState(
+                    () => _selectedPriority =
+                        _selectedPriority == TaskPriority.low
+                            ? null
+                            : TaskPriority.low,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Divider(height: 1, color: AppColors.borderSubtle),
+                const SizedBox(height: 14),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(
+                    'Milestones',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                if (widget.milestones.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      'No milestones yet.',
+                      style: TextStyle(
+                        color: AppColors.textSubtle,
+                        fontSize: 11,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  )
+                else
+                  for (final m in widget.milestones) ...[
+                    _FilterNavItem(
+                      dotColor: m.isAllCompleted(widget.allTasks)
+                          ? const Color(0xFF10B981)
+                          : m.isUrgent
+                              ? const Color(0xFFFF826E)
+                              : const Color(0xFF55E6C1),
+                      label: m.title,
+                      count: m.getMemberTasks(activeTasks).length,
+                      isSelected: widget.selectedMilestoneId == m.id,
+                      onTap: () => widget.onMilestoneSelected(m.id),
+                    ),
+                    const SizedBox(height: 2),
+                  ],
+                const SizedBox(height: 14),
+                const Divider(height: 1, color: AppColors.borderSubtle),
+                const SizedBox(height: 14),
+                Builder(
+                  builder: (context) {
+                    final teamTags = <String, TaskTagModel>{
+                      ...tagSet,
+                      ..._customTeamTags,
+                    };
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Tags',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              InkWell(
+                                key: const ValueKey(
+                                  'desktop_team_add_tag_btn',
+                                ),
+                                onTap: _openAddTagDialog,
+                                borderRadius: BorderRadius.circular(6),
+                                child: const Padding(
+                                  padding: EdgeInsets.all(2),
+                                  child: Icon(
+                                    Icons.add_rounded,
+                                    size: 16,
+                                    color: AppColors.primaryAccent,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        if (teamTags.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 10),
+                            child: Text(
+                              'Tap + to create a custom tag filter.',
+                              style: TextStyle(
+                                color: AppColors.textSubtle,
+                                fontSize: 11,
+                                fontFamily: 'Inter',
+                              ),
+                            ),
+                          )
+                        else
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: teamTags.values.map((tag) {
+                                final isSel =
+                                    _selectedTagLabel?.toLowerCase() ==
+                                    tag.label.trim().toLowerCase();
+                                final accent =
+                                    tag.backgroundColor.computeLuminance() <
+                                            0.15
+                                        ? (tag.textColor.computeLuminance() >=
+                                                0.15
+                                            ? tag.textColor
+                                            : Color.lerp(
+                                                tag.backgroundColor,
+                                                Colors.white,
+                                                0.35,
+                                              )!)
+                                        : tag.backgroundColor;
+                                return InkWell(
+                                  onTap: () => setState(
+                                    () => _selectedTagLabel =
+                                        isSel ? null : tag.label.trim(),
+                                  ),
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 3.5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: accent.withValues(
+                                        alpha: isSel ? 0.35 : 0.20,
+                                      ),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: isSel
+                                            ? accent
+                                            : Colors.transparent,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      tag.label,
+                                      style: TextStyle(
+                                        color: accent,
+                                        fontSize: 11,
+                                        fontFamily: 'Inter',
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 14),
+                const Divider(height: 1, color: AppColors.borderSubtle),
+                const SizedBox(height: 10),
+                _FilterNavItem(
+                  leadingIcon: Icons.check_box_outlined,
+                  label: 'Completed',
+                  count: completedCount,
+                  isSelected: _showCompletedOnly,
+                  onTap: () =>
+                      setState(() => _showCompletedOnly = !_showCompletedOnly),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMiddleWorkspacePane(
+    List<TeamTaskModel> tasks,
+    TeamTaskModel? selectedTask,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildTopToolbar(),
+        Expanded(
+          child: ListView(
+            controller: widget.scrollController,
+            padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
+            children: [
+              Text(
+                _showCompletedOnly
+                    ? 'Completed (${tasks.length})'
+                    : 'Tasks (${tasks.length})',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (tasks.isEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 42,
+                    horizontal: 20,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.bgCard,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.borderSubtle),
+                  ),
+                  child: const Center(
+                    child: Text(
+                      'No tasks match the current filter.',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: 13,
+                        fontFamily: 'Inter',
+                      ),
+                    ),
+                  ),
+                )
+              else
+                ...tasks.map((task) {
+                  final isSelected = selectedTask?.id == task.id;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: _WorkspaceTaskRow(
+                      key: ValueKey('workspace_task_${task.id}'),
+                      task: task,
+                      isSelected: isSelected,
+                      deadlineText: task.deadline != null
+                          ? TaskItemModel.formatDeadlineDateTime(task.deadline!)
+                          : task.timeRange,
+                      onSelect: () => setState(() => _selectedTaskId = task.id),
+                      onToggleCompletion: () =>
+                          widget.onToggleTaskCompletion(task),
+                    ),
+                  );
+                }),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTopToolbar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (widget.onBackToTeamList != null) ...[
+                  InkWell(
+                    onTap: widget.onBackToTeamList,
+                    borderRadius: BorderRadius.circular(8),
+                    child: const Padding(
+                      padding: EdgeInsets.all(6),
+                      child: Icon(
+                        Icons.arrow_back_rounded,
+                        size: 18,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Flexible(
+                  child: Text(
+                    widget.teamName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (_displayInviteCode.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _copyTeamCode,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.bgPrimary,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: AppColors.primary,
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.copy_rounded,
+                              color: AppColors.primary,
+                              size: 12,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              _displayInviteCode,
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 11.5,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 210,
+            height: 38,
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppColors.bgCard,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: const Color(0xFF475569)),
+              ),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (_) => setState(() {}),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontFamily: 'Inter',
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Search tasks...',
+                  hintStyle: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 13,
+                    fontFamily: 'Inter',
+                  ),
+                  prefixIcon: const Icon(
+                    Icons.search_rounded,
+                    color: AppColors.textMuted,
+                    size: 17,
+                  ),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(
+                            Icons.close_rounded,
+                            color: AppColors.textMuted,
+                            size: 15,
+                          ),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {});
+                          },
+                        )
+                      : null,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            height: 38,
+            child: ElevatedButton.icon(
+              onPressed: widget.onCreateTask,
+              icon: const Icon(Icons.add_rounded, size: 17),
+              label: const Text(
+                'Create Task',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRightDetailPane(TeamTaskModel? selectedTask) {
+    final linkedRubric = CourseRubricRepository().getLinkedRubricForTeam(
+      teamId: widget.teamCode,
+      teamName: widget.teamName,
+    );
+    final milestone = selectedTask == null
+        ? null
+        : _teamTaskRepo.getMilestoneForTask(widget.teamCode, selectedTask.id);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _WorkspaceScheduleStrip(
+          meetings: widget.meetings,
+          onCreateMeeting: widget.onCreateMeeting,
+          onSeeAllTap: widget.onOpenScheduleTap ?? () {},
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 6, 20, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Text(
+                    'Milestones',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const Spacer(),
+                  InkWell(
+                    onTap: widget.onAddMilestone,
+                    borderRadius: BorderRadius.circular(6),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      child: Text(
+                        '+ Create Milestone',
+                        style: TextStyle(
+                          color: AppColors.primaryAccent,
+                          fontSize: 11.5,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (widget.milestones.isEmpty)
+                const Text(
+                  'No milestones yet.',
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12,
+                    fontFamily: 'Inter',
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: widget.milestones.map((m) {
+                    return TeamMilestoneCard(
+                      milestone: m,
+                      allTasks: widget.allTasks,
+                      isSelected: widget.selectedMilestoneId == m.id,
+                      onTap: () => widget.onMilestoneSelected(m.id),
+                      onEdit: () => widget.onEditMilestone(m),
+                      onDelete: () => widget.onDeleteMilestone(m),
+                      cardWidth: 142,
+                    );
+                  }).toList(),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: selectedTask == null
+              ? const Center(
+                  child: Text(
+                    'Select a task to inspect details',
+                    style: TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 13,
+                      fontFamily: 'Inter',
+                    ),
+                  ),
+                )
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              selectedTask.title,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                                height: 1.25,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          OutlinedButton(
+                            onPressed: () => widget.onEditTask(selectedTask),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFFE2E8F0),
+                              backgroundColor: AppColors.bgCard,
+                              side: const BorderSide(color: Color(0xFF475569)),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                              minimumSize: const Size(0, 32),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                            child: const Text(
+                              'Edit',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          const Text(
+                            'Task Details',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const Spacer(),
+                          _DetailPriorityPill(priority: selectedTask.priority),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selectedTask.isUrgent
+                                  ? const Color(0xFFFF7D65)
+                                  : const Color(0xFF5B93FF),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              selectedTask.effectiveDueBadge,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10.5,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _MetaRow(
+                        label: 'Milestone',
+                        value: milestone?.title ?? '-',
+                      ),
+                      const SizedBox(height: 8),
+                      _MetaRow(
+                        label: 'Grade Weight',
+                        value: selectedTask.rubricComponentName != null &&
+                                selectedTask.rubricComponentName!.isNotEmpty
+                            ? '${selectedTask.rubricComponentName} (${selectedTask.gradeWeightPercent ?? 0}%)'
+                            : (linkedRubric != null
+                                ? '${linkedRubric.course.courseName} · ${linkedRubric.component.name} (${linkedRubric.component.weightPercent}%)'
+                                : '-'),
+                        valueColor: AppColors.primaryAccent,
+                      ),
+                      const SizedBox(height: 8),
+                      _MetaRow(
+                        label: 'Deadline',
+                        value: selectedTask.deadline != null
+                            ? '${selectedTask.deadline!.day.toString().padLeft(2, '0')}/${selectedTask.deadline!.month.toString().padLeft(2, '0')}/${selectedTask.deadline!.year}, ${selectedTask.deadline!.hour.toString().padLeft(2, '0')}:${selectedTask.deadline!.minute.toString().padLeft(2, '0')} WIB'
+                            : selectedTask.timeRange,
+                      ),
+                      const SizedBox(height: 18),
+                      const Text(
+                        'Assigned To',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        selectedTask.assignedTo.trim().isNotEmpty
+                            ? selectedTask.assignedTo
+                            : 'Unassigned',
+                        style: const TextStyle(
+                          color: Color(0xFFCBD5E1),
+                          fontSize: 12.5,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      const Text(
+                        'Notes & Instructions',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        (selectedTask.description != null &&
+                                selectedTask.description!.trim().isNotEmpty)
+                            ? selectedTask.description!.trim()
+                            : 'No notes provided.',
+                        style: const TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 12.5,
+                          fontFamily: 'Inter',
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _FilterNavItem extends StatelessWidget {
+  final String label;
+  final int? count;
+  final Color? dotColor;
+  final IconData? leadingIcon;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _FilterNavItem({
+    required this.label,
+    this.count,
+    this.dotColor,
+    this.leadingIcon,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: isSelected ? AppColors.bgCard : Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: [
+              if (dotColor != null) ...[
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ] else if (leadingIcon != null) ...[
+                Icon(leadingIcon, size: 15, color: AppColors.textMuted),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isSelected
+                        ? Colors.white
+                        : const Color(0xFFCBD5E1),
+                    fontSize: 13,
+                    fontFamily: 'Inter',
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (count != null)
+                Text(
+                  '$count',
+                  style: TextStyle(
+                    color: isSelected
+                        ? AppColors.primaryAccent
+                        : AppColors.textMuted,
+                    fontSize: 12,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WorkspaceScheduleStrip extends StatelessWidget {
+  final List<ScheduleModel>? meetings;
+  final VoidCallback onCreateMeeting;
+  final VoidCallback onSeeAllTap;
+
+  const _WorkspaceScheduleStrip({
+    this.meetings,
+    required this.onCreateMeeting,
+    required this.onSeeAllTap,
+  });
+
+  void _handleToggleAlert(BuildContext context, ScheduleModel item) {
+    final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
+    ScheduleRepository().updateSchedule(updated);
     PopUpPemberitahuan.show(
       context,
       title: updated.isAlertEnabled
@@ -202,1104 +1433,411 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
     );
   }
 
-  Future<void> _handleJoinMeeting(ScheduleModel? meeting) async {
-    final urlText = meeting?.meetingUrl?.trim() ?? '';
-    if (urlText.isEmpty) {
-      await DesktopVoiceActiveBadge.launchVoiceChannel(context);
-      return;
-    }
-    final uri = Uri.tryParse(urlText);
-    if (uri != null && (uri.scheme == 'http' || uri.scheme == 'https')) {
-      bool launched = false;
-      try {
-        launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } catch (_) {
-        launched = false;
-      }
-      if (launched) return;
-    }
-    try {
-      await Clipboard.setData(ClipboardData(text: urlText));
-    } catch (_) {}
-    if (mounted) {
-      PopUpPemberitahuan.codeCopied(context, code: urlText);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final mainColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _buildHeroWorkspaceCard(context),
-        const SizedBox(height: 16),
-        ListenableBuilder(
-          listenable: TeamTaskRepository(),
-          builder: (context, _) {
-            final activeMeetings = widget.meetings ?? TeamTaskRepository().getMeetings(widget.teamCode);
-            return DesktopTeamScheduleBanner(
-              containerKey: const ValueKey(
-                'desktop_workspace_meeting_card',
-              ),
-              joinButtonKey: const ValueKey(
-                'desktop_workspace_join_meeting_btn',
-              ),
-              meetings: activeMeetings,
-              showCreateMeetingButton: true,
-              onCreateMeetingTap: widget.onCreateMeeting,
-              onJoinMeetingTap: _handleJoinMeeting,
-              onEditMeetingTap: widget.onEditSchedule,
-              onDeleteMeetingTap: widget.onDeleteSchedule,
-              onToggleAlertTap: _handleToggleMeetingAlert,
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-        _buildTasksSection(context),
-      ],
-    );
-
-    final sidePanelContent = DesktopTeamWorkspacePanel(
-      teamCode: widget.teamCode,
-      teamName: widget.teamName,
-      groupMembers: widget.groupMembers,
-      onManageMembersTap: widget.onMembersTap,
-      onAddMilestoneTap: widget.onAddMilestone,
-      onMilestoneTap: widget.milestones.isNotEmpty
-          ? () => widget.onMilestoneSelected(
-                widget.milestones.first.id,
-              )
-          : null,
-    );
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final sideBySide = constraints.maxWidth >= 900.0;
-        final rightPanelWidth = constraints.maxWidth >= 1120 ? 340.0 : 300.0;
-        final horizontalPad = constraints.maxWidth >= 1120 ? 32.0 : 24.0;
-
-        return SingleChildScrollView(
-          key: const ValueKey('team_dashboard_scroll_view'),
-          controller: widget.scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            horizontalPad,
-            20,
-            horizontalPad,
-            24,
-          ),
-          child: sideBySide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: mainColumn),
-                    const SizedBox(width: 24),
-                    SizedBox(width: rightPanelWidth, child: sidePanelContent),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    mainColumn,
-                    const SizedBox(height: 20),
-                    sidePanelContent,
-                  ],
-                ),
-        );
-      },
-    );
-  }
-
-  Widget _buildHeroWorkspaceCard(BuildContext context) {
-    final displayTeamName = widget.teamName.replaceAll(' - ', ' ');
-
-    return Container(
-      key: const ValueKey('desktop_workspace_hero_card'),
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
-      decoration: BoxDecoration(
-        color: AppColors.bgSidebar,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.borderSubtle, width: 1),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final isCompact = constraints.maxWidth < 660;
-
-          final leftInfo = Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Flexible(
-                child: Text(
-                  displayTeamName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: context.rFont(18, min: 16, max: 20),
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 18, 0, 12),
+      child: ValueListenableBuilder<List<ScheduleModel>>(
+        valueListenable: ScheduleRepository().schedulesNotifier,
+        builder: (context, schedules, _) {
+          final now = DateTime.now();
+          final source = (meetings != null && meetings!.isNotEmpty)
+              ? meetings!
+              : schedules;
+          final displaySchedules = source.isNotEmpty
+              ? source
+              : [
+                  ScheduleModel(
+                    id: 'fallback_workspace_meeting',
+                    title: 'Team Sync',
+                    type: 'Team Meeting',
+                    date: now,
+                    timeStart: '19:00',
+                    timeEnd: '20:30',
+                    location: 'Discord Voice',
                   ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Container(
-                height: 22,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF63CDDA),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: const Center(
-                  widthFactor: 1.0,
-                  heightFactor: 1.0,
-                  child: Text(
-                    'SIF-45',
-                    style: TextStyle(
-                      color: Color(0xFF2A8F9C),
-                      fontSize: 10,
-                      fontFamily: 'Inter',
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Material(
-                color: AppColors.bgPrimary,
-                borderRadius: BorderRadius.circular(6),
-                child: InkWell(
-                  key: const ValueKey('team_dashboard_copy_code_button'),
-                  onTap: _copyTeamCode,
-                  borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    height: 24,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: AppColors.borderSubtle),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text(
-                          'Code:',
-                          style: TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: 11,
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          widget.teamCode,
-                          style: const TextStyle(
-                            color: AppColors.primaryAccent,
-                            fontSize: 11,
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-
-          final createMeetingBtn = Material(
-            color: AppColors.bgCard,
-            borderRadius: BorderRadius.circular(8),
-            child: InkWell(
-              key: const ValueKey('dashboard_create_meeting_button'),
-              onTap: widget.onCreateMeeting,
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                height: 36,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppColors.borderSubtle),
-                ),
-                child: const Center(
-                  widthFactor: 1.0,
-                  heightFactor: 1.0,
-                  child: Text(
-                    '+ Create Meeting',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontFamily: 'Inter',
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          );
-
-          final syncRubricBtn = ListenableBuilder(
-            listenable: CourseRubricRepository(),
-            builder: (context, _) {
-              final linked = CourseRubricRepository().getLinkedRubricForTeam(
-                teamId: widget.teamCode,
-                teamName: widget.teamName,
-              );
-              final isLinked = linked != null;
-              if (!widget.isCurrentUserLeader && !isLinked) {
-                return const SizedBox.shrink();
-              }
-              final label = isLinked
-                  ? '${linked.course.courseCode.isNotEmpty ? linked.course.courseCode : linked.course.courseName} • ${linked.component.name} (${linked.component.weightPercent}%)'
-                  : 'Sync Grading Rubric';
-
-              return Material(
-                color: isLinked
-                    ? const Color(0xFF4A90E2).withValues(alpha: 0.14)
-                    : AppColors.bgCard,
-                borderRadius: BorderRadius.circular(8),
-                child: InkWell(
-                  key: const ValueKey('desktop_workspace_sync_rubric_btn'),
-                  onTap: widget.isCurrentUserLeader
-                      ? () => AssignRubricToTeamDialog.showForTeam(
-                            context,
-                            teamId: widget.teamCode,
-                            teamName: widget.teamName,
-                          )
-                      : null,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    height: 36,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: isLinked
-                            ? const Color(0xFF4A90E2).withValues(alpha: 0.5)
-                            : AppColors.borderSubtle,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.grading_rounded,
-                          size: 15,
-                          color: isLinked
-                              ? const Color(0xFF60A5FA)
-                              : AppColors.textMuted,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: isLinked
-                                  ? const Color(0xFF93C5FD)
-                                  : Colors.white,
-                              fontSize: 11.5,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-          );
-
-          final actionButtons = createMeetingBtn;
-
-          final bottomLeftText = Text(
-            'Sprint 1: Deliverable Wireframe UI, Architecture Diagram, & Test Plan',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: AppColors.textMuted,
-              fontSize: context.rFont(11, min: 10, max: 12),
-              fontFamily: 'Inter',
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          );
-
-          final effectiveMembers = (widget.groupMembers != null && widget.groupMembers!.isNotEmpty)
-              ? widget.groupMembers!
-              : TeamRepository().getCachedMembers(widget.teamCode);
-
-          final List<({String initials, Color color})> heroAvatars;
-          final String membersCountText;
-
-          if (effectiveMembers.isNotEmpty) {
-            heroAvatars = effectiveMembers.map((m) {
-              final initials = m.name.trim().isNotEmpty
-                  ? m.name
-                      .trim()
-                      .split(' ')
-                      .where((s) => s.isNotEmpty)
-                      .map((e) => e[0])
-                      .take(2)
-                      .join()
-                      .toUpperCase()
-                  : 'U';
-              return (initials: initials, color: m.avatarColor);
-            }).toList();
-            membersCountText = '${effectiveMembers.length} Team Members';
-          } else if (widget.teamCode == '7X29') {
-            heroAvatars = _heroAvatars;
-            membersCountText = '5 Team Members';
-          } else {
-            final userInit = widget.userName.trim().isNotEmpty
-                ? widget.userName
-                    .trim()
-                    .split(' ')
-                    .where((s) => s.isNotEmpty)
-                    .map((e) => e[0])
-                    .take(2)
-                    .join()
-                    .toUpperCase()
-                : 'U';
-            heroAvatars = [(initials: userInit, color: const Color(0xFFF3A683))];
-            membersCountText = '1 Team Member';
-          }
-
-          final avatarRow = InkWell(
-            key: const ValueKey('desktop_workspace_hero_members_btn'),
-            onTap: widget.onMembersTap,
-            borderRadius: BorderRadius.circular(999),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: math.max(24.0, 24.0 + (heroAvatars.length - 1) * 18.0),
-                    height: 24,
-                    child: Stack(
-                      children: [
-                        for (int i = 0; i < heroAvatars.length; i++)
-                          Positioned(
-                            left: i * 18.0,
-                            child: Container(
-                              width: 24,
-                              height: 24,
-                              decoration: BoxDecoration(
-                                color: heroAvatars[i].color,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: AppColors.bgSidebar,
-                                  width: 2,
-                                ),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                heroAvatars[i].initials,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 8.5,
-                                  fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    membersCountText,
-                    style: const TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 11,
-                      fontFamily: 'Inter',
-                      fontWeight: FontWeight.w500,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
+                ];
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              if (isCompact)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 20, 10),
+                child: Row(
                   children: [
-                    leftInfo,
-                    const SizedBox(height: 12),
-                    actionButtons,
-                  ],
-                )
-              else
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Flexible(child: leftInfo),
-                    const SizedBox(width: 12),
-                    actionButtons,
+                    const Expanded(
+                      child: Text(
+                        "Team's Schedule",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: onCreateMeeting,
+                      borderRadius: BorderRadius.circular(6),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          '+ Meeting',
+                          style: TextStyle(
+                            color: AppColors.primaryAccent,
+                            fontSize: 11.5,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    InkWell(
+                      onTap: onSeeAllTap,
+                      borderRadius: BorderRadius.circular(6),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          'See all →',
+                          style: TextStyle(
+                            color: AppColors.primaryAccent,
+                            fontSize: 11.5,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
-              const SizedBox(height: 10),
-              syncRubricBtn,
-              const SizedBox(height: 14),
-              if (isCompact)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    bottomLeftText,
-                    const SizedBox(height: 10),
-                    avatarRow,
-                  ],
-                )
-              else
-                Row(
-                  children: [
-                    Expanded(child: bottomLeftText),
-                    const SizedBox(width: 12),
-                    avatarRow,
-                  ],
-                ),
+              ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const outerPadding = 22.0;
+                  final contentWidth =
+                      (constraints.maxWidth - (outerPadding * 2))
+                          .clamp(220.0, 420.0);
+
+                  if (displaySchedules.length == 1) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: outerPadding,
+                      ),
+                      child: ImpalScheduleCard(
+                        schedule: displaySchedules.first,
+                        isHorizontal: false,
+                        isLast: true,
+                        enforceStandardHeight: true,
+                        width: contentWidth,
+                        onTap: onSeeAllTap,
+                        onToggleAlert: () => _handleToggleAlert(
+                          context,
+                          displaySchedules.first,
+                        ),
+                      ),
+                    );
+                  }
+
+                  return ImpalHorizontalScheduleList(
+                    schedules: displaySchedules,
+                    cardWidth: contentWidth,
+                    cardSpacing: 10.0,
+                    outerHorizontalPadding: outerPadding,
+                    onCardTap: (_) => onSeeAllTap(),
+                    onToggleAlert: (item) => _handleToggleAlert(context, item),
+                  );
+                },
+              ),
             ],
           );
         },
       ),
     );
   }
+}
 
-  Widget _buildTasksSection(BuildContext context) {
-    final selectedMilestone = widget.selectedMilestoneId != null
-        ? widget.milestones
-              .where((m) => m.id == widget.selectedMilestoneId)
-              .firstOrNull
-        : null;
+class _MetaRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color valueColor;
 
-    final targetTasks = selectedMilestone != null
-        ? selectedMilestone.getMemberTasks(widget.allTasks)
-        : widget.allTasks;
+  const _MetaRow({
+    required this.label,
+    required this.value,
+    this.valueColor = const Color(0xFFCBD5E1),
+  });
 
-    final assigneeScoped = widget.assignedToMeOnly
-        ? targetTasks.where(widget.isAssignedToCurrentUser).toList()
-        : targetTasks;
-
-    final query = widget.searchQuery.trim().toLowerCase();
-    final searchedTasks = query.isEmpty
-        ? assigneeScoped
-        : assigneeScoped.where((t) {
-            return t.title.toLowerCase().contains(query) ||
-                t.assignedTo.toLowerCase().contains(query) ||
-                t.priority.label.toLowerCase().contains(query) ||
-                (t.description?.toLowerCase().contains(query) ?? false);
-          }).toList();
-
-    final highCount = searchedTasks
-        .where((t) => t.priority == TaskPriority.high)
-        .length;
-    final mediumCount = searchedTasks
-        .where((t) => t.priority == TaskPriority.medium)
-        .length;
-    final lowCount = searchedTasks
-        .where((t) => t.priority == TaskPriority.low)
-        .length;
-
-    final priorityScoped = switch (_priorityFilter) {
-      _WorkspacePriorityFilter.all => searchedTasks,
-      _WorkspacePriorityFilter.high =>
-        searchedTasks.where((t) => t.priority == TaskPriority.high).toList(),
-      _WorkspacePriorityFilter.medium =>
-        searchedTasks.where((t) => t.priority == TaskPriority.medium).toList(),
-      _WorkspacePriorityFilter.low =>
-        searchedTasks.where((t) => t.priority == TaskPriority.low).toList(),
-    };
-
-    final completed = priorityScoped.where((t) => t.isDone).toList();
-    final active = priorityScoped.where((t) => !t.isDone).toList();
-    active.sort(TeamTaskModel.compareTeamTaskDeadlines);
-    final displayedTasks = [...completed, ...active];
-    final activeCount = searchedTasks.where((t) => !t.isDone).length;
-
-    final filterPills = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _FilterPill(
-          pillKey: const ValueKey('desktop_workspace_filter_all'),
-          label: 'All (${searchedTasks.length})',
-          isActive: _priorityFilter == _WorkspacePriorityFilter.all,
-          onTap: () => setState(
-            () => _priorityFilter = _WorkspacePriorityFilter.all,
-          ),
-        ),
-        const SizedBox(width: 6),
-        _FilterPill(
-          pillKey: const ValueKey('desktop_workspace_filter_high'),
-          label: 'High ($highCount)',
-          isActive: _priorityFilter == _WorkspacePriorityFilter.high,
-          onTap: () => setState(
-            () => _priorityFilter = _WorkspacePriorityFilter.high,
-          ),
-        ),
-        const SizedBox(width: 6),
-        _FilterPill(
-          pillKey: const ValueKey('desktop_workspace_filter_medium'),
-          label: 'Medium ($mediumCount)',
-          isActive: _priorityFilter == _WorkspacePriorityFilter.medium,
-          onTap: () => setState(
-            () => _priorityFilter = _WorkspacePriorityFilter.medium,
-          ),
-        ),
-        const SizedBox(width: 6),
-        _FilterPill(
-          pillKey: const ValueKey('desktop_workspace_filter_low'),
-          label: 'Low ($lowCount)',
-          isActive: _priorityFilter == _WorkspacePriorityFilter.low,
-          onTap: () => setState(
-            () => _priorityFilter = _WorkspacePriorityFilter.low,
-          ),
-        ),
-      ],
-    );
-
-    return Column(
+  @override
+  Widget build(BuildContext context) {
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final headerTitle = Text(
-              'Team Tasks ($activeCount Active)',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: context.rFont(15, min: 14, max: 17),
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            );
-            if (constraints.maxWidth < 480) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  headerTitle,
-                  const SizedBox(height: 10),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: filterPills,
-                  ),
-                ],
-              );
-            }
-            return Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Flexible(child: headerTitle),
-                const SizedBox(width: 12),
-                filterPills,
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 14),
-        if (displayedTasks.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
-            decoration: BoxDecoration(
-              color: AppColors.bgCard,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.borderSubtle),
+        SizedBox(
+          width: 108,
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 12,
+              fontFamily: 'Inter',
+              fontWeight: FontWeight.w500,
             ),
-            child: Column(
-              children: [
-                const Icon(
-                  Icons.assignment_outlined,
-                  color: AppColors.textMuted,
-                  size: 32,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  selectedMilestone != null
-                      ? 'No matching tasks in "${selectedMilestone.title}".'
-                      : 'No team tasks match your active filter.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 13,
-                    fontFamily: 'Inter',
-                  ),
-                ),
-                if (_priorityFilter != _WorkspacePriorityFilter.all ||
-                    widget.assignedToMeOnly) ...[
-                  const SizedBox(height: 12),
-                  TextButton(
-                    onPressed: () {
-                      setState(
-                        () => _priorityFilter = _WorkspacePriorityFilter.all,
-                      );
-                      if (widget.assignedToMeOnly) {
-                        widget.onAssignedToMeChanged(false);
-                      }
-                    },
-                    child: const Text(
-                      'Show All Tasks',
-                      style: TextStyle(
-                        color: AppColors.primaryAccent,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          )
-        else
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final isTwoColumn = constraints.maxWidth >= 580;
-              if (!isTwoColumn) {
-                return Column(
-                  children: [
-                    for (int i = 0; i < displayedTasks.length; i++) ...[
-                      if (i > 0) const SizedBox(height: 12),
-                      _DesktopWorkspaceTaskCard(
-                        key: ValueKey(
-                          'desktop_team_task_${displayedTasks[i].id}',
-                        ),
-                        task: displayedTasks[i],
-                        isAssignedToCurrentUser:
-                            widget.isAssignedToCurrentUser(displayedTasks[i]),
-                        onTap: () => widget.onEditTask(displayedTasks[i]),
-                        onEdit: () => widget.onEditTask(displayedTasks[i]),
-                        onToggleCompletion: () =>
-                            widget.onToggleTaskCompletion(displayedTasks[i]),
-                      ),
-                    ],
-                  ],
-                );
-              }
-
-              final rows = <Widget>[];
-              for (int i = 0; i < displayedTasks.length; i += 2) {
-                final leftTask = displayedTasks[i];
-                final rightTask = i + 1 < displayedTasks.length
-                    ? displayedTasks[i + 1]
-                    : null;
-                rows.add(
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: _DesktopWorkspaceTaskCard(
-                          key: ValueKey('desktop_team_task_${leftTask.id}'),
-                          task: leftTask,
-                          isAssignedToCurrentUser:
-                              widget.isAssignedToCurrentUser(leftTask),
-                          onTap: () => widget.onEditTask(leftTask),
-                          onEdit: () => widget.onEditTask(leftTask),
-                          onToggleCompletion: () =>
-                              widget.onToggleTaskCompletion(leftTask),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: rightTask == null
-                            ? const SizedBox()
-                            : _DesktopWorkspaceTaskCard(
-                                key: ValueKey(
-                                  'desktop_team_task_${rightTask.id}',
-                                ),
-                                task: rightTask,
-                                isAssignedToCurrentUser:
-                                    widget.isAssignedToCurrentUser(rightTask),
-                                onTap: () => widget.onEditTask(rightTask),
-                                onEdit: () => widget.onEditTask(rightTask),
-                                onToggleCompletion: () =>
-                                    widget.onToggleTaskCompletion(rightTask),
-                              ),
-                      ),
-                    ],
-                  ),
-                );
-                if (i + 2 < displayedTasks.length) {
-                  rows.add(const SizedBox(height: 12));
-                }
-              }
-              return Column(children: rows);
-            },
           ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(
+              color: valueColor,
+              fontSize: 12.5,
+              fontFamily: 'Inter',
+              fontWeight: FontWeight.w500,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
       ],
     );
   }
 }
 
-class _FilterPill extends StatelessWidget {
-  final Key pillKey;
-  final String label;
-  final bool isActive;
-  final VoidCallback onTap;
+class _DetailPriorityPill extends StatelessWidget {
+  final TaskPriority priority;
 
-  const _FilterPill({
-    required this.pillKey,
-    required this.label,
-    required this.isActive,
-    required this.onTap,
-  });
+  const _DetailPriorityPill({required this.priority});
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: isActive ? AppColors.primaryAccent : AppColors.bgCard,
-      borderRadius: BorderRadius.circular(999),
-      child: InkWell(
-        key: pillKey,
-        onTap: onTap,
+    final (bg, fg) = switch (priority) {
+      TaskPriority.high => (AppColors.primary, Colors.white),
+      TaskPriority.medium => (
+        const Color(0xFFFBBF24),
+        const Color(0xFF1F2937),
+      ),
+      TaskPriority.low => (
+        const Color(0xFF6EE7B7),
+        const Color(0xFF064E3B),
+      ),
+    };
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: bg,
         borderRadius: BorderRadius.circular(999),
-        child: Container(
-          height: 26,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Center(
-            widthFactor: 1.0,
-            heightFactor: 1.0,
-            child: Text(
-              label,
-              style: TextStyle(
-                color: isActive ? Colors.white : AppColors.textMuted,
-                fontSize: 11,
-                fontFamily: 'Inter',
-                fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
+      ),
+      child: Text(
+        priority.label,
+        style: TextStyle(
+          color: fg,
+          fontSize: 10.5,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
   }
 }
 
-class _DesktopWorkspaceTaskCard extends StatelessWidget {
+class _WorkspaceTaskRow extends StatelessWidget {
   final TeamTaskModel task;
-  final bool isAssignedToCurrentUser;
-  final VoidCallback onTap;
-  final VoidCallback onEdit;
+  final bool isSelected;
+  final String deadlineText;
+  final VoidCallback onSelect;
   final VoidCallback onToggleCompletion;
 
-  const _DesktopWorkspaceTaskCard({
+  const _WorkspaceTaskRow({
     super.key,
     required this.task,
-    this.isAssignedToCurrentUser = true,
-    required this.onTap,
-    required this.onEdit,
+    required this.isSelected,
+    required this.deadlineText,
+    required this.onSelect,
     required this.onToggleCompletion,
   });
 
-  (Color bg, Color fg) _priorityColors() {
-    if (task.isDone) {
-      return (const Color(0xFF363C48), AppColors.textMuted);
-    }
-    switch (task.priority) {
-      case TaskPriority.high:
-        return (const Color(0xFFFF7D65), Colors.white);
-      case TaskPriority.medium:
-        return (const Color(0xFF786FA6), const Color(0xFF4A3C8C));
-      case TaskPriority.low:
-        return (const Color(0xFF4EB089), const Color(0xFF1D5A41));
-    }
-  }
+  ({String label, Color bg, Color text}) get _priorityTokens =>
+      switch (task.priority) {
+        TaskPriority.high => (
+            label: 'High',
+            bg: AppColors.primary,
+            text: Colors.white,
+          ),
+        TaskPriority.medium => (
+            label: 'Medium',
+            bg: const Color(0xFFFBBF24),
+            text: const Color(0xFF1F2937),
+          ),
+        TaskPriority.low => (
+            label: 'Low',
+            bg: const Color(0xFF6EE7B7),
+            text: const Color(0xFF064E3B),
+          ),
+      };
 
-  (double progress, String label, Color ringColor) _progressVisual() {
-    if (task.isDone) {
-      return (1.0, '100%', AppColors.statusCompleted);
-    }
-    switch (task.priority) {
-      case TaskPriority.high:
-        return (0.75, '75%', AppColors.primaryAccent);
-      case TaskPriority.medium:
-        return (0.50, '50%', const Color(0xFF63CDDA));
-      case TaskPriority.low:
-        return (0.30, '30%', AppColors.purpleAccent);
-    }
-  }
+  Color get _priorityColor => _priorityTokens.bg;
 
-  List<({String initials, Color color})> _resolveAvatars() {
-    final names = task.assignedTo
-        .split(',')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList();
-    if (names.isEmpty) {
-      return [(initials: 'TM', color: task.assigneeColor)];
-    }
-    final colors = task.colors;
-    return [
-      for (int i = 0; i < names.length; i++)
-        (
-          initials: _initialsFor(names[i]),
-          color: i < colors.length
-              ? colors[i]
-              : (i == 0 ? task.assigneeColor : const Color(0xFF63CDDA)),
+  Widget _buildTagPill(TaskTagModel tag) {
+    final accent = tag.backgroundColor.computeLuminance() < 0.15
+        ? (tag.textColor.computeLuminance() >= 0.15
+            ? tag.textColor
+            : Color.lerp(tag.backgroundColor, Colors.white, 0.35)!)
+        : tag.backgroundColor;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        tag.label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: accent,
+          fontSize: 10.5,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.1,
         ),
-    ];
-  }
-
-  String _initialsFor(String fullName) {
-    final parts = fullName.trim().split(RegExp(r'\s+'));
-    if (parts.length >= 2) {
-      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    }
-    final clean = fullName.trim();
-    if (clean.length >= 2) return clean.substring(0, 2).toUpperCase();
-    return clean.isNotEmpty ? clean.toUpperCase() : 'TM';
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final (prioBg, prioFg) = _priorityColors();
-    final (progressRatio, progressLabel, ringColor) = _progressVisual();
-    final avatars = _resolveAvatars();
-    final double titleRightPad = 114.0 + (!task.isAlertEnabled ? 18.0 : 0.0);
-
-    final dueBg = task.isDone
-        ? const Color(0xFF363C48)
-        : const Color(0xFF8FC7FF);
-    final dueFg =
-        task.isDone ? AppColors.textMuted : const Color(0xFF1E398A);
+    final dueBadge = task.effectiveDueBadge;
+    final isUrgentDue =
+        task.isUrgent || dueBadge.toLowerCase() == 'overdue';
+    final dueBg =
+        isUrgentDue ? const Color(0xFFFF7D65) : const Color(0xFF5B93FF);
+    final visibleTags = task.tags.take(3).toList();
+    final extraTagCount = task.tags.length - visibleTags.length;
 
     return Material(
-      color: task.isDone ? const Color(0xFF252932) : AppColors.bgCard,
-      borderRadius: BorderRadius.circular(16),
+      color: isSelected ? const Color(0xFF383F4F) : AppColors.bgCard,
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        hoverColor: Colors.white.withValues(alpha: 0.03),
+        onTapDown: (_) => onSelect(),
+        onTap: onSelect,
+        borderRadius: BorderRadius.circular(12),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 196),
-          padding: EdgeInsets.symmetric(
-            horizontal: context.rSpacing(18),
-            vertical: context.rSpacing(16),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: task.isDone
-                  ? const Color(0xFF383E4C)
+              color: isSelected
+                  ? AppColors.primaryAccent.withValues(alpha: 0.65)
                   : AppColors.borderSubtle,
-              width: 1,
+              width: 1.0,
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              // Top Bar: Pinned anti-clustering stack
-              Stack(
-                children: [
-                  const SizedBox(width: double.infinity),
-                  Padding(
-                    padding: EdgeInsets.only(right: titleRightPad),
-                    child: Text(
-                      task.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: task.isDone
-                            ? const Color(0xFF7E8696)
-                            : Colors.white,
-                        decoration:
-                            task.isDone ? TextDecoration.lineThrough : null,
-                        decorationColor: const Color(0xFF7E8696),
-                        fontSize: context.rFont(14, min: 13, max: 15),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (!task.isAlertEnabled)
-                          const Padding(
-                            padding: EdgeInsets.only(right: 4),
-                            child: Icon(
-                              Icons.notifications_off_outlined,
-                              size: 13,
-                              color: AppColors.textMuted,
-                            ),
-                          ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: prioBg,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            task.priority.label,
-                            style: TextStyle(
-                              color: prioFg,
-                              fontSize: 10,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: dueBg,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            task.effectiveDueBadge,
-                            style: TextStyle(
-                              color: dueFg,
-                              fontSize: 10,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Team members',
-                style: TextStyle(
-                  color: task.isDone
-                      ? const Color(0xFF6B7280)
-                      : AppColors.textMuted,
-                  fontSize: 11,
-                  fontFamily: 'Inter',
+              Container(
+                width: 3.5,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: _priorityColor,
+                  borderRadius: BorderRadius.circular(999),
                 ),
               ),
-              const SizedBox(height: 8),
-              // Middle Section: Left avatars + deadline, Right progress ring toggle
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              const SizedBox(width: 12),
+              InkWell(
+                onTap: onToggleCompletion,
+                borderRadius: BorderRadius.circular(6),
+                child: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: task.isDone
+                        ? AppColors.statusCompleted
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(
+                      color: task.isDone
+                          ? AppColors.statusCompleted
+                          : _priorityColor,
+                      width: 1.6,
+                    ),
+                  ),
+                  child: task.isDone
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 13,
+                          color: Colors.white,
+                        )
+                      : null,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
+                        Expanded(
+                          child: TaskCardTitle(
+                            title: task.title,
+                            teamName: '',
+                            isTeamTask: false,
+                            isCompleted: task.isDone,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
                         Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            SizedBox(
-                              width: avatars.length == 1
-                                  ? 24.0
-                                  : 24.0 + (avatars.length - 1) * 18.0,
-                              height: 24,
-                              child: Stack(
-                                children: [
-                                  for (int i = 0; i < avatars.length; i++)
-                                    Positioned(
-                                      left: i * 18.0,
-                                      child: Container(
-                                        width: 24,
-                                        height: 24,
-                                        decoration: BoxDecoration(
-                                          color: avatars[i].color,
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: task.isDone
-                                                ? const Color(0xFF252932)
-                                                : AppColors.bgCard,
-                                            width: 2,
-                                          ),
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: Text(
-                                          avatars[i].initials,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 8.5,
-                                            fontFamily: 'Inter',
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                ],
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
+                              decoration: BoxDecoration(
+                                color: _priorityTokens.bg,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
                               child: Text(
-                                task.assignedTo,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                _priorityTokens.label,
                                 style: TextStyle(
-                                  color: task.isDone
-                                      ? const Color(0xFF6B7280)
-                                      : AppColors.textBody,
-                                  fontSize: 11,
+                                  color: _priorityTokens.text,
+                                  fontSize: 10,
                                   fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w500,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Container(
-                              width: 14,
-                              height: 14,
-                              decoration: BoxDecoration(
-                                color: task.isDone
-                                    ? const Color(0xFF363C48)
-                                    : AppColors.primaryAccent,
-                                shape: BoxShape.circle,
-                              ),
-                              alignment: Alignment.center,
-                              child: Icon(
-                                Icons.access_time_rounded,
-                                size: 9,
-                                color: task.isDone
-                                    ? AppColors.textMuted
-                                    : Colors.white,
-                              ),
-                            ),
                             const SizedBox(width: 6),
-                            Expanded(
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: dueBg,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
                               child: Text(
-                                task.timeRange,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: task.isDone
-                                      ? const Color(0xFF6B7280)
-                                      : AppColors.textMuted,
-                                  fontSize: 11,
+                                dueBadge,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
                                   fontFamily: 'Inter',
-                                  fontFeatures: const [
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: [
                                     FontFeature.tabularFigures(),
                                   ],
                                 ),
@@ -1309,172 +1847,76 @@ class _DesktopWorkspaceTaskCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ),
-                  if (isAssignedToCurrentUser) ...[
-                    const SizedBox(width: 12),
-                    Tooltip(
-                      message: task.isDone ? 'Reopen task' : 'Mark as completed',
-                      child: InkWell(
-                        key: ValueKey('desktop_team_task_toggle_${task.id}'),
-                        onTap: onToggleCompletion,
-                        borderRadius: BorderRadius.circular(999),
-                        child: SizedBox(
-                          width: 42,
-                          height: 42,
-                          child: CustomPaint(
-                            painter: _RingPainter(
-                              progress: progressRatio,
-                              trackColor: AppColors.bgPrimary,
-                              activeColor: ringColor,
-                            ),
-                            child: Center(
-                              child: task.isDone
-                                  ? const Icon(
-                                      Icons.check_rounded,
-                                      size: 16,
-                                      color: AppColors.statusCompleted,
-                                    )
-                                  : Text(
-                                      progressLabel,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 10,
-                                        fontFamily: 'Inter',
-                                        fontWeight: FontWeight.w700,
-                                        fontFeatures: [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              if (!isAssignedToCurrentUser) ...[
-                const SizedBox(height: 8),
-                Text(
-                  '*Assigned to ${task.assignedTo}. Only assigned members can complete this task.',
-                  style: const TextStyle(
-                    color: Color(0xFFEB6161),
-                    fontSize: 11,
-                    fontFamily: 'Inter',
-                    fontStyle: FontStyle.italic,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 14),
-              // Bottom Bar: Left tags + Right pure gray pencil icon
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 10,
                       runSpacing: 4,
-                      children: task.tags.map((tag) {
-                        final accent =
-                            tag.backgroundColor.computeLuminance() < 0.15
-                                ? const Color(0xFF93C5FD)
-                                : tag.backgroundColor;
-                        return Container(
-                          height: 22,
-                          padding: const EdgeInsets.symmetric(horizontal: 9),
-                          decoration: BoxDecoration(
-                            color: task.isDone
-                                ? const Color(0xFF363C48)
-                                : accent.withValues(alpha: 0.22),
-                            borderRadius: BorderRadius.circular(999),
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (deadlineText.trim().isNotEmpty)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 13,
+                                height: 13,
+                                decoration: const BoxDecoration(
+                                  color: Color(0xFFFF826E),
+                                  shape: BoxShape.circle,
+                                ),
+                                alignment: Alignment.center,
+                                child: const Icon(
+                                  Icons.access_time_filled_rounded,
+                                  size: 8.5,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                deadlineText,
+                                style: const TextStyle(
+                                  color: Color(0xFFCBD5E1),
+                                  fontSize: 11.5,
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w500,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
+                            ],
                           ),
-                          child: Center(
-                            widthFactor: 1.0,
-                            heightFactor: 1.0,
+                        for (final tag in visibleTags) _buildTagPill(tag),
+                        if (extraTagCount > 0)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.borderSubtle.withValues(
+                                alpha: 0.5,
+                              ),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
                             child: Text(
-                              tag.label,
-                              style: TextStyle(
-                                color:
-                                    task.isDone ? AppColors.textMuted : accent,
+                              '+$extraTagCount',
+                              style: const TextStyle(
+                                color: AppColors.textMuted,
                                 fontSize: 10.5,
                                 fontFamily: 'Inter',
                                 fontWeight: FontWeight.w600,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
                           ),
-                        );
-                      }).toList(),
+                      ],
                     ),
-                  ),
-                  Tooltip(
-                    message: 'Edit task',
-                    child: InkWell(
-                      key: ValueKey('desktop_team_task_edit_${task.id}'),
-                      onTap: onEdit,
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Icon(
-                          Icons.edit_rounded,
-                          size: context.rIcon(16),
-                          color: AppColors.textMuted,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ),
     );
-  }
-}
-
-class _RingPainter extends CustomPainter {
-  final double progress;
-  final Color trackColor;
-  final Color activeColor;
-
-  const _RingPainter({
-    required this.progress,
-    required this.trackColor,
-    required this.activeColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    const strokeWidth = 3.0;
-    final radius = (size.width - strokeWidth) / 2;
-
-    final trackPaint = Paint()
-      ..color = trackColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth;
-
-    final activePaint = Paint()
-      ..color = activeColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawCircle(center, radius, trackPaint);
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      -math.pi / 2,
-      2 * math.pi * progress.clamp(0.0, 1.0),
-      false,
-      activePaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _RingPainter oldDelegate) {
-    return oldDelegate.progress != progress ||
-        oldDelegate.trackColor != trackColor ||
-        oldDelegate.activeColor != activeColor;
   }
 }

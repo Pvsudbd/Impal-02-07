@@ -274,7 +274,10 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
       builder: (context, constraints) {
         final showLeftPane = constraints.maxWidth >= 820;
         final showRightPane = constraints.maxWidth >= 1020;
-        final rightPaneWidth = constraints.maxWidth >= 1280 ? 372.0 : 324.0;
+        final rightPaneWidth = (constraints.maxWidth * 0.34).clamp(
+          320.0,
+          430.0,
+        );
         final disableMotion = context.animationsDisabled;
 
         return Row(
@@ -282,7 +285,7 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
           children: [
             if (showLeftPane)
               SizedBox(
-                width: constraints.maxWidth >= 1220 ? 248 : 220,
+                width: 240.0,
                 child: _buildLeftFilterPane(now),
               ),
             Expanded(
@@ -1364,7 +1367,10 @@ class _ThreePaneTaskRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final isGroup = task.isTeamTask;
     final isParentTeamProject = isGroup && !task.id.startsWith('team_task_');
-    final courseLabel = task.course.trim();
+    final rawCourseLabel = task.course.trim();
+    final courseLabel = (isGroup && rawCourseLabel.contains('•'))
+        ? rawCourseLabel.split('•').first.trim()
+        : rawCourseLabel;
     final visibleTags = task.tags.take(3).toList();
     final extraTagCount = task.tags.length - visibleTags.length;
 

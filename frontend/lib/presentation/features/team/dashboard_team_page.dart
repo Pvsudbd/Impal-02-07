@@ -625,10 +625,27 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
     final isMobile = screenWidth < 600;
 
     if (context.isDesktop) {
+      final matchedInviteTeam = TeamRepository()
+          .teams
+          .where((t) =>
+              t.id == _teamLookupKey ||
+              (t.inviteCode != null &&
+                  t.inviteCode!.toLowerCase() == _teamLookupKey.toLowerCase()) ||
+              t.name.toLowerCase() == widget.teamName.toLowerCase())
+          .firstOrNull;
+      final resolvedInviteCode = (matchedInviteTeam?.inviteCode != null &&
+              matchedInviteTeam!.inviteCode!.trim().isNotEmpty)
+          ? matchedInviteTeam.inviteCode!.trim()
+          : (widget.teamCode.trim().isNotEmpty &&
+                  widget.teamCode.trim() != widget.teamId?.trim()
+              ? widget.teamCode.trim()
+              : '');
+
       final desktopWorkspaceBody = DesktopGroupWorkspaceView(
         userName: widget.userName,
         teamName: widget.teamName,
         teamCode: _teamLookupKey,
+        inviteCode: resolvedInviteCode,
         groupMembers: _teamMembers,
         searchQuery: widget.isStandalone
             ? _standaloneSearchQuery
@@ -663,6 +680,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
         isAssignedToCurrentUser: _isAssignedToCurrentUser,
         meetings: _teamTaskRepository.getMeetings(_teamLookupKey),
         isCurrentUserLeader: _isCurrentUserLeader,
+        onBackToTeamList: widget.onBack,
       );
 
       final drawerMode = _effectiveDrawerMode;

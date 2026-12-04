@@ -1221,8 +1221,7 @@ class _HomePageState extends State<HomePage> {
               Expanded(
                 child: Column(
                   children: [
-                    if (_currentTab != 0 &&
-                        !(_currentTab == 2 && _selectedTeam == null))
+                    if (_currentTab != 0 && _currentTab != 2)
                       Builder(
                         builder: (_) {
                         final isGroupDirectoryRoot =
