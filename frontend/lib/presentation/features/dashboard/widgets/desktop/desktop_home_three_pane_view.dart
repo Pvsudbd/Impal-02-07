@@ -72,7 +72,6 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
   final _HomeSortMode _sortMode = _HomeSortMode.deadline;
   String? _selectedTaskId;
   bool _isRightPaneCollapsed = false;
-  bool _isRightHandleHovered = false;
 
   /// Returns approximate days until due from `task.dueBadge`:
   /// `< 0` for Overdue, `0` for Today/hours, `1` for Tomorrow/`1d`, etc.
@@ -354,57 +353,39 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
             topLeft: Radius.circular(6),
             bottomLeft: Radius.circular(6),
           );
-    final borderSide = BorderSide(
-      color: _isRightHandleHovered
-          ? AppColors.primaryAccent
-          : AppColors.borderSubtle,
+    const borderSide = BorderSide(
+      color: AppColors.borderSubtle,
       width: 1,
     );
 
-    return Center(
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _isRightHandleHovered = true),
-        onExit: (_) => setState(() => _isRightHandleHovered = false),
-        child: Tooltip(
-          message: _isRightPaneCollapsed
-              ? 'Open task details'
-              : 'Close task details',
-          child: GestureDetector(
-            key: const ValueKey('desktop_right_detail_toggle'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(
-              () => _isRightPaneCollapsed = !_isRightPaneCollapsed,
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        key: const ValueKey('desktop_right_detail_toggle'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(
+          () => _isRightPaneCollapsed = !_isRightPaneCollapsed,
+        ),
+        child: Container(
+          width: 14,
+          height: 42,
+          decoration: BoxDecoration(
+            color: AppColors.bgPrimary,
+            borderRadius: radius,
+            border: Border(
+              top: borderSide,
+              bottom: borderSide,
+              right: protrudeInwardRightPane ? borderSide : BorderSide.none,
+              left: protrudeInwardRightPane ? BorderSide.none : borderSide,
             ),
-            child: AnimatedContainer(
-              duration: disableMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 150),
-              width: 14,
-              height: 34,
-              decoration: BoxDecoration(
-                color: _isRightHandleHovered
-                    ? AppColors.bgCard
-                    : AppColors.bgPrimary,
-                borderRadius: radius,
-                border: Border(
-                  top: borderSide,
-                  bottom: borderSide,
-                  right: protrudeInwardRightPane ? borderSide : BorderSide.none,
-                  left: protrudeInwardRightPane ? BorderSide.none : borderSide,
-                ),
-              ),
-              alignment: Alignment.center,
-              child: Icon(
-                _isRightPaneCollapsed
-                    ? Icons.chevron_left_rounded
-                    : Icons.chevron_right_rounded,
-                size: 12,
-                color: _isRightHandleHovered
-                    ? AppColors.primaryAccent
-                    : AppColors.textMuted,
-              ),
-            ),
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            _isRightPaneCollapsed
+                ? Icons.chevron_left_rounded
+                : Icons.chevron_right_rounded,
+            size: 13,
+            color: AppColors.textMuted,
           ),
         ),
       ),

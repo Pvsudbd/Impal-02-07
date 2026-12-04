@@ -47,8 +47,6 @@ class DesktopSidebar extends StatefulWidget {
 }
 
 class _DesktopSidebarState extends State<DesktopSidebar> {
-  bool _isHandleHovered = false;
-
   String get _initials {
     final trimmed = widget.userName.trim();
     if (trimmed.length >= 2) {
@@ -200,61 +198,33 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
             right: 0,
             top: 20,
             height: 42,
-            child: Center(
-              child: MouseRegion(
-                cursor: SystemMouseCursors.click,
-                onEnter: (_) => setState(() => _isHandleHovered = true),
-                onExit: (_) => setState(() => _isHandleHovered = false),
-                child: Tooltip(
-                  message: widget.isCollapsed
-                      ? 'Expand sidebar'
-                      : 'Collapse sidebar',
-                  child: GestureDetector(
-                    key: const ValueKey('desktop_sidebar_collapse_btn'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: widget.onToggleCollapse,
-                    child: AnimatedContainer(
-                      duration: disableMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 140),
-                      width: 12,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: _isHandleHovered
-                            ? AppColors.bgCard
-                            : AppColors.bgPrimary,
-                        borderRadius: const BorderRadius.horizontal(
-                          left: Radius.circular(8),
-                        ),
-                        border: Border(
-                          top: BorderSide(
-                            color: _isHandleHovered
-                                ? AppColors.primaryAccent
-                                : AppColors.borderSubtle,
-                          ),
-                          left: BorderSide(
-                            color: _isHandleHovered
-                                ? AppColors.primaryAccent
-                                : AppColors.borderSubtle,
-                          ),
-                          bottom: BorderSide(
-                            color: _isHandleHovered
-                                ? AppColors.primaryAccent
-                                : AppColors.borderSubtle,
-                          ),
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        widget.isCollapsed
-                            ? Icons.chevron_right_rounded
-                            : Icons.chevron_left_rounded,
-                        size: 12,
-                        color: _isHandleHovered
-                            ? AppColors.primaryAccent
-                            : AppColors.textMuted,
-                      ),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                key: const ValueKey('desktop_sidebar_collapse_btn'),
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onToggleCollapse,
+                child: Container(
+                  width: 14,
+                  height: 42,
+                  decoration: const BoxDecoration(
+                    color: AppColors.bgPrimary,
+                    borderRadius: BorderRadius.horizontal(
+                      left: Radius.circular(8),
                     ),
+                    border: Border(
+                      top: BorderSide(color: AppColors.borderSubtle),
+                      left: BorderSide(color: AppColors.borderSubtle),
+                      bottom: BorderSide(color: AppColors.borderSubtle),
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    widget.isCollapsed
+                        ? Icons.chevron_right_rounded
+                        : Icons.chevron_left_rounded,
+                    size: 13,
+                    color: AppColors.textMuted,
                   ),
                 ),
               ),
@@ -351,12 +321,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
       ],
     );
 
-    if (!widget.isCollapsed) return row;
-    return Tooltip(
-      message:
-          'Hi ${widget.userName} (${widget.pendingTaskCount} tasks pending)',
-      child: row,
-    );
+    return row;
   }
 
   Widget _buildNotificationFooter(BuildContext context) {
@@ -509,7 +474,7 @@ class _NavItem extends StatelessWidget {
       ),
     );
 
-    return isCollapsed ? Tooltip(message: label, child: content) : content;
+    return content;
   }
 }
 
