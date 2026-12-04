@@ -73,7 +73,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
             curve: Curves.easeOutCubic,
             width: targetWidth,
           decoration: const BoxDecoration(
-            color: AppColors.bgSidebar,
+            color: AppColors.bgPrimary,
             border: Border(
               right: BorderSide(color: AppColors.borderSubtle, width: 1),
             ),
@@ -222,7 +222,7 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                       decoration: BoxDecoration(
                         color: _isHandleHovered
                             ? AppColors.bgCard
-                            : AppColors.bgSidebar,
+                            : AppColors.bgPrimary,
                         borderRadius: const BorderRadius.horizontal(
                           left: Radius.circular(8),
                         ),

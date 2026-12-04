@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/task_card_title.dart';
+import '../../../../common_widgets/impal_schedule_card.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../../profile/models/user_profile_model.dart';
 import '../../../schedule/models/schedule_model.dart';
@@ -39,6 +40,7 @@ class DesktopHomeThreePaneView extends StatefulWidget {
   final VoidCallback onScheduleSeeAllTap;
   final VoidCallback onSmartPriorityTap;
   final VoidCallback onClearFilterTap;
+  final ValueChanged<TaskItem>? onOpenTeamDashboard;
 
   const DesktopHomeThreePaneView({
     super.key,
@@ -57,6 +59,7 @@ class DesktopHomeThreePaneView extends StatefulWidget {
     required this.onScheduleSeeAllTap,
     required this.onSmartPriorityTap,
     required this.onClearFilterTap,
+    this.onOpenTeamDashboard,
   });
 
   @override
@@ -68,6 +71,8 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
   _HomeSmartFilter _smartFilter = _HomeSmartFilter.all;
   final _HomeSortMode _sortMode = _HomeSortMode.deadline;
   String? _selectedTaskId;
+  bool _isRightPaneCollapsed = false;
+  bool _isRightHandleHovered = false;
 
   /// Returns approximate days until due from `task.dueBadge`:
   /// `< 0` for Overdue, `0` for Today/hours, `1` for Tomorrow/`1d`, etc.
@@ -264,6 +269,8 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
       builder: (context, constraints) {
         final showLeftPane = constraints.maxWidth >= 820;
         final showRightPane = constraints.maxWidth >= 1020;
+        final rightPaneWidth = constraints.maxWidth >= 1280 ? 372.0 : 324.0;
+        final disableMotion = context.animationsDisabled;
 
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -274,20 +281,133 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
                 child: _buildLeftFilterPane(now),
               ),
             Expanded(
-              child: _buildMiddleTaskListPane(
-                groups: groups,
-                visibleTasks: visibleTasks,
-                selectedTask: selectedTask,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: _buildMiddleTaskListPane(
+                      groups: groups,
+                      visibleTasks: visibleTasks,
+                      selectedTask: selectedTask,
+                    ),
+                  ),
+                  if (showRightPane && _isRightPaneCollapsed)
+                    Positioned(
+                      right: 0,
+                      top: 20,
+                      height: 42,
+                      child: _buildRightPaneEdgeHandle(
+                        disableMotion: disableMotion,
+                        protrudeInwardRightPane: false,
+                      ),
+                    ),
+                ],
               ),
             ),
             if (showRightPane)
-              SizedBox(
-                width: constraints.maxWidth >= 1280 ? 372 : 324,
-                child: _buildRightDetailPane(selectedTask),
+              AnimatedContainer(
+                duration: disableMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                width: _isRightPaneCollapsed ? 0 : rightPaneWidth,
+                child: ClipRect(
+                  child: OverflowBox(
+                    minWidth: rightPaneWidth,
+                    maxWidth: rightPaneWidth,
+                    alignment: Alignment.centerLeft,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: _buildRightDetailPane(selectedTask),
+                        ),
+                        if (!_isRightPaneCollapsed)
+                          Positioned(
+                            left: 0,
+                            top: 20,
+                            height: 42,
+                            child: _buildRightPaneEdgeHandle(
+                              disableMotion: disableMotion,
+                              protrudeInwardRightPane: true,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
           ],
         );
       },
+    );
+  }
+
+  Widget _buildRightPaneEdgeHandle({
+    required bool disableMotion,
+    required bool protrudeInwardRightPane,
+  }) {
+    final radius = protrudeInwardRightPane
+        ? const BorderRadius.only(
+            topRight: Radius.circular(6),
+            bottomRight: Radius.circular(6),
+          )
+        : const BorderRadius.only(
+            topLeft: Radius.circular(6),
+            bottomLeft: Radius.circular(6),
+          );
+    final borderSide = BorderSide(
+      color: _isRightHandleHovered
+          ? AppColors.primaryAccent
+          : AppColors.borderSubtle,
+      width: 1,
+    );
+
+    return Center(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _isRightHandleHovered = true),
+        onExit: (_) => setState(() => _isRightHandleHovered = false),
+        child: Tooltip(
+          message: _isRightPaneCollapsed
+              ? 'Open task details'
+              : 'Close task details',
+          child: GestureDetector(
+            key: const ValueKey('desktop_right_detail_toggle'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(
+              () => _isRightPaneCollapsed = !_isRightPaneCollapsed,
+            ),
+            child: AnimatedContainer(
+              duration: disableMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 150),
+              width: 14,
+              height: 34,
+              decoration: BoxDecoration(
+                color: _isRightHandleHovered
+                    ? AppColors.bgCard
+                    : AppColors.bgPrimary,
+                borderRadius: radius,
+                border: Border(
+                  top: borderSide,
+                  bottom: borderSide,
+                  right: protrudeInwardRightPane ? borderSide : BorderSide.none,
+                  left: protrudeInwardRightPane ? BorderSide.none : borderSide,
+                ),
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                _isRightPaneCollapsed
+                    ? Icons.chevron_left_rounded
+                    : Icons.chevron_right_rounded,
+                size: 12,
+                color: _isRightHandleHovered
+                    ? AppColors.primaryAccent
+                    : AppColors.textMuted,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -307,7 +427,7 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
 
     return Container(
       decoration: const BoxDecoration(
-        color: AppColors.bgSidebar,
+        color: AppColors.bgPrimary,
         border: Border(
           right: BorderSide(color: AppColors.borderSubtle, width: 1),
         ),
@@ -517,12 +637,6 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
               ],
             ),
           ),
-
-          // Compact Today's Schedule Footer in Left Pane
-          _CompactTodayScheduleFooter(
-            fallbackSchedule: widget.fallbackSchedule,
-            onSeeAllTap: widget.onScheduleSeeAllTap,
-          ),
         ],
       ),
     );
@@ -534,7 +648,7 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
     required TaskItem? selectedTask,
   }) {
     return Container(
-      color: AppColors.bgSidebar,
+      color: AppColors.bgPrimary,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -600,7 +714,7 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
                       ),
                       icon: const Icon(Icons.add_rounded, size: 17),
                       label: const Text(
-                        'Add Task',
+                        'Create Task',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontFamily: 'Inter',
@@ -745,48 +859,61 @@ class _DesktopHomeThreePaneViewState extends State<DesktopHomeThreePaneView> {
   Widget _buildRightDetailPane(TaskItem? task) {
     return Container(
       decoration: const BoxDecoration(
-        color: AppColors.bgSidebar,
+        color: AppColors.bgPrimary,
         border: Border(
           left: BorderSide(color: AppColors.borderSubtle, width: 1),
         ),
       ),
-      child: task == null
-          ? const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.touch_app_outlined,
-                      size: 32,
-                      color: AppColors.textMuted,
-                    ),
-                    SizedBox(height: 10),
-                    Text(
-                      'Select a task to inspect details',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 13,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w500,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _RightPaneTodayScheduleStrip(
+            fallbackSchedule: widget.fallbackSchedule,
+            onSeeAllTap: widget.onScheduleSeeAllTap,
+          ),
+          Expanded(
+            child: task == null
+                ? const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.touch_app_outlined,
+                            size: 32,
+                            color: AppColors.textMuted,
+                          ),
+                          SizedBox(height: 10),
+                          Text(
+                            'Select a task to inspect details',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: 13,
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-            )
-          : _RightDetailContent(
-              key: ValueKey(_taskSelectionKey(task)),
-              task: task,
-              canEdit: widget.canEditTask?.call(task) ?? true,
-              showDeleteRestrictionNotice:
-                  _shouldShowDeleteRestrictionNotice(task),
-              onEditTap: () => widget.onEditTask(task),
-              onToggleComplete: () => widget.onToggleComplete(task),
-              onSmartPriorityTap: widget.onSmartPriorityTap,
-            ),
+                  )
+                : _RightDetailContent(
+                    key: ValueKey(_taskSelectionKey(task)),
+                    task: task,
+                    canEdit: widget.canEditTask?.call(task) ?? true,
+                    showDeleteRestrictionNotice:
+                        _shouldShowDeleteRestrictionNotice(task),
+                    onEditTap: () => widget.onEditTask(task),
+                    onSmartPriorityTap: widget.onSmartPriorityTap,
+                    onOpenTeamDashboard: widget.onOpenTeamDashboard != null
+                        ? () => widget.onOpenTeamDashboard!(task)
+                        : null,
+                  ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -969,25 +1096,39 @@ class _TagFilterChip extends StatelessWidget {
   }
 }
 
-class _CompactTodayScheduleFooter extends StatelessWidget {
+class _RightPaneTodayScheduleStrip extends StatelessWidget {
   final ScheduleItem fallbackSchedule;
   final VoidCallback onSeeAllTap;
 
-  const _CompactTodayScheduleFooter({
+  const _RightPaneTodayScheduleStrip({
     required this.fallbackSchedule,
     required this.onSeeAllTap,
   });
 
+  void _handleToggleScheduleAlert(BuildContext context, ScheduleModel item) {
+    final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
+    ScheduleRepository().updateSchedule(updated);
+    PopUpPemberitahuan.show(
+      context,
+      title: updated.isAlertEnabled
+          ? 'Schedule Alert Active'
+          : 'Schedule Alert Muted',
+      message: updated.isAlertEnabled
+          ? 'Reminders enabled for "${updated.title}".'
+          : 'Reminders muted for "${updated.title}".',
+      icon: updated.isAlertEnabled
+          ? Icons.notifications_active_rounded
+          : Icons.notifications_off_outlined,
+      iconBgColor: updated.isAlertEnabled
+          ? PopUpPemberitahuan.positiveColor
+          : PopUpPemberitahuan.neutralColor,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      decoration: const BoxDecoration(
-        color: Color(0xFF1F242E),
-        border: Border(
-          top: BorderSide(color: AppColors.borderSubtle, width: 1),
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 18, 0, 12),
       child: ValueListenableBuilder<List<ScheduleModel>>(
         valueListenable: ScheduleRepository().schedulesNotifier,
         builder: (context, schedules, _) {
@@ -997,91 +1138,103 @@ class _CompactTodayScheduleFooter extends StatelessWidget {
                 s.date.month == now.month &&
                 s.date.day == now.day;
           }).toList();
-          final String titleText = todayItems.isNotEmpty
-              ? todayItems.first.title
-              : fallbackSchedule.courseCode;
-          final String subtitleText = todayItems.isNotEmpty
-              ? '${todayItems.first.formattedTime}${todayItems.first.location != null && todayItems.first.location!.isNotEmpty ? ' • ${todayItems.first.location}' : ''}'
-              : '${fallbackSchedule.time}${fallbackSchedule.location.isNotEmpty ? ' • ${fallbackSchedule.location}' : ''}';
+
+          final displaySchedules = todayItems.isNotEmpty
+              ? todayItems
+              : [
+                  ScheduleModel(
+                    id: 'fallback_today',
+                    title: fallbackSchedule.courseCode,
+                    type: 'Lecture',
+                    date: now,
+                    timeStart: '09:00',
+                    timeEnd: '11:00',
+                    location: fallbackSchedule.location,
+                  ),
+                ];
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Expanded(
-                    child: Text(
-                      "TODAY'S SCHEDULE",
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: AppColors.textMuted,
-                        fontSize: 10,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  InkWell(
-                    onTap: onSeeAllTap,
-                    borderRadius: BorderRadius.circular(6),
-                    child: const Text(
-                      'See all →',
-                      style: TextStyle(
-                        color: AppColors.primaryAccent,
-                        fontSize: 11,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              InkWell(
-                onTap: onSeeAllTap,
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.bgCard,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.borderSubtle),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        titleText,
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 20, 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        "Today's Schedule",
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: Colors.white,
-                          fontSize: 12,
+                          fontSize: 13,
                           fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      Text(
-                        subtitleText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 10.5,
-                          fontFamily: 'Inter',
-                          fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                    const SizedBox(width: 8),
+                    InkWell(
+                      onTap: onSeeAllTap,
+                      borderRadius: BorderRadius.circular(6),
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          'See all →',
+                          style: TextStyle(
+                            color: AppColors.primaryAccent,
+                            fontSize: 11.5,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
+              ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const outerPadding = 22.0;
+                  final contentWidth =
+                      (constraints.maxWidth - (outerPadding * 2))
+                          .clamp(220.0, 420.0);
+
+                  if (displaySchedules.length == 1) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: outerPadding,
+                      ),
+                      child: ImpalScheduleCard(
+                        schedule: displaySchedules.first,
+                        isHorizontal: false,
+                        isLast: true,
+                        enforceStandardHeight: true,
+                        width: contentWidth,
+                        onTap: onSeeAllTap,
+                        onToggleAlert: () => _handleToggleScheduleAlert(
+                          context,
+                          displaySchedules.first,
+                        ),
+                      ),
+                    );
+                  }
+
+                  return ImpalHorizontalScheduleList(
+                    schedules: displaySchedules,
+                    cardWidth: contentWidth,
+                    cardSpacing: 10.0,
+                    outerHorizontalPadding: outerPadding,
+                    onCardTap: (_) => onSeeAllTap(),
+                    onToggleAlert: (s) =>
+                        _handleToggleScheduleAlert(context, s),
+                  );
+                },
               ),
             ],
           );
@@ -1159,7 +1312,7 @@ class _ThreePaneTaskRow extends StatelessWidget {
     final extraTagCount = task.tags.length - visibleTags.length;
 
     return Material(
-      color: isSelected ? AppColors.bgCard : AppColors.bgPrimary,
+      color: isSelected ? const Color(0xFF383F4F) : AppColors.bgCard,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTapDown: (_) => onSelect(),
@@ -1171,9 +1324,9 @@ class _ThreePaneTaskRow extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: isSelected
-                  ? AppColors.primaryAccent.withValues(alpha: 0.55)
+                  ? AppColors.primaryAccent.withValues(alpha: 0.65)
                   : AppColors.borderSubtle,
-              width: isSelected ? 1.1 : 0.8,
+              width: 1.0,
             ),
           ),
           child: Row(
@@ -1387,8 +1540,8 @@ class _RightDetailContent extends StatelessWidget {
   final bool canEdit;
   final bool showDeleteRestrictionNotice;
   final VoidCallback onEditTap;
-  final VoidCallback onToggleComplete;
   final VoidCallback onSmartPriorityTap;
+  final VoidCallback? onOpenTeamDashboard;
 
   const _RightDetailContent({
     super.key,
@@ -1396,8 +1549,8 @@ class _RightDetailContent extends StatelessWidget {
     required this.canEdit,
     required this.showDeleteRestrictionNotice,
     required this.onEditTap,
-    required this.onToggleComplete,
     required this.onSmartPriorityTap,
+    this.onOpenTeamDashboard,
   });
 
   ({String label, Color bg, Color text}) get _priorityTokens =>
@@ -1419,61 +1572,113 @@ class _RightDetailContent extends StatelessWidget {
           ),
       };
 
+  Widget _sectionLabel(String text) {
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 13,
+        fontFamily: 'Inter',
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+
+  Widget _metaRow(String label, String value, {bool tabular = false}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: AppColors.textMuted,
+            fontSize: 12,
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              color: const Color(0xFFCBD5E1),
+              fontSize: 12,
+              fontFamily: 'Inter',
+              fontWeight: FontWeight.w500,
+              height: 1.35,
+              fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTagPill(TaskTag tag) {
+    final accent = tag.bg.computeLuminance() < 0.15
+        ? const Color(0xFF93C5FD)
+        : tag.bg;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        tag.label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: accent,
+          fontSize: 10.5,
+          fontFamily: 'Inter',
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.1,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isGroup = task.isTeamTask;
-    final isParentTeamProject = isGroup && !task.id.startsWith('team_task_');
     final prio = _priorityTokens;
+    final courseLabel = task.course.trim();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Top Header Bar (Date/Due + Priority Flag + Actions)
-        Container(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
-          decoration: const BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: AppColors.borderSubtle, width: 1),
-            ),
-          ),
+        // Top Header: Title vertically centered with Edit button on top-right
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 20, 4),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: prio.bg,
-                  borderRadius: BorderRadius.circular(999),
-                ),
+              Expanded(
                 child: Text(
-                  prio.label,
+                  task.title,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: prio.text,
-                    fontSize: 10.5,
+                    color: task.isCompleted
+                        ? const Color(0xFF7E8696)
+                        : Colors.white,
+                    decoration:
+                        task.isCompleted ? TextDecoration.lineThrough : null,
+                    decorationColor: const Color(0xFF7E8696),
+                    fontSize: 16,
                     fontFamily: 'Inter',
                     fontWeight: FontWeight.w700,
+                    height: 1.3,
                   ),
                 ),
               ),
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: task.dueColor,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  task.dueBadge,
-                  style: TextStyle(
-                    color: task.dueTextColor,
-                    fontSize: 10.5,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ),
-              const Spacer(),
-              if (canEdit)
+              if (canEdit) ...[
+                const SizedBox(width: 10),
                 OutlinedButton.icon(
                   onPressed: onEditTap,
                   style: OutlinedButton.styleFrom(
@@ -1488,171 +1693,164 @@ class _RightDetailContent extends StatelessWidget {
                     ),
                   ),
                   icon: const Icon(Icons.edit_outlined, size: 14),
-                  label: Text(
-                    isGroup ? 'Workspace' : 'Edit',
-                    style: const TextStyle(
+                  label: const Text(
+                    'Edit',
+                    style: TextStyle(
                       fontSize: 11.5,
                       fontFamily: 'Inter',
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
+              ],
             ],
           ),
         ),
 
-        // Scrollable Detail Body
+        // Scrollable Flat Detail Body (directly on panel background)
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(24, 8, 20, 20),
             children: [
-              TaskCardTitle(
-                title: task.title,
-                teamName: task.effectiveTeamName,
-                isTeamTask: isGroup,
-                isCompleted: task.isCompleted,
-              ),
-              const SizedBox(height: 10),
-
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const Icon(
-                    Icons.access_time_filled_rounded,
-                    size: 14,
-                    color: AppColors.primaryAccent,
+                  Expanded(child: _sectionLabel('Task Details')),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: prio.bg,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      prio.label,
+                      style: TextStyle(
+                        color: prio.text,
+                        fontSize: 10.5,
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 6),
-                  Expanded(
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: task.dueColor,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                     child: Text(
-                      task.deadline,
-                      style: const TextStyle(
-                        color: AppColors.textBody,
-                        fontSize: 12,
+                      task.dueBadge,
+                      style: TextStyle(
+                        color: task.dueTextColor,
+                        fontSize: 10.5,
                         fontFamily: 'Inter',
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
 
-              if (task.isCollegeTask && task.course.trim().isNotEmpty) ...[
-                const SizedBox(height: 14),
-                const Text(
-                  'COURSE',
-                  style: TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 10,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  task.course,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
+              if (isGroup) ...[
+                _metaRow('Team', task.effectiveTeamName),
+                const SizedBox(height: 8),
               ],
-
-              if (task.notes.trim().isNotEmpty) ...[
-                const SizedBox(height: 16),
-                const Text(
-                  'NOTES',
-                  style: TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 10,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                  ),
+              if (courseLabel.isNotEmpty) ...[
+                _metaRow('Course', courseLabel),
+                const SizedBox(height: 8),
+              ],
+              if (task.deadline.trim().isNotEmpty) ...[
+                _metaRow('Deadline', task.deadline, tabular: true),
+                const SizedBox(height: 8),
+              ],
+              if (!isGroup && task.dateCreated.trim().isNotEmpty) ...[
+                _metaRow('Date Created', task.dateCreated, tabular: true),
+                const SizedBox(height: 8),
+              ],
+              if (task.tags.isNotEmpty)
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final tag in task.tags) _buildTagPill(tag),
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.bgCard,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.borderSubtle),
-                  ),
-                  child: Text(
-                    task.notes.trim(),
-                    style: const TextStyle(
-                      color: AppColors.textBody,
-                      fontSize: 12.5,
-                      fontFamily: 'Inter',
-                      height: 1.45,
+
+              if (task.isCollegeTask && !isGroup) ...[
+                const SizedBox(height: 18),
+                _sectionLabel('Smart Priority'),
+                const SizedBox(height: 8),
+                InkWell(
+                  onTap: onSmartPriorityTap,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Mamdani Fuzzy Score',
+                          style: TextStyle(
+                            color: Color(0xFF93C5FD),
+                            fontSize: 12,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        Text(
+                          task.centroidDefuzzification,
+                          style: const TextStyle(
+                            color: Color(0xFFCBD5E1),
+                            fontSize: 12,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w500,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ],
 
               if (isGroup && task.groupMembers.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                const Text(
-                  'GROUP MEMBERS',
-                  style: TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 10,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                for (final m in task.groupMembers)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      '• $m',
-                      style: const TextStyle(
-                        color: AppColors.textBody,
-                        fontSize: 12,
-                        fontFamily: 'Inter',
-                      ),
-                    ),
-                  ),
-              ],
-
-              if (task.tags.isNotEmpty) ...[
-                const SizedBox(height: 16),
-                const Text(
-                  'TAGS',
-                  style: TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 10,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                  ),
-                ),
+                const SizedBox(height: 18),
+                _sectionLabel('Assigned To'),
                 const SizedBox(height: 8),
                 Wrap(
-                  spacing: 6,
+                  spacing: 8,
                   runSpacing: 6,
                   children: [
-                    for (final tag in task.tags)
+                    for (final m in task.groupMembers)
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: tag.bg,
+                          color: AppColors.bgCard,
                           borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: AppColors.borderSubtle,
+                            width: 0.8,
+                          ),
                         ),
                         child: Text(
-                          tag.label,
-                          style: TextStyle(
-                            color: tag.text,
-                            fontSize: 10.5,
+                          m,
+                          style: const TextStyle(
+                            color: Color(0xFFF8FAFC),
+                            fontSize: 11.5,
                             fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
@@ -1660,73 +1858,23 @@ class _RightDetailContent extends StatelessWidget {
                 ),
               ],
 
-              const SizedBox(height: 16),
-              InkWell(
-                onTap: onSmartPriorityTap,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.bgCard,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.borderSubtle),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'MAMDANI PRIORITY SCORE',
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 10,
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            task.centroidDefuzzification,
-                            style: const TextStyle(
-                              color: Color(0xFF6EE7B7),
-                              fontSize: 14,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w800,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          Text(
-                            task.centroidScale,
-                            style: const TextStyle(
-                              color: AppColors.textMuted,
-                              fontSize: 11.5,
-                              fontFamily: 'Inter',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Created: ${task.dateCreated}',
-                        style: const TextStyle(
-                          color: AppColors.textSubtle,
-                          fontSize: 11,
-                          fontFamily: 'Inter',
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
+              if (task.notes.trim().isNotEmpty) ...[
+                const SizedBox(height: 18),
+                _sectionLabel('Notes & Instructions'),
+                const SizedBox(height: 8),
+                Text(
+                  task.notes.trim(),
+                  style: const TextStyle(
+                    color: Color(0xFFCBD5E1),
+                    fontSize: 12.5,
+                    fontFamily: 'Inter',
+                    height: 1.45,
                   ),
                 ),
-              ),
+              ],
 
               if (showDeleteRestrictionNotice) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 Text(
                   task.warningNotice,
                   style: const TextStyle(
@@ -1741,52 +1889,34 @@ class _RightDetailContent extends StatelessWidget {
           ),
         ),
 
-        // Bottom Action Footer
-        Container(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-          decoration: const BoxDecoration(
-            border: Border(
-              top: BorderSide(color: AppColors.borderSubtle, width: 1),
-            ),
-          ),
-          child: SizedBox(
-            width: double.infinity,
-            height: 40,
-            child: ElevatedButton.icon(
-              onPressed: () {
-                if (isParentTeamProject && !task.isCompleted) {
-                  PopUpPemberitahuan.teamProjectWarning(context);
-                  return;
-                }
-                onToggleComplete();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: task.isCompleted
-                    ? const Color(0xFF5B93FF)
-                    : PopUpPemberitahuan.positiveColor,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+        // Bottom Action Footer: Only Team Task has "Go to Team Dashboard"
+        if (isGroup && onOpenTeamDashboard != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 20, 18),
+            child: SizedBox(
+              width: double.infinity,
+              height: 40,
+              child: ElevatedButton(
+                onPressed: onOpenTeamDashboard,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
-              ),
-              icon: Icon(
-                task.isCompleted
-                    ? Icons.replay_rounded
-                    : Icons.task_alt_rounded,
-                size: 16,
-              ),
-              label: Text(
-                task.isCompleted ? 'Reopen Task' : 'Mark as Completed',
-                style: const TextStyle(
-                  fontSize: 12.5,
-                  fontFamily: 'Inter',
-                  fontWeight: FontWeight.w700,
+                child: const Text(
+                  'Go to Team Dashboard',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
       ],
     );
   }

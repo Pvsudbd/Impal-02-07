@@ -1517,6 +1517,23 @@ class _HomePageState extends State<HomePage> {
         onToggleComplete: _handleTaskCompleted,
         onScheduleSeeAllTap: () => _onTabSelected(3),
         onSmartPriorityTap: () => _onTabSelected(5),
+        onOpenTeamDashboard: (item) {
+          final team = TeamRepository().resolveTeamForTask(
+            teamName: item.effectiveTeamName,
+            course: item.course,
+            subtitle: item.subtitle,
+            title: item.title,
+          );
+          if (team != null) {
+            setState(() {
+              _currentTab = 2;
+              _selectedTeam = team;
+              _desktopSearchQuery = '';
+            });
+          } else {
+            _onTabSelected(2);
+          }
+        },
         onClearFilterTap: () {
           setState(() {
             _selectedCategory = 'All';
