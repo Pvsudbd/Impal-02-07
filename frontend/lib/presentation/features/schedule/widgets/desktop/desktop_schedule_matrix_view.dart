@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
+import '../../../smart_system/models/course_rubric_repository.dart';
 import '../../../team/pop_up_create_meeting.dart';
 import '../../models/schedule_model.dart';
 import '../../models/schedule_repository.dart';
 import '../../pop_up_konfirmasi_delete.dart';
+import '../schedule_empty_state.dart';
 import 'desktop_schedule_control_bar.dart';
 import 'desktop_schedule_kpi_row.dart';
 import 'desktop_schedule_matrix_card.dart';
@@ -33,6 +35,7 @@ class DesktopScheduleMatrixView extends StatefulWidget {
 
 class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
   final ScheduleRepository _repo = ScheduleRepository();
+  final CourseRubricRepository _courseRepo = CourseRubricRepository();
 
   String _selectedView = 'Week';
   int _weekOffset = 0;
@@ -240,6 +243,18 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
   void initState() {
     super.initState();
     _repo.init();
+    _courseRepo.init();
+    _courseRepo.addListener(_onCoursesChanged);
+  }
+
+  @override
+  void dispose() {
+    _courseRepo.removeListener(_onCoursesChanged);
+    super.dispose();
+  }
+
+  void _onCoursesChanged() {
+    if (mounted) setState(() {});
   }
 
   DateTime get _activeWeekStart =>
@@ -595,6 +610,11 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
         final showDirectory =
             _selectedView == 'All' || _selectedView == 'Month';
 
+        final liveSks = _courseRepo.courses.fold<int>(
+          0,
+          (sum, c) => sum + c.credits,
+        );
+
         return SingleChildScrollView(
           key: const ValueKey('desktop_schedule_matrix_scroll'),
           padding: EdgeInsets.fromLTRB(horizontalPad, 16, horizontalPad, 20),
@@ -630,7 +650,7 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
                 ongoingCount: ongoingCount,
                 teamMeetingsCount: teamMeetings,
                 studyHoursCount: studyHours,
-                activeSksCount: 18,
+                activeSksCount: liveSks > 0 ? liveSks : 18,
               ),
               const SizedBox(height: 14),
               if (widget.searchQuery.trim().isNotEmpty && filteredItems.isEmpty)
@@ -788,14 +808,7 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
           ),
           const SizedBox(height: 12),
           if (filteredRepo.isEmpty)
-            const Text(
-              'No live schedules match the current filter.',
-              style: TextStyle(
-                color: AppColors.textMuted,
-                fontSize: 12,
-                fontFamily: 'Inter',
-              ),
-            )
+            const ScheduleEmptyState()
           else
             Column(
               children: [

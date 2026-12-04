@@ -24,6 +24,7 @@ class DesktopOngoingTasksSection extends StatelessWidget {
   final ValueChanged<List<String>>? onSelectedTagsChanged;
   final VoidCallback onSeeAllTap;
   final ValueChanged<TaskItem> onTaskTap;
+  final bool Function(TaskItem)? canEditTask;
   final ValueChanged<TaskItem>? onTaskToggleComplete;
   final VoidCallback? onClearFilterTap;
 
@@ -41,6 +42,7 @@ class DesktopOngoingTasksSection extends StatelessWidget {
     this.onSelectedTagsChanged,
     required this.onSeeAllTap,
     required this.onTaskTap,
+    this.canEditTask,
     this.onTaskToggleComplete,
     this.onClearFilterTap,
   });
@@ -229,7 +231,10 @@ class DesktopOngoingTasksSection extends StatelessWidget {
                         for (int i = 0; i < displayedTasks.length; i++) ...[
                           DesktopTaskGridCard(
                             task: displayedTasks[i],
-                            onTap: () => onTaskTap(displayedTasks[i]),
+                            onTap: (canEditTask == null ||
+                                    canEditTask!(displayedTasks[i]))
+                                ? () => onTaskTap(displayedTasks[i])
+                                : null,
                             onToggleComplete: onTaskToggleComplete != null
                                 ? () => onTaskToggleComplete!(displayedTasks[i])
                                 : null,
@@ -251,7 +256,9 @@ class DesktopOngoingTasksSection extends StatelessWidget {
                           width: cardWidth,
                           child: DesktopTaskGridCard(
                             task: task,
-                            onTap: () => onTaskTap(task),
+                            onTap: (canEditTask == null || canEditTask!(task))
+                                ? () => onTaskTap(task)
+                                : null,
                             onToggleComplete: onTaskToggleComplete != null
                                 ? () => onTaskToggleComplete!(task)
                                 : null,

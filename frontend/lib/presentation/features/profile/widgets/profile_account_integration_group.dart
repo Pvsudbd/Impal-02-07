@@ -11,12 +11,18 @@ class ProfileAccountIntegrationGroup extends StatelessWidget {
   final String email;
   final VoidCallback? onChangePassword;
   final VoidCallback? onTermsPrivacy;
+  final Widget? sectionHeader;
+  final Key? changePasswordKey;
+  final Key? termsPrivacyKey;
 
   const ProfileAccountIntegrationGroup({
     super.key,
     required this.email,
     this.onChangePassword,
     this.onTermsPrivacy,
+    this.sectionHeader,
+    this.changePasswordKey,
+    this.termsPrivacyKey,
   });
 
   @override
@@ -25,7 +31,8 @@ class ProfileAccountIntegrationGroup extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Section Header
-        const ImpalSectionHeader(title: 'Account & Integration'),
+        sectionHeader ??
+            const ImpalSectionHeader(title: 'Account & Integration'),
         SizedBox(height: context.rSpacing(10)),
 
         // Card Container
@@ -69,6 +76,7 @@ class ProfileAccountIntegrationGroup extends StatelessWidget {
               // 2. Change Password Tile
               _buildTile(
                 context,
+                tileKey: changePasswordKey,
                 icon: Icons.lock_outline_rounded,
                 iconColor: const Color(0xFF38BDF8),
                 iconBgColor: const Color(0xFF38BDF8).withValues(alpha: 0.18),
@@ -88,6 +96,7 @@ class ProfileAccountIntegrationGroup extends StatelessWidget {
               // 3. Terms & Privacy Policy Tile
               _buildTile(
                 context,
+                tileKey: termsPrivacyKey,
                 icon: Icons.description_outlined,
                 iconColor: const Color(0xFF94A3B8),
                 iconBgColor: const Color(0xFF94A3B8).withValues(alpha: 0.18),
@@ -105,6 +114,7 @@ class ProfileAccountIntegrationGroup extends StatelessWidget {
 
   Widget _buildTile(
     BuildContext context, {
+    Key? tileKey,
     required IconData icon,
     required Color iconColor,
     required Color iconBgColor,
@@ -116,6 +126,7 @@ class ProfileAccountIntegrationGroup extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
+        key: tileKey,
         onTap: onTap,
         borderRadius: BorderRadius.circular(18),
         child: Padding(

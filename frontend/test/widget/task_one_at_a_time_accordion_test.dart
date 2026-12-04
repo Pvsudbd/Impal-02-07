@@ -183,8 +183,26 @@ void main() {
             body: SingleChildScrollView(
               child: Column(
                 children: [
-                  DesktopTaskGridCard(task: desktopTask1, onTap: () {}),
-                  DesktopTaskGridCard(task: desktopTask2, onTap: () {}),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: DesktopTaskGridCard(
+                          task: desktopTask1,
+                          onTap: () {},
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: DesktopTaskGridCard(
+                          task: desktopTask2,
+                          onTap: () {},
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('Below Grid Anchor'),
                 ],
               ),
             ),
@@ -192,15 +210,26 @@ void main() {
         ),
       );
 
+      final anchorTopBefore =
+          tester.getRect(find.text('Below Grid Anchor')).top;
+
       await tester.tap(find.text('Desktop Card One'));
       await tester.pumpAndSettle();
       expect(find.text('z* = 11.1'), findsOneWidget);
       expect(find.text('z* = 88.8'), findsNothing);
+      expect(
+        tester.getRect(find.text('Below Grid Anchor')).top,
+        equals(anchorTopBefore),
+      );
 
       await tester.tap(find.text('Desktop Card Two'));
       await tester.pumpAndSettle();
       expect(find.text('z* = 11.1'), findsNothing);
       expect(find.text('z* = 88.8'), findsOneWidget);
+      expect(
+        tester.getRect(find.text('Below Grid Anchor')).top,
+        equals(anchorTopBefore),
+      );
     },
   );
 

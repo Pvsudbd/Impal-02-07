@@ -8,6 +8,7 @@ import 'package:impal_smart_todolist/presentation/features/profile/models/user_p
 import 'package:impal_smart_todolist/presentation/features/profile/profile_page.dart';
 import 'package:impal_smart_todolist/presentation/features/profile/widgets/desktop/desktop_alert_settings_modal.dart';
 import 'package:impal_smart_todolist/presentation/features/profile/widgets/desktop/desktop_daily_briefing_modal.dart';
+import 'package:impal_smart_todolist/presentation/features/profile/widgets/profile_stats_row.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -90,12 +91,13 @@ void main() {
             findsOneWidget);
         expect(find.byKey(const Key('desktop_hero_bio_box')), findsOneWidget);
 
-        // Academic stats bento
-        expect(find.text('28'), findsOneWidget);
+        // Academic stats row (reused mobile ProfileStatsRow with live stats)
+        expect(find.byType(ProfileStatsRow), findsOneWidget);
         expect(find.text('DONE'), findsOneWidget);
-        expect(find.text('6 MK'), findsOneWidget);
-        expect(find.text('19 SKS'), findsOneWidget);
-        expect(find.text('94%'), findsOneWidget);
+        expect(find.text('PENDING'), findsOneWidget);
+        expect(find.textContaining('MK'), findsWidgets);
+        expect(find.textContaining('SKS'), findsWidgets);
+        expect(find.text('ON-TIME'), findsOneWidget);
 
         // Left & right panel sections (FigCraft node 6285)
         expect(find.text('REMINDERS & SCHEDULE'), findsOneWidget);

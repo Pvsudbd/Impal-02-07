@@ -1164,10 +1164,7 @@ class _HomePageState extends State<HomePage> {
   Widget _buildDesktopShell(BuildContext context, bool canPop) {
     final activeTasks = _tasks.where((t) => !t.isCompleted).toList();
     final completedCount = _tasks.where((t) => t.isCompleted).length;
-    final repoTasks = TaskRepository().tasks;
-    final totalPendingCount = repoTasks.isNotEmpty
-        ? repoTasks.where((t) => !t.isCompleted).length
-        : activeTasks.length;
+    final totalPendingCount = activeTasks.length;
 
     final scheduleCount = ScheduleRepository().schedulesNotifier.value.isNotEmpty
         ? ScheduleRepository().schedulesNotifier.value.length
@@ -1567,6 +1564,7 @@ class _HomePageState extends State<HomePage> {
           },
           onSeeAllTap: () => _onTabSelected(1),
           onTaskTap: _openEditTask,
+          canEditTask: _canEditHomeTask,
           onTaskToggleComplete: _handleTaskCompleted,
           onClearFilterTap: () {
             setState(() {

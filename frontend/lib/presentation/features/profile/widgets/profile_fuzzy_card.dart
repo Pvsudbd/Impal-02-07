@@ -12,6 +12,10 @@ class ProfileFuzzyCard extends StatelessWidget {
   final bool isScoreExplainabilityActive;
   final ValueChanged<bool>? onToggleScoreExplainability;
   final VoidCallback? onFuzzyModelTap;
+  final Widget? sectionHeader;
+  final Key? fuzzyRowKey;
+  final Key? xaiRowKey;
+  final Key? xaiSwitchKey;
 
   const ProfileFuzzyCard({
     super.key,
@@ -19,6 +23,10 @@ class ProfileFuzzyCard extends StatelessWidget {
     this.isScoreExplainabilityActive = true,
     this.onToggleScoreExplainability,
     this.onFuzzyModelTap,
+    this.sectionHeader,
+    this.fuzzyRowKey,
+    this.xaiRowKey,
+    this.xaiSwitchKey,
   });
 
   @override
@@ -27,7 +35,8 @@ class ProfileFuzzyCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Section Header
-        const ImpalSectionHeader(title: 'Intelligent System (AI Fuzzy)'),
+        sectionHeader ??
+            const ImpalSectionHeader(title: 'Intelligent System (AI Fuzzy)'),
         SizedBox(height: context.rSpacing(10)),
 
         // Card Container holding both items
@@ -54,6 +63,7 @@ class ProfileFuzzyCard extends StatelessWidget {
               Material(
                 color: Colors.transparent,
                 child: InkWell(
+                  key: fuzzyRowKey,
                   onTap: onFuzzyModelTap,
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
                   child: Padding(
@@ -159,6 +169,7 @@ class ProfileFuzzyCard extends StatelessWidget {
 
               // Row 2: Score Explainability (XAI)
               Padding(
+                key: xaiRowKey,
                 padding: EdgeInsets.symmetric(
                   horizontal: context.rSpacing(14),
                   vertical: context.rSpacing(10),
@@ -209,6 +220,7 @@ class ProfileFuzzyCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     ImpalLiquidToggle(
+                      key: xaiSwitchKey,
                       value: isScoreExplainabilityActive,
                       activeColor: const Color(0xFF10B981),
                       onChanged: onToggleScoreExplainability,
