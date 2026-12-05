@@ -171,10 +171,13 @@ void main() {
         find.byKey(const ValueKey('desktop_schedule_slide_create_panel')),
         findsOneWidget,
       );
-      await tester.tap(
-        find.byKey(const ValueKey('desktop_schedule_modal_close_btn')),
-      );
+      // Tapping outside the Create panel closes it without dimming
+      await tester.tapAt(gridScrollTopLeft + const Offset(20, 20));
       await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('desktop_schedule_slide_create_panel')),
+        findsNothing,
+      );
 
       // Tap a schedule card -> opens slide-in Detail panel without dimming
       await tester.tap(find.text('ALPRO & DATA'));
@@ -183,10 +186,13 @@ void main() {
         find.byKey(const ValueKey('desktop_schedule_detail_slide_panel')),
         findsOneWidget,
       );
-      await tester.tap(
-        find.byKey(const ValueKey('desktop_schedule_detail_close_btn')),
-      );
+      // Tapping outside the Detail panel closes it
+      await tester.tapAt(gridScrollTopLeft + const Offset(20, 20));
       await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('desktop_schedule_detail_slide_panel')),
+        findsNothing,
+      );
 
       // Next week & Today reset
       await tester
@@ -209,6 +215,10 @@ void main() {
           .tap(find.byKey(const ValueKey('desktop_schedule_view_Month')));
       await tester.pump();
       expect(find.byType(DesktopScheduleMonthGrid), findsOneWidget);
+      expect(
+        find.text('${fullMonths[today.month - 1]} ${today.year}'),
+        findsAtLeastNWidgets(1),
+      );
       expect(
         find.byKey(const ValueKey('desktop_schedule_directory_section')),
         findsNothing,

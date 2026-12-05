@@ -52,6 +52,16 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
   ScheduleMatrixItem? _inspectedItem;
   Rect? _detailAnchorRect;
 
+  void _dismissFloatingPanels() {
+    if (_inspectedItem != null || _isCreateSlideOpen || _draftSlot != null) {
+      setState(() {
+        _inspectedItem = null;
+        _isCreateSlideOpen = false;
+        _draftSlot = null;
+      });
+    }
+  }
+
   Rect? _globalToLocalAnchor(Rect? globalRect) {
     if (globalRect == null) return null;
     final ro = _middleStackKey.currentContext?.findRenderObject();
@@ -306,10 +316,15 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
   DateTime get _activeWeekStart =>
       _baseWeekStart.add(Duration(days: _weekOffset * 7));
 
-  DateTime get _focusedDayDate => _selectedMiniCalendarDate ?? _baseWeekStart;
+  DateTime get _focusedDayDate =>
+      _selectedMiniCalendarDate ??
+      (_weekOffset == 0 ? _todayDate : _activeWeekStart);
 
   DateTime get _displayedMonth {
-    final ref = _selectedMiniCalendarDate ?? _activeWeekStart;
+    final ref = _selectedMiniCalendarDate ??
+        (_weekOffset == 0
+            ? _todayDate
+            : _activeWeekStart.add(const Duration(days: 3)));
     return DateTime(ref.year, ref.month);
   }
 
@@ -404,13 +419,35 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
   }
 
   List<ScheduleMatrixItem> _buildAllItems(List<ScheduleModel> repoSchedules) {
+    final todayDayIdx = _todayDate.weekday - 1;
     final items = _figcraftBaseItems
         .where((item) => !_deletedBaseIds.contains(item.id))
-        .map(
-          (item) => item.copyWith(
+        .map((item) {
+          final isBaseOngoingToday =
+              item.isOngoing && _weekOffset == 0 && item.dayIndex == todayDayIdx;
+          if (item.isOngoing && !isBaseOngoingToday) {
+            return ScheduleMatrixItem(
+              id: item.id,
+              title: item.title,
+              subtitle: item.subtitle,
+              timeRange: item.timeRange,
+              dayIndex: item.dayIndex,
+              slotIndex: item.slotIndex,
+              badgeLabel: 'Lecture',
+              category: ScheduleMatrixCategory.kuliah,
+              isOngoing: false,
+              lecturer: item.lecturer,
+              notes: item.notes,
+              teamName: item.teamName,
+              statusLabel: 'Upcoming',
+              isAlertEnabled: !_mutedBaseIds.contains(item.id),
+              linkedSchedule: item.linkedSchedule,
+            );
+          }
+          return item.copyWith(
             isAlertEnabled: !_mutedBaseIds.contains(item.id),
-          ),
-        )
+          );
+        })
         .toList();
 
     final weekStart = DateTime(
@@ -677,14 +714,8 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
           final deletedBaseItems = _figcraftBaseItems
               .where((i) => _deletedBaseIds.contains(i.id))
               .toList();
-          final deletedTeamCount = deletedBaseItems
-              .where((i) => i.category == ScheduleMatrixCategory.kelompok)
-              .length;
           final deletedTodayCount =
               deletedBaseItems.where((i) => i.dayIndex == 0).length;
-          final addedTeamCount = addedRepo
-              .where((s) => s.type.toLowerCase() == 'meeting')
-              .length;
 
           final totalSessions = (15 -
                   _deletedBaseIds.length -
@@ -692,15 +723,6 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
                   addedRepo.length)
               .clamp(0, 999);
           final todayClasses = (2 - deletedTodayCount).clamp(0, 99);
-          final teamMeetings =
-              (5 - deletedTeamCount + addedTeamCount).clamp(0, 99);
-          final studyHours = (totalSessions * 2).clamp(0, 999);
-
-          final liveSks = _courseRepo.courses.fold<int>(
-            0,
-            (sum, c) => sum + c.credits,
-          );
-          final activeSks = liveSks > 0 ? liveSks : 18;
 
           return LayoutBuilder(
             builder: (context, constraints) {
@@ -717,9 +739,6 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
                         allItems: allItems,
                         totalSessions: totalSessions,
                         todayClasses: todayClasses,
-                        studyHours: studyHours,
-                        activeSks: activeSks,
-                        teamMeetings: teamMeetings,
                       ),
                     ),
                   Expanded(
@@ -741,9 +760,6 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
     required List<ScheduleMatrixItem> allItems,
     required int totalSessions,
     required int todayClasses,
-    required int studyHours,
-    required int activeSks,
-    required int teamMeetings,
   }) {
     final lectureCount = allItems
         .where((i) => i.category == ScheduleMatrixCategory.kuliah)
@@ -775,6 +791,8 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
             todayDate: _todayDate,
             selectedStartDate: _customRangeStart,
             selectedEndDate: _customRangeEnd,
+            highlightFullMonth:
+                _selectedView == 'Month' && _customRangeStart == null,
             onRangeSelected: (start, end) {
               final monday = start.subtract(Duration(days: start.weekday - 1));
               final diffDays = monday.difference(_baseWeekStart).inDays;
@@ -921,42 +939,36 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
                       : ScheduleMatrixCategory.ongoing;
             }),
           ),
-          const SizedBox(height: 14),
-          const Divider(height: 1, color: AppColors.borderSubtle),
-          const SizedBox(height: 14),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 10),
-            child: Text(
-              'Overview',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          _ScheduleOverviewRow(
-            icon: Icons.schedule_rounded,
-            label: 'Study Hours',
-            value: '${studyHours}h',
-          ),
-          const SizedBox(height: 2),
-          _ScheduleOverviewRow(
-            icon: Icons.school_outlined,
-            label: 'Active SKS',
-            value: '$activeSks',
-          ),
-          const SizedBox(height: 2),
-          _ScheduleOverviewRow(
-            icon: Icons.groups_outlined,
-            label: 'Team Meetings',
-            value: '$teamMeetings',
-          ),
         ],
       ),
     );
+  }
+
+  ({double left, double top, Offset slideBegin}) _computeAnchoredPlacement({
+    required Rect? anchorRect,
+    required double panelW,
+    required double panelH,
+    required double stackW,
+    required double stackH,
+  }) {
+    double left = (stackW - panelW - 24).clamp(12.0, stackW);
+    double top = 12.0;
+    Offset slideBegin = const Offset(0.35, 0.0);
+    if (anchorRect != null) {
+      if (anchorRect.left - 12 >= panelW) {
+        left = anchorRect.left - panelW - 12;
+        slideBegin = const Offset(0.35, 0.0);
+      } else {
+        left = (anchorRect.right + 12)
+            .clamp(12.0, (stackW - panelW - 12).clamp(12.0, stackW));
+        slideBegin = const Offset(-0.35, 0.0);
+      }
+      top = anchorRect.top.clamp(
+        12.0,
+        (stackH - panelH - 12).clamp(12.0, stackH),
+      );
+    }
+    return (left: left, top: top, slideBegin: slideBegin);
   }
 
   Widget _buildMiddleCalendarPane({
@@ -978,49 +990,26 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
               final stackW = stackConstraints.maxWidth;
               final stackH = stackConstraints.maxHeight;
 
-              // Position Create panel next to the dragged card (prefer left of card)
               const double createPanelW = 390.0;
               final double createPanelH =
                   (stackH - 28).clamp(320.0, 560.0);
-              double createLeft = (stackW - createPanelW - 24).clamp(12.0, stackW);
-              double createTop = 12.0;
-              Offset createSlideBegin = const Offset(0.35, 0.0);
-              if (_createAnchorRect != null) {
-                final a = _createAnchorRect!;
-                if (a.left - 12 >= createPanelW) {
-                  createLeft = a.left - createPanelW - 12;
-                  createSlideBegin = const Offset(0.35, 0.0);
-                } else {
-                  createLeft = (a.right + 12)
-                      .clamp(12.0, (stackW - createPanelW - 12).clamp(12.0, stackW));
-                  createSlideBegin = const Offset(-0.35, 0.0);
-                }
-                createTop = a.top.clamp(
-                  12.0,
-                  (stackH - createPanelH - 12).clamp(12.0, stackH),
-                );
-              }
+              final createPos = _computeAnchoredPlacement(
+                anchorRect: _createAnchorRect,
+                panelW: createPanelW,
+                panelH: createPanelH,
+                stackW: stackW,
+                stackH: stackH,
+              );
 
-              // Position Detail panel next to the clicked card (prefer right of card)
-              const double detailPanelW = 340.0;
-              double detailLeft = 28.0;
-              double detailTop = 16.0;
-              Offset detailSlideBegin = const Offset(-0.35, 0.0);
-              if (_detailAnchorRect != null) {
-                final a = _detailAnchorRect!;
-                if (stackW - a.right - 12 >= detailPanelW) {
-                  detailLeft = a.right + 12;
-                  detailSlideBegin = const Offset(-0.35, 0.0);
-                } else {
-                  detailLeft = (a.left - detailPanelW - 12)
-                      .clamp(12.0, (stackW - detailPanelW - 12).clamp(12.0, stackW));
-                  detailSlideBegin = const Offset(0.35, 0.0);
-                }
-                detailTop = a.top.clamp(
-                  12.0,
-                  (stackH - 320.0 - 12).clamp(12.0, stackH),
-                );
-              }
+              const double detailPanelW = 360.0;
+              const double detailPanelH = 320.0;
+              final detailPos = _computeAnchoredPlacement(
+                anchorRect: _detailAnchorRect,
+                panelW: detailPanelW,
+                panelH: detailPanelH,
+                stackW: stackW,
+                stackH: stackH,
+              );
 
               return Stack(
                 key: _middleStackKey,
@@ -1040,9 +1029,11 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
                                 rangeStartDate: _customRangeStart,
                                 rangeEndDate: _customRangeEnd,
                                 items: filteredItems,
-                                onCardTap: (item) => setState(() {
+                                onCardTapWithRect: (item, globalRect) =>
+                                    setState(() {
                                   _inspectedItem = item;
-                                  _detailAnchorRect = null;
+                                  _detailAnchorRect =
+                                      _globalToLocalAnchor(globalRect);
                                   _isCreateSlideOpen = false;
                                   _draftSlot = null;
                                 }),
@@ -1080,7 +1071,6 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
                                       _globalToLocalAnchor(globalRect);
                                   _isCreateSlideOpen = false;
                                   _draftSlot = null;
-                                  _createAnchorRect = null;
                                 }),
                                 onDeleteCard: _handleDeleteItem,
                                 onToggleAlertCard: _handleToggleAlertItem,
@@ -1091,29 +1081,32 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
                                       _globalToLocalAnchor(globalRect);
                                   _isCreateSlideOpen = true;
                                   _inspectedItem = null;
-                                  _detailAnchorRect = null;
                                 }),
                               )),
                   ),
-                  // Non-dimming Detail Panel anchored next to clicked card
-                  Positioned(
-                    left: detailLeft,
-                    top: detailTop,
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) => SlideTransition(
-                        position: Tween<Offset>(
-                          begin: detailSlideBegin,
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: FadeTransition(opacity: animation, child: child),
+                  // Transparent outside-tap barrier (no screen dimming)
+                  if (liveInspected != null ||
+                      (_isCreateSlideOpen && _draftSlot != null))
+                    Positioned.fill(
+                      child: GestureDetector(
+                        key: const ValueKey(
+                          'desktop_schedule_outside_tap_barrier',
+                        ),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _dismissFloatingPanels,
+                        child: const SizedBox.expand(),
                       ),
-                      child: liveInspected == null
-                          ? const SizedBox.shrink()
-                          : _FloatingScheduleDetailCard(
-                              key: ValueKey('detail_${liveInspected.id}'),
+                    ),
+                  // Non-dimming Detail Panel anchored identically to Create panel
+                  Positioned(
+                    left: detailPos.left,
+                    top: detailPos.top,
+                    child: liveInspected == null
+                        ? const SizedBox.shrink()
+                        : _SlideInOnlyPanel(
+                            key: ValueKey('detail_${liveInspected.id}'),
+                            slideBegin: detailPos.slideBegin,
+                            child: _FloatingScheduleDetailCard(
                               item: liveInspected,
                               activeWeekStart: _activeWeekStart,
                               onClose: () => setState(() {
@@ -1136,27 +1129,21 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
                               onToggleAlert: () =>
                                   _handleToggleAlertItem(liveInspected!),
                             ),
-                    ),
+                          ),
                   ),
                   // Non-dimming Create Schedule Panel anchored next to dragged card
                   Positioned(
-                    left: createLeft,
-                    top: createTop,
+                    left: createPos.left,
+                    top: createPos.top,
                     height: createPanelH,
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 240),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) => SlideTransition(
-                        position: Tween<Offset>(
-                          begin: createSlideBegin,
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: FadeTransition(opacity: animation, child: child),
-                      ),
-                      child: (!_isCreateSlideOpen || _draftSlot == null)
-                          ? const SizedBox.shrink()
-                          : Container(
+                    child: (!_isCreateSlideOpen || _draftSlot == null)
+                        ? const SizedBox.shrink()
+                        : _SlideInOnlyPanel(
+                            key: ValueKey(
+                              'create_${_draftSlot!.date}_${_draftSlot!.startTime}',
+                            ),
+                            slideBegin: createPos.slideBegin,
+                            child: Container(
                               key: const ValueKey(
                                 'desktop_schedule_slide_create_panel',
                               ),
@@ -1190,7 +1177,7 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
                                 },
                               ),
                             ),
-                    ),
+                          ),
                   ),
                 ],
               );
@@ -1586,50 +1573,50 @@ class _ScheduleLeftNavRow extends StatelessWidget {
   }
 }
 
-class _ScheduleOverviewRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
+class _SlideInOnlyPanel extends StatefulWidget {
+  final Widget child;
+  final Offset slideBegin;
 
-  const _ScheduleOverviewRow({
-    required this.icon,
-    required this.label,
-    required this.value,
+  const _SlideInOnlyPanel({
+    super.key,
+    required this.child,
+    required this.slideBegin,
   });
 
   @override
+  State<_SlideInOnlyPanel> createState() => _SlideInOnlyPanelState();
+}
+
+class _SlideInOnlyPanelState extends State<_SlideInOnlyPanel>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 160),
+    );
+    _slide = Tween<Offset>(
+      begin: widget.slideBegin,
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic));
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      child: Row(
-        children: [
-          Icon(icon, size: 15, color: AppColors.textMuted),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppColors.textMuted,
-                fontSize: 12,
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          Text(
-            value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontFamily: 'Inter',
-              fontWeight: FontWeight.w700,
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
+    return SlideTransition(
+      position: _slide,
+      child: widget.child,
     );
   }
 }
@@ -1643,7 +1630,6 @@ class _FloatingScheduleDetailCard extends StatelessWidget {
   final VoidCallback onToggleAlert;
 
   const _FloatingScheduleDetailCard({
-    super.key,
     required this.item,
     required this.activeWeekStart,
     required this.onClose,
@@ -1689,6 +1675,61 @@ class _FloatingScheduleDetailCard extends StatelessWidget {
     };
   }
 
+  String get _categoryLabel {
+    return switch (item.category) {
+      ScheduleMatrixCategory.kuliah => 'Lecture',
+      ScheduleMatrixCategory.kelompok => 'Team Meeting',
+      ScheduleMatrixCategory.studyLab => 'Study / Lab',
+      ScheduleMatrixCategory.ongoing => 'Ongoing Session',
+    };
+  }
+
+  Widget _sectionLabel(String text) {
+    return Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 13,
+        fontFamily: 'Inter',
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+
+  Widget _metaRow(String label, String value, {bool tabular = false}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: AppColors.textMuted,
+            fontSize: 12,
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              color: const Color(0xFFCBD5E1),
+              fontSize: 12,
+              fontFamily: 'Inter',
+              fontWeight: FontWeight.w500,
+              height: 1.35,
+              fontFeatures: tabular ? const [FontFeature.tabularFigures()] : null,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _launchMeetingUrl(BuildContext context, String rawUrl) async {
     final trimmed = rawUrl.trim();
     if (trimmed.isEmpty) return;
@@ -1713,359 +1754,283 @@ class _FloatingScheduleDetailCard extends StatelessWidget {
 
     return Container(
       key: const ValueKey('desktop_schedule_detail_slide_panel'),
-      width: 344,
+      width: 360,
+      padding: const EdgeInsets.fromLTRB(22, 16, 18, 18),
       decoration: BoxDecoration(
-        color: AppColors.bgCard,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.borderSubtle),
+        color: AppColors.bgPrimary,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.borderSubtle, width: 1),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x33000000),
-            blurRadius: 10,
-            offset: Offset(0, 3),
+            color: Color(0x44000000),
+            blurRadius: 18,
+            offset: Offset(0, 6),
           ),
         ],
       ),
-      clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(width: 5, color: _accent),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isOngoingStatus
-                                ? const Color(0xFFFF826E)
-                                : const Color(0xFF8E95A5)
-                                    .withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(999),
-                            border: isOngoingStatus
-                                ? null
-                                : Border.all(
-                                    color: const Color(0xFF8E95A5)
-                                        .withValues(alpha: 0.35),
-                                  ),
-                          ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Top Header: Title + Edit + Close (matching Home _RightDetailContent)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  item.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                key: const ValueKey('desktop_schedule_detail_edit_btn'),
+                onPressed: onEdit,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: AppColors.borderSubtle),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  minimumSize: const Size(0, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                icon: const Icon(Icons.edit_outlined, size: 14),
+                label: const Text(
+                  'Edit',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Tooltip(
+                message: 'Delete Schedule',
+                child: OutlinedButton(
+                  key: const ValueKey('desktop_schedule_detail_delete_btn'),
+                  onPressed: onDelete,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFFA6144),
+                    side: const BorderSide(color: AppColors.borderSubtle),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    minimumSize: const Size(32, 32),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: const Icon(Icons.delete_outline_rounded, size: 15),
+                ),
+              ),
+              const SizedBox(width: 4),
+              IconButton(
+                key: const ValueKey('desktop_schedule_detail_close_btn'),
+                onPressed: onClose,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                icon: const Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          // Section Row: Schedule Details + Status Pill + Badge Pill
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(child: _sectionLabel('Schedule Details')),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isOngoingStatus
+                      ? const Color(0xFFFF826E)
+                      : const Color(0xFF8E95A5).withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(999),
+                  border: isOngoingStatus
+                      ? null
+                      : Border.all(
+                          color:
+                              const Color(0xFF8E95A5).withValues(alpha: 0.35),
+                        ),
+                ),
+                child: Text(
+                  statusText,
+                  style: TextStyle(
+                    color: isOngoingStatus
+                        ? Colors.white
+                        : const Color(0xFF8E95A5),
+                    fontSize: 10.5,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: _accent.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  item.badgeLabel,
+                  style: TextStyle(
+                    color: _accent,
+                    fontSize: 10.5,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _metaRow(
+            'Date',
+            '$dayLabel, $monthLabel ${date.day}, ${date.year}',
+            tabular: true,
+          ),
+          const SizedBox(height: 8),
+          _metaRow('Time', item.timeRange, tabular: true),
+          const SizedBox(height: 8),
+          _metaRow('Location', item.subtitle),
+          const SizedBox(height: 8),
+          _metaRow('Category', _categoryLabel),
+          if (item.teamName != null && item.teamName!.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            _metaRow('Team', item.teamName!),
+          ],
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              const Text(
+                'Reminder Alert',
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 12,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const Spacer(),
+              InkWell(
+                key: const ValueKey('desktop_schedule_detail_alert_pill'),
+                onTap: onToggleAlert,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: item.isAlertEnabled
+                        ? AppColors.primaryAccent.withValues(alpha: 0.16)
+                        : AppColors.bgCard,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: item.isAlertEnabled
+                          ? AppColors.primaryAccent.withValues(alpha: 0.45)
+                          : AppColors.borderSubtle,
+                    ),
+                  ),
+                  child: Stack(
+                    alignment: AlignmentDirectional.centerStart,
+                    children: [
+                      const Opacity(
+                        opacity: 0,
+                        child: ExcludeSemantics(
                           child: Text(
-                            statusText,
+                            'Active',
                             style: TextStyle(
-                              color: isOngoingStatus
-                                  ? Colors.white
-                                  : const Color(0xFF8E95A5),
-                              fontSize: 9.5,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '$dayLabel, $monthLabel ${date.day}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFF8E95A5),
-                              fontSize: 11,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w500,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          key: const ValueKey(
-                            'desktop_schedule_detail_close_btn',
-                          ),
-                          onPressed: onClose,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 28,
-                            minHeight: 28,
-                          ),
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: Color(0xFF8E95A5),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      item.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      item.subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF8E95A5),
-                        fontSize: 11,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppColors.bgSidebar,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.borderSubtle),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 20,
-                                height: 20,
-                                decoration: BoxDecoration(
-                                  color: _accent.withValues(alpha: 0.2),
-                                  shape: BoxShape.circle,
-                                ),
-                                alignment: Alignment.center,
-                                child: Icon(
-                                  Icons.access_time_filled_rounded,
-                                  size: 11,
-                                  color: _accent,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  item.timeRange,
-                                  style: const TextStyle(
-                                    color: Color(0xFF8E95A5),
-                                    fontSize: 11,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w500,
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Icon(
-                                item.isAlertEnabled
-                                    ? Icons.notifications_active_outlined
-                                    : Icons.notifications_off_outlined,
-                                size: 15,
-                                color: item.isAlertEnabled
-                                    ? AppColors.primaryAccent
-                                    : const Color(0xFF8E95A5),
-                              ),
-                              const SizedBox(width: 8),
-                              const Expanded(
-                                child: Text(
-                                  'Reminder Alert',
-                                  style: TextStyle(
-                                    color: Color(0xFF8E95A5),
-                                    fontSize: 11,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                              InkWell(
-                                key: const ValueKey(
-                                  'desktop_schedule_detail_alert_pill',
-                                ),
-                                onTap: onToggleAlert,
-                                borderRadius: BorderRadius.circular(999),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: item.isAlertEnabled
-                                        ? AppColors.primaryAccent
-                                            .withValues(alpha: 0.16)
-                                        : AppColors.bgCard,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: item.isAlertEnabled
-                                          ? AppColors.primaryAccent
-                                              .withValues(alpha: 0.45)
-                                          : AppColors.borderSubtle,
-                                    ),
-                                  ),
-                                  child: Stack(
-                                    alignment: AlignmentDirectional.centerStart,
-                                    children: [
-                                      const Opacity(
-                                        opacity: 0,
-                                        child: ExcludeSemantics(
-                                          child: Text(
-                                            'Active',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              fontFamily: 'Inter',
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      Text(
-                                        item.isAlertEnabled
-                                            ? 'Active'
-                                            : 'Muted',
-                                        style: TextStyle(
-                                          color: item.isAlertEnabled
-                                              ? AppColors.primaryAccent
-                                              : const Color(0xFF8E95A5),
-                                          fontSize: 10,
-                                          fontFamily: 'Inter',
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (item.notes != null &&
-                              item.notes!.trim().isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              item.notes!,
-                              style: const TextStyle(
-                                color: Color(0xFF8E95A5),
-                                fontSize: 11,
-                                fontFamily: 'Inter',
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (hasMeetingUrl) ...[
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          key: const ValueKey(
-                            'desktop_schedule_detail_join_call_btn',
-                          ),
-                          onPressed: () => _launchMeetingUrl(
-                            context,
-                            linked!.meetingUrl!,
-                          ),
-                          icon: const Icon(Icons.videocam_rounded, size: 15),
-                          label: const Text('Join Call'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF10B981),
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            padding: const EdgeInsets.symmetric(vertical: 9),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            textStyle: const TextStyle(
-                              fontSize: 12,
+                              fontSize: 10.5,
                               fontFamily: 'Inter',
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
                       ),
+                      Text(
+                        item.isAlertEnabled ? 'Active' : 'Muted',
+                        style: TextStyle(
+                          color: item.isAlertEnabled
+                              ? AppColors.primaryAccent
+                              : AppColors.textMuted,
+                          fontSize: 10.5,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ],
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            key: const ValueKey(
-                              'desktop_schedule_detail_edit_btn',
-                            ),
-                            onPressed: onEdit,
-                            icon: const Icon(Icons.edit_outlined, size: 15),
-                            label: const Text('Edit'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(
-                                color: AppColors.borderSubtle,
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 9),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              textStyle: const TextStyle(
-                                fontSize: 12,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            key: const ValueKey(
-                              'desktop_schedule_detail_delete_btn',
-                            ),
-                            onPressed: onDelete,
-                            icon: const Icon(
-                              Icons.delete_outline_rounded,
-                              size: 15,
-                            ),
-                            label: const Text('Delete'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFFFA6144),
-                              side: const BorderSide(
-                                color: AppColors.borderSubtle,
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 9),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              textStyle: const TextStyle(
-                                fontSize: 12,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (item.notes != null && item.notes!.trim().isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _sectionLabel('Notes'),
+            const SizedBox(height: 6),
+            Text(
+              item.notes!,
+              style: const TextStyle(
+                color: Color(0xFFCBD5E1),
+                fontSize: 12,
+                fontFamily: 'Inter',
+                height: 1.4,
+              ),
+            ),
+          ],
+          if (hasMeetingUrl) ...[
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                key: const ValueKey(
+                  'desktop_schedule_detail_join_call_btn',
+                ),
+                onPressed: () =>
+                    _launchMeetingUrl(context, linked!.meetingUrl!),
+                icon: const Icon(Icons.videocam_rounded, size: 15),
+                label: const Text('Join Call'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
           ],
-        ),
+        ],
       ),
     );
   }

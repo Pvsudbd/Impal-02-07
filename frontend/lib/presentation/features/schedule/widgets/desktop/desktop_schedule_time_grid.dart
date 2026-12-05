@@ -11,6 +11,7 @@ class DesktopMiniMonthCalendar extends StatefulWidget {
   final DateTime todayDate;
   final DateTime? selectedStartDate;
   final DateTime? selectedEndDate;
+  final bool highlightFullMonth;
   final void Function(DateTime start, DateTime end) onRangeSelected;
 
   const DesktopMiniMonthCalendar({
@@ -19,6 +20,7 @@ class DesktopMiniMonthCalendar extends StatefulWidget {
     required this.todayDate,
     this.selectedStartDate,
     this.selectedEndDate,
+    this.highlightFullMonth = false,
     required this.onRangeSelected,
   });
 
@@ -60,23 +62,34 @@ class _DesktopMiniMonthCalendarState extends State<DesktopMiniMonthCalendar> {
     'S',
   ];
 
+  DateTime _resolveTargetMonth() {
+    if (widget.selectedStartDate != null) {
+      return DateTime(
+        widget.selectedStartDate!.year,
+        widget.selectedStartDate!.month,
+      );
+    }
+    final weekEnd = widget.activeWeekStart.add(const Duration(days: 6));
+    if (!widget.todayDate.isBefore(widget.activeWeekStart) &&
+        !widget.todayDate.isAfter(weekEnd)) {
+      return DateTime(widget.todayDate.year, widget.todayDate.month);
+    }
+    final midWeek = widget.activeWeekStart.add(const Duration(days: 3));
+    return DateTime(midWeek.year, midWeek.month);
+  }
+
   @override
   void initState() {
     super.initState();
-    _displayedMonth = DateTime(
-      widget.activeWeekStart.year,
-      widget.activeWeekStart.month,
-    );
+    _displayedMonth = _resolveTargetMonth();
   }
 
   @override
   void didUpdateWidget(covariant DesktopMiniMonthCalendar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.activeWeekStart != widget.activeWeekStart) {
-      final newMonth = DateTime(
-        widget.activeWeekStart.year,
-        widget.activeWeekStart.month,
-      );
+    if (oldWidget.activeWeekStart != widget.activeWeekStart ||
+        oldWidget.selectedStartDate != widget.selectedStartDate) {
+      final newMonth = _resolveTargetMonth();
       if (newMonth != _displayedMonth) {
         _displayedMonth = newMonth;
       }
@@ -143,6 +156,13 @@ class _DesktopMiniMonthCalendarState extends State<DesktopMiniMonthCalendar> {
       activeRange = _clampRange(
         widget.selectedStartDate!,
         widget.selectedEndDate!,
+      );
+    } else if (widget.highlightFullMonth) {
+      final lastOfMonth =
+          DateTime(_displayedMonth.year, _displayedMonth.month + 1, 0);
+      activeRange = (
+        start: firstOfMonth.subtract(Duration(days: firstOfMonth.weekday - 1)),
+        end: lastOfMonth.add(Duration(days: 7 - lastOfMonth.weekday)),
       );
     } else {
       final weekStart = _dateOnly(widget.activeWeekStart);
@@ -959,56 +979,60 @@ class _DesktopScheduleTimeGridState extends State<DesktopScheduleTimeGrid> {
 
     parsed.sort((a, b) => a.startMinutes.compareTo(b.startMinutes));
 
-    // Simple greedy lane assignment for overlapping events
-    final lanesEnd = <double>[];
-    final laneForIndex = <int, int>{};
-
-    for (int i = 0; i < parsed.length; i++) {
-      final ev = parsed[i];
-      int assigned = -1;
-      for (int l = 0; l < lanesEnd.length; l++) {
-        if (lanesEnd[l] <= ev.startMinutes) {
-          assigned = l;
-          lanesEnd[l] = ev.endMinutes;
-          break;
-        }
-      }
-      if (assigned == -1) {
-        assigned = lanesEnd.length;
-        lanesEnd.add(ev.endMinutes);
-      }
-      laneForIndex[i] = assigned;
-    }
-
+    // Group into connected overlap clusters so every event in a cluster
+    // shares the same laneCount and never overlaps horizontally.
     final result = <_PositionedGridEvent>[];
-    for (int i = 0; i < parsed.length; i++) {
-      final ev = parsed[i];
-      // Count max simultaneous overlaps with ev
-      int maxOverlapLane = laneForIndex[i]!;
-      for (int j = 0; j < parsed.length; j++) {
-        if (i == j) continue;
-        final other = parsed[j];
-        final overlaps = ev.startMinutes < other.endMinutes &&
-            other.startMinutes < ev.endMinutes;
-        if (overlaps && laneForIndex[j]! > maxOverlapLane) {
-          maxOverlapLane = laneForIndex[j]!;
+    int clusterStartIdx = 0;
+    while (clusterStartIdx < parsed.length) {
+      double clusterEnd = parsed[clusterStartIdx].endMinutes;
+      int clusterEndIdx = clusterStartIdx + 1;
+      while (clusterEndIdx < parsed.length &&
+          parsed[clusterEndIdx].startMinutes < clusterEnd) {
+        if (parsed[clusterEndIdx].endMinutes > clusterEnd) {
+          clusterEnd = parsed[clusterEndIdx].endMinutes;
         }
+        clusterEndIdx++;
       }
 
-      final top = ((ev.startMinutes - _startHour * 60) / 60.0) * _hourHeight;
-      final durationHours = ((ev.endMinutes - ev.startMinutes) / 60.0)
-          .clamp(0.5, (_endHour - _startHour).toDouble());
-      final height = durationHours * _hourHeight - 2;
+      final lanesEnd = <double>[];
+      final laneForIndex = <int, int>{};
+      for (int i = clusterStartIdx; i < clusterEndIdx; i++) {
+        final ev = parsed[i];
+        int assigned = -1;
+        for (int l = 0; l < lanesEnd.length; l++) {
+          if (lanesEnd[l] <= ev.startMinutes) {
+            assigned = l;
+            lanesEnd[l] = ev.endMinutes;
+            break;
+          }
+        }
+        if (assigned == -1) {
+          assigned = lanesEnd.length;
+          lanesEnd.add(ev.endMinutes);
+        }
+        laneForIndex[i] = assigned;
+      }
 
-      result.add(
-        _PositionedGridEvent(
-          item: ev.item,
-          top: top + 1,
-          height: height,
-          laneIndex: laneForIndex[i]!,
-          laneCount: maxOverlapLane + 1,
-        ),
-      );
+      final clusterLaneCount = lanesEnd.length;
+      for (int i = clusterStartIdx; i < clusterEndIdx; i++) {
+        final ev = parsed[i];
+        final top = ((ev.startMinutes - _startHour * 60) / 60.0) * _hourHeight;
+        final durationHours = ((ev.endMinutes - ev.startMinutes) / 60.0)
+            .clamp(0.5, (_endHour - _startHour).toDouble());
+        final height = durationHours * _hourHeight - 2;
+
+        result.add(
+          _PositionedGridEvent(
+            item: ev.item,
+            top: top + 1,
+            height: height,
+            laneIndex: laneForIndex[i]!,
+            laneCount: clusterLaneCount,
+          ),
+        );
+      }
+
+      clusterStartIdx = clusterEndIdx;
     }
 
     return result;
@@ -1205,6 +1229,8 @@ class DesktopScheduleMonthGrid extends StatelessWidget {
   final DateTime? rangeEndDate;
   final List<ScheduleMatrixItem> items;
   final ValueChanged<ScheduleMatrixItem>? onCardTap;
+  final void Function(ScheduleMatrixItem item, Rect? globalRect)?
+      onCardTapWithRect;
   final ValueChanged<DateTime>? onDayTap;
 
   const DesktopScheduleMonthGrid({
@@ -1215,6 +1241,7 @@ class DesktopScheduleMonthGrid extends StatelessWidget {
     this.rangeEndDate,
     required this.items,
     this.onCardTap,
+    this.onCardTapWithRect,
     this.onDayTap,
   });
 
@@ -1403,29 +1430,30 @@ class DesktopScheduleMonthGrid extends StatelessWidget {
     final visibleItems = dayItems.take(4).toList();
     final overflowCount = dayItems.length - visibleItems.length;
 
-    return InkWell(
-      onTap: onDayTap != null ? () => onDayTap!(date) : null,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
-        decoration: BoxDecoration(
-          color: isToday
-              ? AppColors.primary.withValues(alpha: 0.05)
-              : (inCurrentMonth
-                  ? Colors.transparent
-                  : AppColors.bgPrimary.withValues(alpha: 0.35)),
-          border: Border(
-            left: hasLeftBorder
-                ? const BorderSide(color: AppColors.borderSubtle, width: 1)
-                : BorderSide.none,
-            bottom: hasBottomBorder
-                ? const BorderSide(color: AppColors.borderSubtle, width: 1)
-                : BorderSide.none,
-          ),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
+      decoration: BoxDecoration(
+        color: isToday
+            ? AppColors.primary.withValues(alpha: 0.05)
+            : (inCurrentMonth
+                ? Colors.transparent
+                : AppColors.bgPrimary.withValues(alpha: 0.35)),
+        border: Border(
+          left: hasLeftBorder
+              ? const BorderSide(color: AppColors.borderSubtle, width: 1)
+              : BorderSide.none,
+          bottom: hasBottomBorder
+              ? const BorderSide(color: AppColors.borderSubtle, width: 1)
+              : BorderSide.none,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: InkWell(
+              onTap: onDayTap != null ? () => onDayTap!(date) : null,
+              borderRadius: BorderRadius.circular(999),
               child: Container(
                 width: 22,
                 height: 22,
@@ -1450,81 +1478,102 @@ class DesktopScheduleMonthGrid extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 4),
-            for (final item in visibleItems)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: InkWell(
-                  onTap: () => onCardTap?.call(item),
-                  borderRadius: BorderRadius.circular(4),
-                  child: item.isOngoing
-                      ? Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            '${item.timeRange.split(' ').first} ${item.title}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 9.5,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: [FontFeature.tabularFigures()],
+          ),
+          const SizedBox(height: 4),
+          for (final item in visibleItems)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(5),
+                child: Builder(
+                  builder: (itemContext) => InkWell(
+                    onTap: () {
+                      Rect? globalRect;
+                      final ro = itemContext.findRenderObject();
+                      if (ro is RenderBox && ro.hasSize) {
+                        globalRect = ro.localToGlobal(Offset.zero) & ro.size;
+                      }
+                      onCardTap?.call(item);
+                      onCardTapWithRect?.call(item, globalRect);
+                    },
+                    hoverColor: Colors.white.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(5),
+                    child: (item.isOngoing && isToday)
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 2,
                             ),
-                          ),
-                        )
-                      : Row(
-                          children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(
-                                color: _dotColor(item),
-                                shape: BoxShape.circle,
+                            decoration: BoxDecoration(
+                              color: AppColors.primary,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              '${item.timeRange.split(' ').first} ${item.title}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 9.5,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            Expanded(
-                              child: Text(
-                                '${item.timeRange.split(' ').first} ${item.title}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: inCurrentMonth
-                                      ? AppColors.textMuted
-                                      : AppColors.textSubtle,
-                                  fontSize: 9.5,
-                                  fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w600,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                          )
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 2,
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: _dotColor(item),
+                                    shape: BoxShape.circle,
+                                  ),
                                 ),
-                              ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    '${item.timeRange.split(' ').first} ${item.title}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: inCurrentMonth
+                                          ? AppColors.textMuted
+                                          : AppColors.textSubtle,
+                                      fontSize: 9.5,
+                                      fontFamily: 'Inter',
+                                      fontWeight: FontWeight.w600,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
+                          ),
+                  ),
                 ),
               ),
-            if (overflowCount > 0)
-              Text(
-                '+$overflowCount more',
-                style: const TextStyle(
-                  color: AppColors.textSubtle,
-                  fontSize: 9.5,
-                  fontFamily: 'Inter',
-                  fontWeight: FontWeight.w600,
-                ),
+            ),
+          if (overflowCount > 0)
+            Text(
+              '+$overflowCount more',
+              style: const TextStyle(
+                color: AppColors.textSubtle,
+                fontSize: 9.5,
+                fontFamily: 'Inter',
+                fontWeight: FontWeight.w600,
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
