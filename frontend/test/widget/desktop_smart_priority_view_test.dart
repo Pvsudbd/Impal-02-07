@@ -29,8 +29,21 @@ void main() {
     await tester.pumpWidget(wrap(const DesktopSmartPriorityView()));
     await tester.pumpAndSettle();
 
-    // Left pane sections & engine status
-    expect(find.text('Mamdani Engine'), findsOneWidget);
+    // Header toggle & Left pane sections + size invariance between On & Off
+    final mamdaniToggle = find.byKey(const ValueKey('desktop_sp_mamdani_toggle'));
+    expect(mamdaniToggle, findsOneWidget);
+    expect(find.text('Mamdani On'), findsOneWidget);
+    final sizeOn = tester.getSize(mamdaniToggle);
+    await tester.tap(mamdaniToggle);
+    await tester.pumpAndSettle();
+    expect(find.text('Mamdani Off'), findsNWidgets(2));
+    final sizeOff = tester.getSize(mamdaniToggle);
+    expect(sizeOff, sizeOn);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    await tester.tap(mamdaniToggle);
+    await tester.pumpAndSettle();
+    expect(find.text('Mamdani On'), findsOneWidget);
     expect(find.text('Views'), findsOneWidget);
     expect(find.text('Priority Ranking'), findsWidgets);
     expect(find.text('Course Rubrics'), findsOneWidget);

@@ -316,7 +316,6 @@ class _DesktopSmartPriorityViewState extends State<DesktopSmartPriorityView> {
     final highCount = _repo.getCount(SmartPriorityLevel.high);
     final mediumCount = _repo.getCount(SmartPriorityLevel.medium);
     final lowCount = _repo.getCount(SmartPriorityLevel.low);
-    final active = _repo.isEngineActive;
 
     return Container(
       decoration: const BoxDecoration(
@@ -332,88 +331,6 @@ class _DesktopSmartPriorityViewState extends State<DesktopSmartPriorityView> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
               children: [
-                // Compact Mamdani Engine Toggle Card
-                Material(
-                  color: AppColors.bgCard,
-                  borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    onTap: _toggleEngine,
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: active
-                              ? const Color(0xFF10B981).withValues(alpha: 0.35)
-                              : AppColors.borderSubtle,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              color: active
-                                  ? AppColors.primary
-                                  : const Color(0xFF475569),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Icon(
-                              active
-                                  ? Icons.psychology_rounded
-                                  : Icons.psychology_outlined,
-                              color: Colors.white,
-                              size: 17,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Text(
-                                  'Mamdani Engine',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12.5,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  active ? 'Active • Tap to pause' : 'Paused',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: active
-                                        ? const Color(0xFF10B981)
-                                        : AppColors.textMuted,
-                                    fontSize: 10.5,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 14),
-                const Divider(height: 1, color: AppColors.borderSubtle),
-                const SizedBox(height: 14),
-
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 10),
                   child: Text(
@@ -579,6 +496,11 @@ class _DesktopSmartPriorityViewState extends State<DesktopSmartPriorityView> {
                     ],
                   ),
                 ),
+                _MamdaniEngineHeaderToggle(
+                  isActive: _repo.isEngineActive,
+                  onTap: _toggleEngine,
+                ),
+                const SizedBox(width: 10),
                 ElevatedButton.icon(
                   onPressed: _openAddCourse,
                   style: ElevatedButton.styleFrom(
@@ -1039,13 +961,26 @@ class _DesktopSmartPriorityViewState extends State<DesktopSmartPriorityView> {
                 ),
               ),
               const SizedBox(width: 6),
-              IconButton(
-                tooltip: 'Delete Course',
-                onPressed: () => _deleteCourse(course),
-                icon: const Icon(
-                  Icons.delete_outline_rounded,
-                  size: 18,
-                  color: Color(0xFFFA6144),
+              Tooltip(
+                message: 'Delete Course',
+                child: OutlinedButton(
+                  onPressed: () => _deleteCourse(course),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFFA6144),
+                    side: const BorderSide(color: AppColors.borderSubtle),
+                    minimumSize: const Size(36, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 6,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.delete_outline_rounded,
+                    size: 16,
+                  ),
                 ),
               ),
             ],
@@ -1583,6 +1518,92 @@ class _CourseRubricThreePaneRow extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MamdaniEngineHeaderToggle extends StatelessWidget {
+  final bool isActive;
+  final VoidCallback onTap;
+
+  const _MamdaniEngineHeaderToggle({
+    required this.isActive,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accentColor =
+        isActive ? const Color(0xFF10B981) : AppColors.textMuted;
+
+    return Tooltip(
+      message: isActive
+          ? 'Mamdani Engine Active • Click to pause'
+          : 'Mamdani Engine Paused • Click to activate',
+      child: OutlinedButton(
+        key: const ValueKey('desktop_sp_mamdani_toggle'),
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: isActive
+              ? const Color(0xFF10B981).withValues(alpha: 0.12)
+              : AppColors.bgCard,
+          foregroundColor: isActive ? const Color(0xFF10B981) : Colors.white,
+          side: BorderSide(
+            color: isActive
+                ? const Color(0xFF10B981).withValues(alpha: 0.45)
+                : AppColors.borderSubtle,
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 10,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: accentColor,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 7),
+            Stack(
+              alignment: AlignmentDirectional.centerStart,
+              children: [
+                const Opacity(
+                  opacity: 0,
+                  child: ExcludeSemantics(
+                    child: Text(
+                      'Mamdani Off',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+                Text(
+                  isActive ? 'Mamdani On' : 'Mamdani Off',
+                  style: TextStyle(
+                    color:
+                        isActive ? const Color(0xFF10B981) : AppColors.textBody,
+                    fontSize: 12.5,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

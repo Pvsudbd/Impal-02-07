@@ -25,6 +25,7 @@ Direktori ini adalah **pusat standarisasi modular (*single source of truth*)** u
 | [mobile_ui_freeze_rules.md](./mobile_ui_freeze_rules.md) | Penguncian UI Mobile (*Mobile UI Freeze*): Tampilan mobile sudah final & dilarang diubah tanpa perintah eksplisit; permintaan perubahan UI tanpa menyebut mobile otomatis hanya menargetkan **Desktop**. |
 | [desktop_layout_consistency_rules.md](./desktop_layout_consistency_rules.md) | Standar konsistensi lebar Left Filter Sidebar (`240.0` dp), Right Detail Sidebar (`(maxWidth * 0.34).clamp(320, 430)` mengikuti `Team List`), format deadline, dan dimensi kartu antar-halaman Desktop (`Home`, `Team List`, `Dashboard Team`). |
 | [filter_pill_rules.md](./filter_pill_rules.md) | Standar desain **Filter Pill** (kategori, prioritas, & tag dengan dot warna) mengikuti gaya kanonik Home Page Mobile (translucent fill `0.16`/`0.24`, border `activeColor`, radius `999`, horizontal scroll `8 dp` gap). |
+| [interactive_control_size_rules.md](./interactive_control_size_rules.md) | Aturan ukuran tetap (*Zero Layout Shift*) untuk seluruh button, pill, dan toggle interaktif agar dimensi tidak berubah antar-state (misal `Mamdani On` ↔ `Mamdani Off`). |
 
 ---
 
