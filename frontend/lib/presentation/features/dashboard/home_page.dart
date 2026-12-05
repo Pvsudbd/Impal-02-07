@@ -1217,7 +1217,10 @@ class _HomePageState extends State<HomePage> {
               Expanded(
                 child: Column(
                   children: [
-                    if (_currentTab != 0 && _currentTab != 2 && _currentTab != 5)
+                    if (_currentTab != 0 &&
+                        _currentTab != 2 &&
+                        _currentTab != 3 &&
+                        _currentTab != 5)
                       Builder(
                         builder: (_) {
                         final isGroupDirectoryRoot =
@@ -1464,6 +1467,8 @@ class _HomePageState extends State<HomePage> {
         content: DesktopScheduleMatrixView(
           key: const ValueKey('desktop_schedule_matrix_view'),
           searchQuery: _desktopSearchQuery,
+          isDrawerOpen: _isDesktopSchedulePanelOpen,
+          onAddSchedule: _openCreateSchedule,
           onResetSearch: () => setState(() => _desktopSearchQuery = ''),
         ),
         drawer: DesktopScheduleModal(

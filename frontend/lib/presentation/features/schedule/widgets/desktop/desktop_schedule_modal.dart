@@ -27,6 +27,8 @@ import '../team_meeting_autocomplete.dart';
 class DesktopScheduleModal extends StatefulWidget {
   final ScheduleModel? schedule;
   final DateTime? initialDate;
+  final TimeOfDay? initialStartTime;
+  final TimeOfDay? initialEndTime;
   final String? initialType;
   final bool embeddedPanel;
   final VoidCallback? onClose;
@@ -35,6 +37,8 @@ class DesktopScheduleModal extends StatefulWidget {
     super.key,
     this.schedule,
     this.initialDate,
+    this.initialStartTime,
+    this.initialEndTime,
     this.initialType,
     this.embeddedPanel = false,
     this.onClose,
@@ -123,14 +127,27 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
         _selectedType = 'Lecture';
       }
       _selectedDate = widget.initialDate;
-      _startTime = null;
-      _endTime = null;
+      _startTime = widget.initialStartTime;
+      _endTime = widget.initialEndTime;
       _repeatWeekly = _selectedType == 'Lecture';
       _isAlertEnabled = true;
       _isTeamMeeting = false;
     }
     _showAdditionalDetails = _meetingUrlController.text.trim().isNotEmpty ||
         _notesController.text.trim().isNotEmpty;
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopScheduleModal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.schedule == null &&
+        (widget.initialDate != oldWidget.initialDate ||
+            widget.initialStartTime != oldWidget.initialStartTime ||
+            widget.initialEndTime != oldWidget.initialEndTime)) {
+      _selectedDate = widget.initialDate;
+      _startTime = widget.initialStartTime;
+      _endTime = widget.initialEndTime;
+    }
   }
 
   TimeOfDay _parseTime(String str, TimeOfDay fallback) {
