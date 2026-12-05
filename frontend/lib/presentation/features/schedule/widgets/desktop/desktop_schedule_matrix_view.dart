@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
@@ -74,6 +76,7 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
 
   final Set<String> _deletedBaseIds = <String>{};
   final Set<String> _mutedBaseIds = <String>{};
+  Timer? _undoDismissTimer;
 
   static const Set<String> _defaultRepoIds = {
     'sch_1',
@@ -269,6 +272,10 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
     ),
   ];
 
+  static const String _prefsDeletedBaseKey =
+      'desktop_schedule_deleted_base_ids';
+  static const String _prefsMutedBaseKey = 'desktop_schedule_muted_base_ids';
+
   @override
   void initState() {
     super.initState();
@@ -276,6 +283,37 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
     _repo.init();
     _courseRepo.init();
     _courseRepo.addListener(_onCoursesChanged);
+    _loadBaseOverrides();
+  }
+
+  Future<void> _loadBaseOverrides() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final deleted = prefs.getStringList(_prefsDeletedBaseKey);
+      final muted = prefs.getStringList(_prefsMutedBaseKey);
+      if (!mounted) return;
+      if ((deleted != null && deleted.isNotEmpty) ||
+          (muted != null && muted.isNotEmpty)) {
+        setState(() {
+          if (deleted != null) _deletedBaseIds.addAll(deleted);
+          if (muted != null) _mutedBaseIds.addAll(muted);
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveBaseOverrides() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        _prefsDeletedBaseKey,
+        _deletedBaseIds.toList(),
+      );
+      await prefs.setStringList(
+        _prefsMutedBaseKey,
+        _mutedBaseIds.toList(),
+      );
+    } catch (_) {}
   }
 
   @override
@@ -289,6 +327,7 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
 
   @override
   void dispose() {
+    _undoDismissTimer?.cancel();
     _searchController.dispose();
     _courseRepo.removeListener(_onCoursesChanged);
     super.dispose();
@@ -394,12 +433,6 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
       return '$startMonth ${start.day} – $endMonth ${end.day}, ${end.year}';
     }
     return '$startMonth ${start.day}, ${start.year} – $endMonth ${end.day}, ${end.year}';
-  }
-
-  String get _academicWeekLabel {
-    final weekNumber = (8 + _weekOffset).clamp(1, 32);
-    final semester = weekNumber <= 16 ? 'Odd Sem' : 'Even Sem';
-    return 'Week $weekNumber • $semester';
   }
 
   List<ScheduleMatrixDayHeader> _dayHeadersFor(List<ScheduleMatrixItem> items) {
@@ -598,11 +631,14 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
     }
 
     setState(() => _deletedBaseIds.add(item.id));
+    await _saveBaseOverrides();
+    if (!mounted) return;
     _showDeleteFeedbackAndUndo(
       isMeeting: isMeeting,
       onUndo: () {
         if (mounted) {
           setState(() => _deletedBaseIds.remove(item.id));
+          _saveBaseOverrides();
         }
       },
     );
@@ -620,14 +656,17 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
 
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger != null) {
+      _undoDismissTimer?.cancel();
       messenger.hideCurrentSnackBar();
       messenger.showSnackBar(
         SnackBar(
+          width: 360,
           duration: const Duration(seconds: 4),
           backgroundColor: AppColors.bgCard,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: AppColors.borderSubtle),
           ),
           content: Text(
             isMeeting ? 'Meeting deleted' : 'Schedule deleted',
@@ -636,10 +675,18 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
           action: SnackBarAction(
             label: 'UNDO',
             textColor: AppColors.primaryAccent,
-            onPressed: onUndo,
+            onPressed: () {
+              _undoDismissTimer?.cancel();
+              onUndo();
+            },
           ),
         ),
       );
+      _undoDismissTimer = Timer(const Duration(seconds: 4), () {
+        if (mounted) {
+          messenger.hideCurrentSnackBar();
+        }
+      });
     }
   }
 
@@ -658,6 +705,8 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
         _mutedBaseIds.add(item.id);
       }
     });
+    await _saveBaseOverrides();
+    if (!mounted) return;
 
     PopUpPemberitahuan.show(
       context,
@@ -1275,29 +1324,6 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
                           Icons.chevron_right_rounded,
                           color: Colors.white,
                           size: 18,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  height: 26,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: AppColors.skyBadge,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _academicWeekLabel,
-                        style: const TextStyle(
-                          color: Color(0xFF1E398A),
-                          fontSize: 11,
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],

@@ -1161,12 +1161,14 @@ class _TimeGridEventBlock extends StatelessWidget {
                             onTap: onToggleAlert,
                             child: Icon(
                               item.isAlertEnabled
-                                  ? Icons.notifications_active_outlined
+                                  ? Icons.notifications_active_rounded
                                   : Icons.notifications_off_outlined,
-                              size: 12,
+                              size: 13,
                               color: item.isAlertEnabled
-                                  ? AppColors.textMuted
-                                  : AppColors.textSubtle,
+                                  ? (item.isOngoing
+                                      ? const Color(0xFFFF7D65)
+                                      : const Color(0xFF8E95A5))
+                                  : const Color(0xFF8E95A5),
                             ),
                           ),
                           const SizedBox(width: 4),
