@@ -2,19 +2,24 @@ import 'package:flutter/material.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../common_widgets/impal_schedule_card.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
+import '../../../profile/models/user_profile_model.dart';
 import '../../../schedule/models/schedule_model.dart';
 import '../../../schedule/models/schedule_repository.dart';
 import '../../../smart_system/models/course_rubric_repository.dart';
 import '../../models/desktop_team_directory_models.dart';
 import '../../models/team_model.dart';
+import '../../models/team_repository.dart';
 import '../../models/team_task_model.dart';
 import '../../models/team_task_repository.dart';
 import '../../pop_up_join_team.dart';
 import '../team_task_card.dart';
 
-/// Desktop 2-pane Team List workspace matching Home Page's flat dark-slate
-/// aesthetic (`#282D37` background, `#323846` cards, collapsible Right Pane
-/// with `Today's Schedule` + `Upcoming Team Deadlines` across all teams).
+enum _TeamDirectoryViewFilter { all, activeTasks, lead, member }
+
+/// Desktop 3-pane Team List workspace matching Home Page's flat dark-slate
+/// aesthetic (`240 dp` Left Filter Sidebar with `Views` & `Courses`, `#282D37`
+/// background, `#323846` cards, collapsible Right Pane with `Today's Schedule`
+/// + `Upcoming Team Deadlines` across all teams).
 class DesktopGroupDirectoryView extends StatefulWidget {
   final String searchQuery;
   final String userName;
@@ -49,6 +54,8 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
   final TeamTaskRepository _teamTaskRepo = TeamTaskRepository();
 
   bool _isRightPaneCollapsed = false;
+  _TeamDirectoryViewFilter _viewFilter = _TeamDirectoryViewFilter.all;
+  String? _selectedCourseFilter;
   TaskPriority? _selectedTaskPriority;
   String? _selectedTaskTag;
   String? _resolvedUserId;
@@ -82,8 +89,90 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
     super.dispose();
   }
 
+  int _activeTaskCountForTeam(DesktopTeamCardData team) {
+    final allTeamTasks = _tasksForTeam(team);
+    if (allTeamTasks.isNotEmpty) {
+      return allTeamTasks.where((t) => !t.isDone).length;
+    }
+    return (team.totalTasks - team.completedTasks).clamp(0, 999);
+  }
+
+  String? _resolveCourseLabel(DesktopTeamCardData team) {
+    final rubricRepo = CourseRubricRepository();
+    final linked = rubricRepo.getLinkedRubricForTeam(
+          teamId: team.id,
+          teamName: team.name,
+        ) ??
+        (team.inviteCode.trim().isNotEmpty
+            ? rubricRepo.getLinkedRubricForTeam(
+                teamId: team.inviteCode.trim(),
+                teamName: team.name,
+              )
+            : null);
+    if (linked != null) {
+      final name = linked.course.courseName.trim();
+      if (name.isNotEmpty) return name;
+      final code = linked.course.courseCode.trim();
+      if (code.isNotEmpty) return code;
+    }
+    return null;
+  }
+
+  bool _isLeadTeam(DesktopTeamCardData team) {
+    final teamRepo = TeamRepository();
+    final profile = UserProfileRepository().profile;
+    final myEmail = profile.email.trim().toLowerCase();
+    final myNames = <String>{
+      if (widget.userName.trim().isNotEmpty) widget.userName.trim().toLowerCase(),
+      if (profile.fullName.trim().isNotEmpty)
+        profile.fullName.trim().toLowerCase(),
+    };
+
+    final keys = <String>[
+      if (team.inviteCode.trim().isNotEmpty) team.inviteCode.trim(),
+      if (team.id.trim().isNotEmpty) team.id.trim(),
+      if (team.name.trim().isNotEmpty) team.name.trim(),
+    ];
+
+    for (final key in keys) {
+      final members = teamRepo.getCachedMembers(
+        key,
+        fallbackUserName: widget.userName,
+      );
+      if (members.isEmpty) continue;
+      for (final m in members) {
+        if (myEmail.isNotEmpty && m.email.trim().toLowerCase() == myEmail) {
+          return m.isLeader;
+        }
+        if (myNames.contains(m.name.trim().toLowerCase())) {
+          return m.isLeader;
+        }
+      }
+    }
+
+    final badgeLower = team.badgeLabel.trim().toLowerCase();
+    return badgeLower.contains('lead') || badgeLower.contains('creat');
+  }
+
   List<DesktopTeamCardData> get _filteredTeams {
     var list = widget.teams;
+
+    switch (_viewFilter) {
+      case _TeamDirectoryViewFilter.all:
+        break;
+      case _TeamDirectoryViewFilter.activeTasks:
+        list = list.where((t) => _activeTaskCountForTeam(t) > 0).toList();
+      case _TeamDirectoryViewFilter.lead:
+        list = list.where(_isLeadTeam).toList();
+      case _TeamDirectoryViewFilter.member:
+        list = list.where((t) => !_isLeadTeam(t)).toList();
+    }
+
+    if (_selectedCourseFilter != null) {
+      list = list
+          .where((t) => _resolveCourseLabel(t) == _selectedCourseFilter)
+          .toList();
+    }
 
     final query = _searchController.text.trim().toLowerCase();
     if (query.isNotEmpty) {
@@ -172,6 +261,7 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
         color: AppColors.bgPrimary,
         child: LayoutBuilder(
           builder: (context, constraints) {
+            final showLeftPane = constraints.maxWidth >= 820;
             final rightPaneWidth = (constraints.maxWidth * 0.34).clamp(
               320.0,
               430.0,
@@ -180,6 +270,11 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (showLeftPane)
+                  SizedBox(
+                    width: 240.0,
+                    child: _buildLeftFilterPane(),
+                  ),
                 Expanded(
                   child: Stack(
                     children: [
@@ -260,6 +355,160 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
     return '$courseLabel · $compLabel';
   }
 
+  Widget _buildLeftFilterPane() {
+    const coursePalette = <Color>[
+      Color(0xFF5B93FF),
+      Color(0xFF6EE7B7),
+      AppColors.primary,
+      Color(0xFFFBBF24),
+      Color(0xFFA78BFA),
+    ];
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.bgPrimary,
+        border: Border(
+          right: BorderSide(color: AppColors.borderSubtle, width: 1),
+        ),
+      ),
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          _teamTaskRepo,
+          CourseRubricRepository(),
+        ]),
+        builder: (context, _) {
+          final activeTeamsCount = widget.teams
+              .where((t) => _activeTaskCountForTeam(t) > 0)
+              .length;
+          final leadTeamsCount = widget.teams.where(_isLeadTeam).length;
+          final memberTeamsCount = widget.teams.length - leadTeamsCount;
+
+          final courseCounts = <String, int>{};
+          for (final team in widget.teams) {
+            final label = _resolveCourseLabel(team);
+            if (label != null) {
+              courseCounts[label] = (courseCounts[label] ?? 0) + 1;
+            }
+          }
+          final sortedCourses = courseCounts.keys.toList()
+            ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+            children: [
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10),
+                child: Text(
+                  'Views',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              _DirectoryLeftNavRow(
+                icon: Icons.groups_rounded,
+                label: 'All Teams',
+                count: widget.teams.length,
+                isSelected: _viewFilter == _TeamDirectoryViewFilter.all &&
+                    _selectedCourseFilter == null,
+                onTap: () => setState(() {
+                  _viewFilter = _TeamDirectoryViewFilter.all;
+                  _selectedCourseFilter = null;
+                }),
+              ),
+              const SizedBox(height: 2),
+              _DirectoryLeftNavRow(
+                icon: Icons.pending_actions_rounded,
+                label: 'Active Tasks',
+                count: activeTeamsCount,
+                isSelected:
+                    _viewFilter == _TeamDirectoryViewFilter.activeTasks,
+                onTap: () => setState(() {
+                  _viewFilter =
+                      _viewFilter == _TeamDirectoryViewFilter.activeTasks
+                          ? _TeamDirectoryViewFilter.all
+                          : _TeamDirectoryViewFilter.activeTasks;
+                }),
+              ),
+              const SizedBox(height: 2),
+              _DirectoryLeftNavRow(
+                icon: Icons.workspace_premium_outlined,
+                label: 'Lead / Created',
+                count: leadTeamsCount,
+                isSelected: _viewFilter == _TeamDirectoryViewFilter.lead,
+                onTap: () => setState(() {
+                  _viewFilter = _viewFilter == _TeamDirectoryViewFilter.lead
+                      ? _TeamDirectoryViewFilter.all
+                      : _TeamDirectoryViewFilter.lead;
+                }),
+              ),
+              const SizedBox(height: 2),
+              _DirectoryLeftNavRow(
+                icon: Icons.person_outline_rounded,
+                label: 'Member',
+                count: memberTeamsCount,
+                isSelected: _viewFilter == _TeamDirectoryViewFilter.member,
+                onTap: () => setState(() {
+                  _viewFilter = _viewFilter == _TeamDirectoryViewFilter.member
+                      ? _TeamDirectoryViewFilter.all
+                      : _TeamDirectoryViewFilter.member;
+                }),
+              ),
+              const SizedBox(height: 14),
+              const Divider(height: 1, color: AppColors.borderSubtle),
+              const SizedBox(height: 14),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10),
+                child: Text(
+                  'Courses',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              if (sortedCourses.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: Text(
+                    'No courses linked yet.',
+                    style: TextStyle(
+                      color: AppColors.textSubtle,
+                      fontSize: 11,
+                      fontFamily: 'Inter',
+                    ),
+                  ),
+                )
+              else
+                for (int i = 0; i < sortedCourses.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 2),
+                  _DirectoryLeftNavRow(
+                    dotColor: coursePalette[i % coursePalette.length],
+                    label: sortedCourses[i],
+                    count: courseCounts[sortedCourses[i]] ?? 0,
+                    isSelected: _selectedCourseFilter == sortedCourses[i],
+                    onTap: () => setState(() {
+                      _selectedCourseFilter =
+                          _selectedCourseFilter == sortedCourses[i]
+                              ? null
+                              : sortedCourses[i];
+                    }),
+                  ),
+                ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildMiddleTeamListPane(List<DesktopTeamCardData> teams) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -330,103 +579,115 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
               fontWeight: FontWeight.w700,
             ),
           ),
-          const Spacer(),
-          SizedBox(
-            width: 210,
-            height: 38,
-            child: Container(
-              decoration: BoxDecoration(
-                color: AppColors.bgCard,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFF475569)),
-              ),
-              child: TextField(
-                controller: _searchController,
-                onChanged: (_) => setState(() {}),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontFamily: 'Inter',
-                ),
-                decoration: InputDecoration(
-                  hintText: 'Search teams...',
-                  hintStyle: const TextStyle(
-                    color: AppColors.textMuted,
-                    fontSize: 13,
-                    fontFamily: 'Inter',
-                  ),
-                  prefixIcon: const Icon(
-                    Icons.search_rounded,
-                    color: AppColors.textMuted,
-                    size: 17,
-                  ),
-                  suffixIcon: _searchController.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(
-                            Icons.close_rounded,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.end,
+                children: [
+                  SizedBox(
+                    width: 175,
+                    height: 38,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.bgCard,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFF475569)),
+                      ),
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (_) => setState(() {}),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontFamily: 'Inter',
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Search teams...',
+                          hintStyle: const TextStyle(
                             color: AppColors.textMuted,
-                            size: 15,
+                            fontSize: 13,
+                            fontFamily: 'Inter',
                           ),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() {});
-                          },
-                        )
-                      : null,
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 9),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            height: 38,
-            child: OutlinedButton(
-              key: const ValueKey('desktop_team_join_code_btn'),
-              onPressed: _handleJoinPressed,
-              style: OutlinedButton.styleFrom(
-                backgroundColor: AppColors.bgCard,
-                foregroundColor: const Color(0xFFE2E8F0),
-                side: const BorderSide(color: Color(0xFF475569)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-              ),
-              child: const Text(
-                'Join Team',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontFamily: 'Inter',
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            height: 38,
-            child: ElevatedButton.icon(
-              key: const ValueKey('desktop_team_create_btn'),
-              onPressed: widget.onCreateTeam,
-              icon: const Icon(Icons.add_rounded, size: 17),
-              label: const Text(
-                'Create Team',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontFamily: 'Inter',
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                          prefixIcon: const Icon(
+                            Icons.search_rounded,
+                            color: AppColors.textMuted,
+                            size: 17,
+                          ),
+                          suffixIcon: _searchController.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    color: AppColors.textMuted,
+                                    size: 15,
+                                  ),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() {});
+                                  },
+                                )
+                              : null,
+                          border: InputBorder.none,
+                          contentPadding:
+                              const EdgeInsets.symmetric(vertical: 9),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 38,
+                    child: OutlinedButton(
+                      key: const ValueKey('desktop_team_join_code_btn'),
+                      onPressed: _handleJoinPressed,
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: AppColors.bgCard,
+                        foregroundColor: const Color(0xFFE2E8F0),
+                        side: const BorderSide(color: Color(0xFF475569)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                      ),
+                      child: const Text(
+                        'Join Team',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    height: 38,
+                    child: ElevatedButton.icon(
+                      key: const ValueKey('desktop_team_create_btn'),
+                      onPressed: widget.onCreateTeam,
+                      icon: const Icon(Icons.add_rounded, size: 17),
+                      label: const Text(
+                        'Create Team',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -782,22 +1043,26 @@ class _TeamOptionACard extends StatelessWidget {
                   ),
                   if (rubricLabel != null && rubricLabel!.isNotEmpty) ...[
                     const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 2.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF47373B),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        rubricLabel!,
-                        style: const TextStyle(
-                          color: AppColors.primaryAccent,
-                          fontSize: 10.5,
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF47373B),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          rubricLabel!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.primaryAccent,
+                            fontSize: 10.5,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
@@ -1125,6 +1390,87 @@ class _RightTeamScheduleStrip extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _DirectoryLeftNavRow extends StatelessWidget {
+  final IconData? icon;
+  final Color? dotColor;
+  final String label;
+  final int count;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _DirectoryLeftNavRow({
+    this.icon,
+    this.dotColor,
+    required this.label,
+    required this.count,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: isSelected ? AppColors.bgCard : Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            children: [
+              if (icon != null)
+                Icon(
+                  icon,
+                  size: 16,
+                  color: isSelected
+                      ? AppColors.primaryAccent
+                      : AppColors.textMuted,
+                )
+              else if (dotColor != null)
+                Container(
+                  width: 9,
+                  height: 9,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: isSelected ? Colors.white : AppColors.textBody,
+                    fontSize: 13,
+                    fontFamily: 'Inter',
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+              Text(
+                '$count',
+                style: TextStyle(
+                  color: isSelected
+                      ? AppColors.primaryAccent
+                      : AppColors.textMuted,
+                  fontSize: 12,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
