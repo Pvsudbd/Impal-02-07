@@ -426,7 +426,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
             physics: const BouncingScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               context.rSpacing(20),
-              context.rSpacing(12),
+              context.rSpacing(20),
               context.rSpacing(20),
               context.rSpacing(24),
             ),
@@ -437,7 +437,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                 children: [
                   // Top Bar: Back & User Initials Avatar
                   _buildTopBar(context),
-                  SizedBox(height: context.rSpacing(18)),
+                  SizedBox(height: context.rSpacing(24)),
 
                   // Section Title & Alert Bell Toggle Button (Direct page layout without card)
                   Row(

@@ -43,17 +43,17 @@ class DesktopPopupCloseButton extends StatelessWidget {
               Navigator.of(context).maybePop();
             },
         child: Container(
-          width: 34,
-          height: 34,
+          width: 32,
+          height: 32,
           decoration: BoxDecoration(
-            color: AppColors.bgCard,
-            shape: BoxShape.circle,
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: AppColors.borderSubtle, width: 1),
           ),
+          alignment: Alignment.center,
           child: const Icon(
             Icons.close_rounded,
             color: AppColors.textMuted,
-            size: 18,
+            size: 16,
           ),
         ),
       ),
@@ -128,7 +128,12 @@ Future<T?> showDesktopMobileFormPopup<T>(
                     padding: EdgeInsets.zero,
                     viewPadding: EdgeInsets.zero,
                   ),
-                  child: child,
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(dialogContext).copyWith(
+                      scrollbars: false,
+                    ),
+                    child: child,
+                  ),
                 ),
               ),
             ),

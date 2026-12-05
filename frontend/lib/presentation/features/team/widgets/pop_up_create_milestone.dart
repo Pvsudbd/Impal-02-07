@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../../common_widgets/impal_date_picker_dialog.dart';
 import '../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
@@ -33,23 +34,15 @@ class PopUpCreateMilestone extends StatefulWidget {
     bool canDelete = true,
   }) {
     if (MediaQuery.sizeOf(context).width >= 1024) {
-      return showDialog<TeamMilestoneModel>(
-        context: context,
-        barrierDismissible: true,
-        barrierColor: Colors.black.withValues(alpha: 0.65),
-        builder: (dialogContext) {
-          final parentMedia = MediaQuery.of(dialogContext);
-          final size = parentMedia.size;
-          return MediaQuery(
-            data: parentMedia.copyWith(
-              size: Size(430.0, size.height),
-            ),
-            child: PopUpCreateMilestone(
-              teamCode: teamCode,
-              existingMilestone: existingMilestone,
-            ),
-          );
-        },
+      return showDesktopMobileFormPopup<TeamMilestoneModel>(
+        context,
+        width: 560.0,
+        height: 620.0,
+        maxHeightFactor: 0.90,
+        child: PopUpCreateMilestone(
+          teamCode: teamCode,
+          existingMilestone: existingMilestone,
+        ),
       );
     }
 
@@ -259,94 +252,71 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
   @override
   Widget build(BuildContext context) {
     final allTasks = TeamTaskRepository().getTasks(widget.teamCode);
+    final isDesktopPopup = DesktopMobileFormPopupScope.isPopupContext(context);
 
     final isMobile = context.isMobile;
     final horizontalPad = isMobile ? 18.0 : 28.0;
     final verticalPad = isMobile ? 18.0 : 24.0;
     final sectionGap = isMobile ? 14.0 : 16.0;
 
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      insetPadding: EdgeInsets.symmetric(
-        horizontal: isMobile ? 16 : 24,
-        vertical: isMobile ? 20 : 24,
-      ),
-      child: UnfocusOnTap(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: isMobile ? 360 : 480,
-            maxHeight: 680,
-          ),
-          child: Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: horizontalPad,
-              vertical: verticalPad,
-            ),
-            decoration: BoxDecoration(
-              color: AppColors.bgCard,
-              borderRadius: BorderRadius.circular(isMobile ? 20 : 24),
-              border: Border.all(color: AppColors.borderSubtle, width: 1),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x66000000),
-                  blurRadius: 30,
-                  offset: Offset(0, 15),
-                ),
-              ],
-            ),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // 1. Dialog Header (matched with PopUpCreateTeam)
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          _isEditing ? 'Edit Milestone' : 'Create Milestone',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: context.rFont(20, min: 18, max: 22),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(999),
-                          onTap: () => Navigator.of(context).pop(),
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: AppColors.bgPrimary,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: AppColors.borderSubtle, width: 1),
-                            ),
-                            child: const Icon(
-                              Icons.close_rounded,
-                              color: AppColors.textMuted,
-                              size: 16,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+    final formContent = Form(
+      key: _formKey,
+      child: Column(
+        mainAxisSize: isDesktopPopup ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          // 1. Dialog Header
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  _isEditing ? 'Edit Milestone' : 'Create Milestone',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.textWhite,
+                    fontSize: context.rFont(20, min: 18, max: 24),
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
                   ),
-                  SizedBox(height: sectionGap),
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (isDesktopPopup)
+                const DesktopPopupCloseButton()
+              else
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => Navigator.of(context).pop(),
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: AppColors.bgPrimary,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.borderSubtle,
+                          width: 1,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.close_rounded,
+                        color: AppColors.textMuted,
+                        size: 16,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          SizedBox(height: isDesktopPopup ? context.rSpacing(24) : sectionGap),
 
-                  // 2. Scrollable Form Body
-                  Flexible(
-                    child: SingleChildScrollView(
+          // 2. Scrollable Form Body
+          Flexible(
+            fit: isDesktopPopup ? FlexFit.tight : FlexFit.loose,
+            child: SingleChildScrollView(
                       physics: const BouncingScrollPhysics(),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -616,7 +586,56 @@ class _PopUpCreateMilestoneState extends State<PopUpCreateMilestone>
                   ),
                 ],
               ),
+            );
+
+    if (isDesktopPopup) {
+      return Material(
+        type: MaterialType.transparency,
+        child: UnfocusOnTap(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              context.rSpacing(20),
+              context.rSpacing(20),
+              context.rSpacing(20),
+              context.rSpacing(16),
             ),
+            child: formContent,
+          ),
+        ),
+      );
+    }
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 16 : 24,
+        vertical: isMobile ? 20 : 24,
+      ),
+      child: UnfocusOnTap(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: isMobile ? 360 : 480,
+            maxHeight: 680,
+          ),
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: horizontalPad,
+              vertical: verticalPad,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.bgCard,
+              borderRadius: BorderRadius.circular(isMobile ? 20 : 24),
+              border: Border.all(color: AppColors.borderSubtle, width: 1),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x66000000),
+                  blurRadius: 30,
+                  offset: Offset(0, 15),
+                ),
+              ],
+            ),
+            child: formContent,
           ),
         ),
       ),

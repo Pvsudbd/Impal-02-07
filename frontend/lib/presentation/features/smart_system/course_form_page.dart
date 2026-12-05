@@ -348,7 +348,12 @@ class _CourseFormPageState extends State<CourseFormPage> {
             children: [
               // Header
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+                padding: EdgeInsets.fromLTRB(
+                  context.rSpacing(20),
+                  context.rSpacing(20),
+                  context.rSpacing(20),
+                  context.rSpacing(12),
+                ),
                 child: Row(
                   children: [
                     if (!DesktopMobileFormPopupScope.isPopupContext(
@@ -382,8 +387,8 @@ class _CourseFormPageState extends State<CourseFormPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Colors.white,
-                          fontSize: context.rFont(18, min: 16, max: 20),
+                          color: AppColors.textWhite,
+                          fontSize: context.rFont(20, min: 18, max: 24),
                           fontFamily: 'Inter',
                           fontWeight: FontWeight.w700,
                         ),
@@ -401,7 +406,12 @@ class _CourseFormPageState extends State<CourseFormPage> {
               // Scrollable Form Body
               Expanded(
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                  padding: EdgeInsets.fromLTRB(
+                    context.rSpacing(20),
+                    context.rSpacing(12),
+                    context.rSpacing(20),
+                    context.rSpacing(24),
+                  ),
                   child: Form(
                     key: _formKey,
                     child: Column(

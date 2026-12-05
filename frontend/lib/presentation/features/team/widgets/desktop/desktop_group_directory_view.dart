@@ -275,6 +275,16 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
               return ListView(
                 padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
                 children: [
+                  const Text(
+                    'Teams',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   if (teams.isEmpty)
                     _buildEmptyState()
                   else
@@ -540,11 +550,13 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
             listenable: _teamTaskRepo,
             builder: (context, _) {
               final allActive = _collectUpcomingDeadlines();
-              final availableTags = <String>{};
+              final availableTags = <String, Color>{};
               for (final entry in allActive) {
                 for (final tag in entry.task.tags) {
                   final label = tag.label.trim();
-                  if (label.isNotEmpty) availableTags.add(label);
+                  if (label.isNotEmpty) {
+                    availableTags.putIfAbsent(label, () => tag.backgroundColor);
+                  }
                 }
               }
 
@@ -592,68 +604,81 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      _TaskFilterPill(
-                        label: 'All',
-                        isSelected: _selectedTaskPriority == null &&
-                            _selectedTaskTag == null,
-                        activeColor: AppColors.primary,
-                        onTap: () => setState(() {
-                          _selectedTaskPriority = null;
-                          _selectedTaskTag = null;
-                        }),
-                      ),
-                      _TaskFilterPill(
-                        label: 'High',
-                        isSelected: _selectedTaskPriority == TaskPriority.high,
-                        activeColor: AppColors.primary,
-                        onTap: () => setState(() {
-                          _selectedTaskPriority =
-                              _selectedTaskPriority == TaskPriority.high
-                                  ? null
-                                  : TaskPriority.high;
-                        }),
-                      ),
-                      _TaskFilterPill(
-                        label: 'Medium',
-                        isSelected:
-                            _selectedTaskPriority == TaskPriority.medium,
-                        activeColor: const Color(0xFFFBBF24),
-                        activeTextColor: const Color(0xFF1F2937),
-                        onTap: () => setState(() {
-                          _selectedTaskPriority =
-                              _selectedTaskPriority == TaskPriority.medium
-                                  ? null
-                                  : TaskPriority.medium;
-                        }),
-                      ),
-                      _TaskFilterPill(
-                        label: 'Low',
-                        isSelected: _selectedTaskPriority == TaskPriority.low,
-                        activeColor: const Color(0xFF6EE7B7),
-                        activeTextColor: const Color(0xFF064E3B),
-                        onTap: () => setState(() {
-                          _selectedTaskPriority =
-                              _selectedTaskPriority == TaskPriority.low
-                                  ? null
-                                  : TaskPriority.low;
-                        }),
-                      ),
-                      ...availableTags.map(
-                        (tag) => _TaskFilterPill(
-                          label: tag,
-                          isSelected: _selectedTaskTag == tag,
-                          activeColor: const Color(0xFF5B93FF),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    child: Row(
+                      children: [
+                        _TaskFilterPill(
+                          label: 'All',
+                          isSelected: _selectedTaskPriority == null &&
+                              _selectedTaskTag == null,
+                          activeColor: AppColors.primary,
+                          activeTextColor: AppColors.primaryAccent,
                           onTap: () => setState(() {
-                            _selectedTaskTag =
-                                _selectedTaskTag == tag ? null : tag;
+                            _selectedTaskPriority = null;
+                            _selectedTaskTag = null;
                           }),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 8),
+                        _TaskFilterPill(
+                          label: 'High',
+                          isSelected:
+                              _selectedTaskPriority == TaskPriority.high,
+                          activeColor: AppColors.primary,
+                          activeTextColor: AppColors.primaryAccent,
+                          onTap: () => setState(() {
+                            _selectedTaskPriority =
+                                _selectedTaskPriority == TaskPriority.high
+                                    ? null
+                                    : TaskPriority.high;
+                          }),
+                        ),
+                        const SizedBox(width: 8),
+                        _TaskFilterPill(
+                          label: 'Medium',
+                          isSelected:
+                              _selectedTaskPriority == TaskPriority.medium,
+                          activeColor: const Color(0xFFFBBF24),
+                          activeTextColor: const Color(0xFFFBBF24),
+                          onTap: () => setState(() {
+                            _selectedTaskPriority =
+                                _selectedTaskPriority == TaskPriority.medium
+                                    ? null
+                                    : TaskPriority.medium;
+                          }),
+                        ),
+                        const SizedBox(width: 8),
+                        _TaskFilterPill(
+                          label: 'Low',
+                          isSelected: _selectedTaskPriority == TaskPriority.low,
+                          activeColor: const Color(0xFF6EE7B7),
+                          activeTextColor: const Color(0xFF6EE7B7),
+                          onTap: () => setState(() {
+                            _selectedTaskPriority =
+                                _selectedTaskPriority == TaskPriority.low
+                                    ? null
+                                    : TaskPriority.low;
+                          }),
+                        ),
+                        for (final entry in availableTags.entries) ...[
+                          const SizedBox(width: 8),
+                          _TaskFilterPill(
+                            label: entry.key,
+                            dotColor: entry.value,
+                            isSelected: _selectedTaskTag == entry.key,
+                            activeColor: entry.value,
+                            activeTextColor: Colors.white,
+                            onTap: () => setState(() {
+                              _selectedTaskTag =
+                                  _selectedTaskTag == entry.key
+                                      ? null
+                                      : entry.key;
+                            }),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 12),
                   if (filteredTasks.isEmpty)
@@ -873,37 +898,69 @@ class _TaskFilterPill extends StatelessWidget {
   final bool isSelected;
   final Color activeColor;
   final Color activeTextColor;
+  final Color? dotColor;
   final VoidCallback onTap;
 
   const _TaskFilterPill({
     required this.label,
     required this.isSelected,
     required this.activeColor,
-    this.activeTextColor = Colors.white,
+    this.activeTextColor = AppColors.primaryAccent,
+    this.dotColor,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        decoration: BoxDecoration(
-          color: isSelected ? activeColor : AppColors.bgCard,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: isSelected ? activeColor : AppColors.borderSubtle,
+    final hasDot = dotColor != null;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: EdgeInsets.symmetric(
+            horizontal: hasDot ? 10 : 11,
+            vertical: 6,
           ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: isSelected ? activeTextColor : AppColors.textMuted,
-            fontSize: 11,
-            fontFamily: 'Inter',
-            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+          decoration: BoxDecoration(
+            color: isSelected
+                ? activeColor.withValues(alpha: hasDot ? 0.24 : 0.16)
+                : AppColors.bgCard,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: isSelected ? activeColor : AppColors.borderSubtle,
+              width: isSelected && hasDot ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (hasDot) ...[
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: isSelected
+                      ? activeTextColor
+                      : (hasDot ? AppColors.textBody : AppColors.textMuted),
+                  fontSize: hasDot ? 11 : 12,
+                  fontFamily: 'Inter',
+                  fontWeight: isSelected
+                      ? (hasDot ? FontWeight.w700 : FontWeight.w600)
+                      : (hasDot ? FontWeight.w500 : FontWeight.w600),
+                ),
+              ),
+            ],
           ),
         ),
       ),

@@ -75,6 +75,9 @@ class DesktopTeamMeetingModal extends StatefulWidget {
   }) {
     return showDesktopMobileFormPopup<ScheduleModel>(
       context,
+      width: 560.0,
+      height: 620.0,
+      maxHeightFactor: 0.90,
       child: PopUpCreateMeeting(
         initialName: initialName,
         initialLocation: initialLocation,
@@ -103,6 +106,9 @@ class DesktopTeamMeetingModal extends StatefulWidget {
     assert(target != null, 'Either schedule or existingSchedule must be provided');
     return showDesktopMobileFormPopup<ScheduleModel>(
       context,
+      width: 560.0,
+      height: 620.0,
+      maxHeightFactor: 0.90,
       child: PopUpCreateMeeting(
         existingSchedule: target,
         teamName: teamName,

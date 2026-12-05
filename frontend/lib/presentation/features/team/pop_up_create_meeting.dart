@@ -491,7 +491,12 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 500),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+              padding: EdgeInsets.fromLTRB(
+                context.rSpacing(20),
+                context.rSpacing(20),
+                context.rSpacing(20),
+                context.rSpacing(16),
+              ),
               physics: const BouncingScrollPhysics(),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -531,9 +536,9 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                           isEdit ? 'Edit Meeting' : 'Create Meeting',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
+                          style: TextStyle(
+                            color: AppColors.textWhite,
+                            fontSize: context.rFont(20, min: 18, max: 24),
                             fontFamily: 'Inter',
                             fontWeight: FontWeight.w700,
                           ),
@@ -546,7 +551,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                       ],
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: context.rSpacing(24)),
                   // Header Row with Title & Alert Bell Toggle Button
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,

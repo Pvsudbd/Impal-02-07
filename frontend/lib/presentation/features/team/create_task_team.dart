@@ -470,7 +470,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
       physics: const BouncingScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
         context.rSpacing(20),
-        context.rSpacing(12),
+        context.rSpacing(20),
         context.rSpacing(20),
         context.rSpacing(32),
       ),
@@ -481,7 +481,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
           children: [
                   // Top Navigation Bar (Back Button + Avatar Initials)
                   _buildTopHeader(context),
-                  SizedBox(height: context.rSpacing(18)),
+                  SizedBox(height: context.rSpacing(24)),
 
                   // Header Row with Title & Alert Bell Toggle Button (Direct page layout without card)
                   Row(

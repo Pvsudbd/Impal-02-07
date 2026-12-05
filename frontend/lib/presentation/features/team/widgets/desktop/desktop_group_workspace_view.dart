@@ -125,6 +125,7 @@ class DesktopGroupWorkspaceView extends StatefulWidget {
   final ValueChanged<ScheduleModel> onEditSchedule;
   final ValueChanged<ScheduleModel> onDeleteSchedule;
   final VoidCallback onMembersTap;
+  final VoidCallback? onSettingsTap;
   final bool Function(TeamTaskModel) isAssignedToCurrentUser;
   final List<ScheduleModel>? meetings;
   final bool isCurrentUserLeader;
@@ -159,6 +160,7 @@ class DesktopGroupWorkspaceView extends StatefulWidget {
     required this.onEditSchedule,
     required this.onDeleteSchedule,
     required this.onMembersTap,
+    this.onSettingsTap,
     required this.isAssignedToCurrentUser,
     this.meetings,
     this.isCurrentUserLeader = false,
@@ -187,9 +189,6 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
   void initState() {
     super.initState();
     _searchController.text = widget.searchQuery;
-    if (widget.allTasks.isNotEmpty) {
-      _selectedTaskId = widget.allTasks.first.id;
-    }
   }
 
   @override
@@ -198,9 +197,6 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
     if (widget.searchQuery != oldWidget.searchQuery &&
         _searchController.text != widget.searchQuery) {
       _searchController.text = widget.searchQuery;
-    }
-    if (_selectedTaskId == null && widget.allTasks.isNotEmpty) {
-      _selectedTaskId = widget.allTasks.first.id;
     }
   }
 
@@ -289,17 +285,14 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
   }
 
   TeamTaskModel? _resolveSelectedTask(List<TeamTaskModel> visible) {
-    if (_selectedTaskId != null) {
-      for (final t in visible) {
-        if (t.id == _selectedTaskId) return t;
-      }
-      for (final t in widget.allTasks) {
-        if (t.id == _selectedTaskId) return t;
-      }
+    if (_selectedTaskId == null) return null;
+    for (final t in visible) {
+      if (t.id == _selectedTaskId) return t;
     }
-    return visible.isNotEmpty
-        ? visible.first
-        : (widget.allTasks.isNotEmpty ? widget.allTasks.first : null);
+    for (final t in widget.allTasks) {
+      if (t.id == _selectedTaskId) return t;
+    }
+    return null;
   }
 
   String get _displayInviteCode {
@@ -889,7 +882,10 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
                       deadlineText: task.deadline != null
                           ? TaskItemModel.formatDeadlineDateTime(task.deadline!)
                           : task.timeRange,
-                      onSelect: () => setState(() => _selectedTaskId = task.id),
+                      onSelect: () => setState(() {
+                        _selectedTaskId =
+                            _selectedTaskId == task.id ? null : task.id;
+                      }),
                       onToggleCompletion: () =>
                           widget.onToggleTaskCompletion(task),
                     ),
@@ -990,7 +986,7 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
           ),
           const SizedBox(width: 12),
           SizedBox(
-            width: 210,
+            width: 180,
             height: 38,
             child: Container(
               decoration: BoxDecoration(
@@ -1037,6 +1033,12 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
               ),
             ),
           ),
+          const SizedBox(width: 8),
+          _buildMembersToolbarButton(),
+          if (widget.onSettingsTap != null) ...[
+            const SizedBox(width: 8),
+            _buildSettingsToolbarButton(),
+          ],
           const SizedBox(width: 10),
           SizedBox(
             height: 38,
@@ -1063,6 +1065,135 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildMembersToolbarButton() {
+    final members = widget.groupMembers ?? const <TeamMemberModel>[];
+    final memberCount =
+        members.isNotEmpty ? members.length : widget.memberColors.length;
+    final previewMembers = members.take(3).toList();
+    final previewColors = widget.memberColors.take(3).toList();
+    final avatarCount =
+        previewMembers.isNotEmpty ? previewMembers.length : previewColors.length;
+
+    return Tooltip(
+      message: 'Team Members & Permissions',
+      child: Material(
+        color: AppColors.bgCard,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          key: const ValueKey('desktop_workspace_members_button'),
+          onTap: widget.onMembersTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            height: 38,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF475569)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (avatarCount > 0) ...[
+                  SizedBox(
+                    width: 22.0 + (avatarCount - 1) * 14.0,
+                    height: 22,
+                    child: Stack(
+                      children: [
+                        for (int i = 0; i < avatarCount; i++)
+                          Positioned(
+                            left: i * 14.0,
+                            top: 0,
+                            child: Container(
+                              width: 22,
+                              height: 22,
+                              decoration: BoxDecoration(
+                                color: previewMembers.isNotEmpty
+                                    ? previewMembers[i].avatarColor
+                                    : previewColors[i],
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: AppColors.bgCard,
+                                  width: 1.5,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: previewMembers.isNotEmpty
+                                  ? Text(
+                                      previewMembers[i].initials,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 8.5,
+                                        fontFamily: 'Inter',
+                                        fontWeight: FontWeight.w700,
+                                        height: 1.0,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.person_rounded,
+                                      size: 11,
+                                      color: Colors.white,
+                                    ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                ] else ...[
+                  const Icon(
+                    Icons.group_outlined,
+                    size: 16,
+                    color: AppColors.textMuted,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  '$memberCount',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSettingsToolbarButton() {
+    return Tooltip(
+      message: 'Team Settings',
+      child: Material(
+        color: AppColors.bgCard,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          key: const ValueKey('desktop_workspace_settings_button'),
+          onTap: widget.onSettingsTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFF475569)),
+            ),
+            alignment: Alignment.center,
+            child: const Icon(
+              Icons.settings_outlined,
+              size: 17,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1266,7 +1397,9 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
                       _MetaRow(
                         label: 'Deadline',
                         value: selectedTask.deadline != null
-                            ? '${selectedTask.deadline!.day.toString().padLeft(2, '0')}/${selectedTask.deadline!.month.toString().padLeft(2, '0')}/${selectedTask.deadline!.year}, ${selectedTask.deadline!.hour.toString().padLeft(2, '0')}:${selectedTask.deadline!.minute.toString().padLeft(2, '0')} WIB'
+                            ? TaskItemModel.formatDeadlineDateTime(
+                                selectedTask.deadline!,
+                              )
                             : selectedTask.timeRange,
                       ),
                       const SizedBox(height: 18),
@@ -1600,6 +1733,7 @@ class _MetaRow extends StatelessWidget {
         Expanded(
           child: Text(
             value,
+            textAlign: TextAlign.right,
             style: TextStyle(
               color: valueColor,
               fontSize: 12.5,
@@ -1730,7 +1864,6 @@ class _WorkspaceTaskRow extends StatelessWidget {
       color: isSelected ? const Color(0xFF383F4F) : AppColors.bgCard,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        onTapDown: (_) => onSelect(),
         onTap: onSelect,
         borderRadius: BorderRadius.circular(12),
         child: Container(

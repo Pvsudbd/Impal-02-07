@@ -24,6 +24,7 @@ Direktori ini adalah **pusat standarisasi modular (*single source of truth*)** u
 | [form_design_rules.md](./form_design_rules.md) | Standar Desain Formulir (Tanpa `prefixIcon` dekoratif kecuali Tanggal/Jam/Fungsional, Placeholder `"Enter ..."`/`"Add ..."` berakhiran `"..."`, Section Lipat `Additional Details` untuk `>= 2` field opsional, Sub-judul tanpa `*`, Dropdown 3D Origami Fold-Down, & Koneksi Wajib Backend Dart Frog + PostgreSQL). |
 | [mobile_ui_freeze_rules.md](./mobile_ui_freeze_rules.md) | Penguncian UI Mobile (*Mobile UI Freeze*): Tampilan mobile sudah final & dilarang diubah tanpa perintah eksplisit; permintaan perubahan UI tanpa menyebut mobile otomatis hanya menargetkan **Desktop**. |
 | [desktop_layout_consistency_rules.md](./desktop_layout_consistency_rules.md) | Standar konsistensi lebar Left Filter Sidebar (`240.0` dp), Right Detail Sidebar (`(maxWidth * 0.34).clamp(320, 430)` mengikuti `Team List`), format deadline, dan dimensi kartu antar-halaman Desktop (`Home`, `Team List`, `Dashboard Team`). |
+| [filter_pill_rules.md](./filter_pill_rules.md) | Standar desain **Filter Pill** (kategori, prioritas, & tag dengan dot warna) mengikuti gaya kanonik Home Page Mobile (translucent fill `0.16`/`0.24`, border `activeColor`, radius `999`, horizontal scroll `8 dp` gap). |
 
 ---
 

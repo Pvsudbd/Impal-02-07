@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../../common_widgets/form_additional_details_section.dart';
 import '../../../common_widgets/impal_dropdown_field.dart';
 import '../../../common_widgets/impal_motion_bottom_sheet.dart';
@@ -62,6 +63,29 @@ class TeamSettingsBottomSheet extends StatefulWidget {
     VoidCallback? onOpenMembers,
     VoidCallback? onGroupExited,
   }) {
+    if (context.isDesktop) {
+      return showDesktopMobileFormPopup<void>(
+        context,
+        width: 560.0,
+        height: 620.0,
+        maxHeightFactor: 0.90,
+        child: Material(
+          type: MaterialType.transparency,
+          child: TeamSettingsBottomSheet(
+            teamLookupKey: teamLookupKey,
+            teamName: teamName,
+            inviteCode: inviteCode,
+            initialDescription: initialDescription,
+            isLeader: isLeader,
+            memberCount: memberCount,
+            onGroupUpdated: onGroupUpdated,
+            onOpenMembers: onOpenMembers,
+            onGroupExited: onGroupExited,
+          ),
+        ),
+      );
+    }
+
     final primarySectionKey = GlobalKey();
     final additionalSectionKey = GlobalKey();
     final stickyFooterKey = GlobalKey();
@@ -287,53 +311,62 @@ class _TeamSettingsBottomSheetState extends State<TeamSettingsBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final isDesktopPopup = DesktopMobileFormPopupScope.isPopupContext(context);
+
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: isDesktopPopup ? MainAxisSize.max : MainAxisSize.min,
         children: [
           // Header (Title only)
           Padding(
             padding: EdgeInsets.fromLTRB(
               context.rSpacing(20),
-              0,
+              isDesktopPopup ? context.rSpacing(20) : 0,
+              context.rSpacing(isDesktopPopup ? 20 : 12),
               context.rSpacing(12),
-              context.rSpacing(8),
             ),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     'Team Settings',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: AppColors.textWhite,
-                      fontSize: context.rFont(18, min: 16, max: 21),
+                      fontSize: context.rFont(20, min: 18, max: 24),
                       fontFamily: 'Inter',
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                IconButton(
-                  key: const ValueKey('group_settings_close_btn'),
-                  constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(
-                    Icons.close_rounded,
-                    color: AppColors.textMuted,
+                if (isDesktopPopup)
+                  const DesktopPopupCloseButton(
+                    key: ValueKey('group_settings_close_btn'),
+                  )
+                else
+                  IconButton(
+                    key: const ValueKey('group_settings_close_btn'),
+                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: AppColors.textMuted,
+                    ),
                   ),
-                ),
               ],
             ),
           ),
 
           // Scrollable Form Body (Canonical Form Order)
           Flexible(
-            fit: FlexFit.loose,
+            fit: isDesktopPopup ? FlexFit.tight : FlexFit.loose,
             child: SingleChildScrollView(
               controller: widget.scrollController,
               padding: EdgeInsets.fromLTRB(
                 context.rSpacing(20),
-                context.rSpacing(6),
+                context.rSpacing(12),
                 context.rSpacing(20),
                 context.rSpacing(14),
               ),

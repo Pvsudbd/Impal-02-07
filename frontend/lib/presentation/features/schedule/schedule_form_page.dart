@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive_context.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
 import '../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../common_widgets/form_additional_details_section.dart';
@@ -481,7 +482,12 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 500),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+                padding: EdgeInsets.fromLTRB(
+                  context.rSpacing(20),
+                  context.rSpacing(20),
+                  context.rSpacing(20),
+                  context.rSpacing(16),
+                ),
                 physics: const BouncingScrollPhysics(),
                 child: Form(
                   key: _formKey,
@@ -530,9 +536,9 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                                       : 'Add Schedule'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 18,
+                              style: TextStyle(
+                                color: AppColors.textWhite,
+                                fontSize: context.rFont(20, min: 18, max: 24),
                                 fontFamily: 'Inter',
                                 fontWeight: FontWeight.w700,
                               ),
@@ -545,7 +551,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                           ],
                         ],
                       ),
-                      const SizedBox(height: 20),
+                      SizedBox(height: context.rSpacing(24)),
                       // Header Row with Title & Alert Bell Toggle Button
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -647,7 +647,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
 
       final desktopWorkspaceBody = DesktopGroupWorkspaceView(
         userName: widget.userName,
-        teamName: widget.teamName,
+        teamName: _currentTeamName,
         teamCode: _teamLookupKey,
         inviteCode: resolvedInviteCode,
         groupMembers: _teamMembers,
@@ -681,6 +681,9 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
         onEditSchedule: _openEditSchedule,
         onDeleteSchedule: _deleteSchedule,
         onMembersTap: _showTeamMembersModal,
+        onSettingsTap: _hasPermission(TeamPermissionKeys.groupSettings)
+            ? _showGroupSettingsSheet
+            : null,
         isAssignedToCurrentUser: _isAssignedToCurrentUser,
         meetings: _teamTaskRepository.getMeetings(_teamLookupKey),
         isCurrentUserLeader: _isCurrentUserLeader,
@@ -982,7 +985,7 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
                   DesktopTopHeader(
                     breadcrumbParent: 'Team Members',
                     onBreadcrumbParentTap: () => _navigateStandaloneToTab(2),
-                    title: widget.teamName,
+                    title: _currentTeamName,
                     subtitle:
                         'Implementasi & Pengujian Perangkat Lunak • SIF-45-02',
                     searchQuery: _standaloneSearchQuery,

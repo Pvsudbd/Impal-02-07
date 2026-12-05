@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/task_swipe_reveal_action.dart';
+import '../../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../schedule/pop_up_konfirmasi_delete.dart';
@@ -316,7 +317,7 @@ class _TeamMembersSheetState extends State<TeamMembersSheet> {
             ),
           ],
         ),
-        if (hasSwipeable) ...[
+        if (hasSwipeable && !context.isDesktop) ...[
           Text(
             'Swipe left on a member to manage permissions or kick.',
             style: TextStyle(
@@ -461,11 +462,59 @@ class _TeamMembersSheetState extends State<TeamMembersSheet> {
               ),
             ),
           ),
+          if (context.isDesktop && canSwipe) ...[
+            if (_canEditPermissionsForCurrentUser()) ...[
+              const SizedBox(width: 6),
+              Tooltip(
+                message: 'Manage Permissions',
+                child: Material(
+                  color: const Color(0xFF5B93FF).withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(8),
+                  child: InkWell(
+                    key: ValueKey('desktop_member_permission_${member.id}'),
+                    onTap: () => _openPermissionSheet(member),
+                    borderRadius: BorderRadius.circular(8),
+                    child: const Padding(
+                      padding: EdgeInsets.all(6),
+                      child: Icon(
+                        Icons.tune_rounded,
+                        size: 16,
+                        color: Color(0xFF70A5FF),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            if (_canKickForCurrentUser()) ...[
+              const SizedBox(width: 6),
+              Tooltip(
+                message: 'Kick Member',
+                child: Material(
+                  color: const Color(0xFFFA6144).withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(8),
+                  child: InkWell(
+                    key: ValueKey('desktop_member_kick_${member.id}'),
+                    onTap: () => _confirmAndKickMember(member),
+                    borderRadius: BorderRadius.circular(8),
+                    child: const Padding(
+                      padding: EdgeInsets.all(6),
+                      child: Icon(
+                        Icons.person_remove_rounded,
+                        size: 16,
+                        color: Color(0xFFFF7D65),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
         ],
       ),
     );
 
-    if (!canSwipe) {
+    if (!canSwipe || context.isDesktop) {
       return Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: card,
@@ -533,23 +582,19 @@ class TeamMemberPermissionsSheet extends StatefulWidget {
     required TeamMemberModel member,
   }) {
     if (context.isDesktop) {
-      return showDialog<TeamMemberModel>(
-        context: context,
-        builder: (ctx) => Dialog(
+      return showDesktopMobileFormPopup<TeamMemberModel>(
+        context,
+        width: 560.0,
+        height: 620.0,
+        maxHeightFactor: 0.90,
+        child: Material(
           key: const ValueKey('desktop_member_permissions_dialog'),
-          backgroundColor: AppColors.bgDialog,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: AppColors.borderSubtle, width: 1),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480, maxHeight: 620),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-              child: TeamMemberPermissionsSheet(
-                teamLookupKey: teamLookupKey,
-                member: member,
-              ),
+          type: MaterialType.transparency,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            child: TeamMemberPermissionsSheet(
+              teamLookupKey: teamLookupKey,
+              member: member,
             ),
           ),
         ),
@@ -756,27 +801,30 @@ class _TeamMemberPermissionsSheetState
   @override
   Widget build(BuildContext context) {
     final member = widget.member;
+    final isDesktopPopup = DesktopMobileFormPopupScope.isPopupContext(context);
 
     return Column(
       key: ValueKey('member_permissions_view_${member.id}'),
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: isDesktopPopup ? MainAxisSize.max : MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           children: [
-            IconButton(
-              key: const ValueKey('member_permissions_back_btn'),
-              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-              icon: Icon(
-                Icons.arrow_back_rounded,
-                color: Colors.white,
-                size: context.rIcon(20),
+            if (!isDesktopPopup) ...[
+              IconButton(
+                key: const ValueKey('member_permissions_back_btn'),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: Icon(
+                  Icons.arrow_back_rounded,
+                  color: Colors.white,
+                  size: context.rIcon(20),
+                ),
+                onPressed: _isSavingPermissions
+                    ? null
+                    : () => Navigator.of(context).pop(),
               ),
-              onPressed: _isSavingPermissions
-                  ? null
-                  : () => Navigator.of(context).pop(),
-            ),
-            const SizedBox(width: 4),
+              const SizedBox(width: 4),
+            ],
             CircleAvatar(
               radius: 16,
               backgroundColor: member.avatarColor,
@@ -819,11 +867,20 @@ class _TeamMemberPermissionsSheetState
                 ],
               ),
             ),
+            if (isDesktopPopup) ...[
+              const SizedBox(width: 8),
+              DesktopPopupCloseButton(
+                key: const ValueKey('member_permissions_close_btn'),
+                onClose: _isSavingPermissions
+                    ? null
+                    : () => Navigator.of(context).pop(),
+              ),
+            ],
           ],
         ),
         SizedBox(height: context.rSpacing(8)),
         Flexible(
-          fit: FlexFit.loose,
+          fit: isDesktopPopup ? FlexFit.tight : FlexFit.loose,
           child: SingleChildScrollView(
             controller: widget.scrollController,
             child: Column(
