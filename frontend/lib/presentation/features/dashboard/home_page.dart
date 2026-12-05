@@ -5,6 +5,7 @@ import '../../../core/services/session_logout_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/services/reminder_notification_service.dart';
 import '../notifikasi/models/notification_repository.dart';
+import '../notifikasi/widgets/desktop/desktop_notifications_three_pane_view.dart';
 import '../../../core/utils/page_transitions.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../../core/utils/web_back_guard.dart';
@@ -1113,6 +1114,8 @@ class _HomePageState extends State<HomePage> {
         return null;
       case 5:
         return DesktopNavDestination.smartPriority;
+      case 6:
+        return DesktopNavDestination.notifications;
       default:
         return DesktopNavDestination.dashboard;
     }
@@ -1151,6 +1154,11 @@ class _HomePageState extends State<HomePage> {
           'Smart Priority & Course Rubrics',
           'Configure course grading weights and inspect Mamdani Fuzzy priority rankings',
         );
+      case 6:
+        return (
+          'Notifications',
+          'Review your inbox, deadline alerts, and activity updates',
+        );
       default:
         return (
           'Dashboard Overview',
@@ -1171,6 +1179,8 @@ class _HomePageState extends State<HomePage> {
         _onTabSelected(2);
       case DesktopNavDestination.smartPriority:
         _onTabSelected(5);
+      case DesktopNavDestination.notifications:
+        _onTabSelected(6);
     }
   }
 
@@ -1220,7 +1230,8 @@ class _HomePageState extends State<HomePage> {
                     if (_currentTab != 0 &&
                         _currentTab != 2 &&
                         _currentTab != 3 &&
-                        _currentTab != 5)
+                        _currentTab != 5 &&
+                        _currentTab != 6)
                       Builder(
                         builder: (_) {
                         final isGroupDirectoryRoot =
@@ -1420,6 +1431,16 @@ class _HomePageState extends State<HomePage> {
           },
           onResetSearch: () => setState(() => _desktopSearchQuery = ''),
         ),
+      );
+    }
+
+    if (_currentTab == 6) {
+      return DesktopNotificationsThreePaneView(
+        key: const ValueKey('desktop_notifications_three_pane_view'),
+        onOpenTasks: () => _onTabSelected(1),
+        onOpenSchedule: () => _onTabSelected(3),
+        onOpenTeam: () => _onTabSelected(2),
+        onOpenSmartPriority: () => _onTabSelected(5),
       );
     }
 

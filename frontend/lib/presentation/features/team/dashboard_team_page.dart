@@ -971,6 +971,8 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
                     _navigateStandaloneToTab(3);
                   case DesktopNavDestination.smartPriority:
                     _navigateStandaloneToTab(5);
+                  case DesktopNavDestination.notifications:
+                    _navigateStandaloneToTab(6);
                 }
               },
               userName: widget.userName,

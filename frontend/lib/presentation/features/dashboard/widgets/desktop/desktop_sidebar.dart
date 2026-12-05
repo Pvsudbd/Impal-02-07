@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../notifikasi/models/notification_repository.dart';
-import '../../../notifikasi/notifikasi_page.dart';
-import '../../../notifikasi/widgets/desktop_notification_popover.dart';
 
 /// Destination identifiers for the desktop left navigation rail.
 enum DesktopNavDestination {
@@ -12,6 +10,7 @@ enum DesktopNavDestination {
   tasks,
   teamMembers,
   smartPriority,
+  notifications,
 }
 
 /// Collapsible left navigation sidebar matching FigCraft
@@ -329,36 +328,24 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
       listenable: NotificationRepository.instance,
       builder: (btnContext, _) {
         final unreadCount = NotificationRepository.instance.unreadCount;
+        final isNotificationsActive =
+            widget.activeDestination == DesktopNavDestination.notifications;
         return _NavItem(
           key: const ValueKey('desktop_sidebar_notifications_btn'),
-          icon: Icons.notifications_none_rounded,
+          icon: isNotificationsActive
+              ? Icons.notifications_rounded
+              : Icons.notifications_none_rounded,
           label: 'Notifications',
           badgeText: unreadCount > 0
               ? (unreadCount > 99 ? '99+' : '$unreadCount')
               : null,
           badgeBg: AppColors.primary,
           badgeTextColor: Colors.white,
-          isActive: false,
+          isActive: isNotificationsActive,
           isCollapsed: widget.isCollapsed,
-          onTap: () {
-            final box = btnContext.findRenderObject() as RenderBox?;
-            final overlay =
-                Overlay.of(btnContext).context.findRenderObject() as RenderBox?;
-            if (box != null && overlay != null) {
-              final topLeft =
-                  box.localToGlobal(Offset.zero, ancestor: overlay);
-              DesktopNotificationPopover.show(
-                btnContext,
-                anchorRect: topLeft & box.size,
-              );
-              return;
-            }
-            Navigator.of(btnContext).push(
-              MaterialPageRoute(
-                builder: (_) => const NotifikasiPage(),
-              ),
-            );
-          },
+          onTap: () => widget.onDestinationSelected(
+            DesktopNavDestination.notifications,
+          ),
         );
       },
     );
