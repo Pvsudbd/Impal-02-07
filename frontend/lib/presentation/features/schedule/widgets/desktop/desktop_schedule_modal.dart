@@ -52,9 +52,9 @@ class DesktopScheduleModal extends StatefulWidget {
   }) {
     return showDesktopMobileFormPopup<bool>(
       context,
-      width: 560.0,
+      width: 500.0,
       height: 620.0,
-      maxHeightFactor: 0.90,
+      maxHeightFactor: 0.88,
       child: ScheduleFormPage(
         schedule: schedule,
         initialDate: initialDate,

@@ -17,6 +17,7 @@
 - **DILARANG** menghilangkan label teks pada tombol proses (*loading button*). Label teks wajib tetap terlihat di samping spinner.
 - **DILARANG** membiarkan keyboard tetap terbuka saat user mengetuk area di luar form. Wajib pasang `FocusScope.of(context).unfocus()`.
 - **DILARANG** membiarkan tombol submit bisa ditekan berkali-kali (*double submit*).
+- **DILARANG** menambahkan garis pembatas (`Divider`, `VerticalDivider`, atau border pemisah di bawah header, di atas footer, maupun di antara kolom) pada dialog/modal formulir; pisahkan bagian dan kolom menggunakan ruang kosong (*spacing*).
 
 ### 4. Perilaku Coding & Refactoring
 - **DILARANG KERAS Drive-by Refactoring:** Mengubah gaya kode tetangga, memformat ulang whitespace file secara acak, menghapus komentar lama, atau mengubah urutan import yang tidak relevan.

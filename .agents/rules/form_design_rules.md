@@ -91,3 +91,4 @@ Berlaku untuk seluruh halaman dan modal formulir (`Create`, `Edit`, `Auth`, `Set
 - **Dilarang** membuat form yang hanya mengubah state UI lokal tanpa memanggil API Backend Dart Frog dan menyimpan ke PostgreSQL.
 - **Dilarang** memakai `Switch` Material bawaan pada form/pengaturan; wajib memakai [`ImpalLiquidToggle`](../../frontend/lib/presentation/common_widgets/impal_liquid_toggle.dart).
 - **Dilarang** menambahkan `boxShadow` pada kotak input formulir (`TextField`, `ImpalDropdownField`, `AssigneeDropdown`, date/time picker) baik di Desktop maupun Mobile.
+- **Dilarang** menambahkan garis pembatas (`Divider`, `VerticalDivider`, atau border pemisah header/footer/antar-kolom) di dalam dialog/modal formulir; gunakan spasi bersih (*whitespace*) sebagai pemisah antarbagian dan antarkolom.

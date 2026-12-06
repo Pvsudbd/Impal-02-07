@@ -36,9 +36,9 @@ class PopUpCreateMilestone extends StatefulWidget {
     if (MediaQuery.sizeOf(context).width >= 1024) {
       return showDesktopMobileFormPopup<TeamMilestoneModel>(
         context,
-        width: 560.0,
+        width: 500.0,
         height: 620.0,
-        maxHeightFactor: 0.90,
+        maxHeightFactor: 0.88,
         child: PopUpCreateMilestone(
           teamCode: teamCode,
           existingMilestone: existingMilestone,

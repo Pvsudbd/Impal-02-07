@@ -4,8 +4,8 @@
 ## 1. Tujuan & Lingkup Penggunaan
 Aturan ini mengikat seluruh modal/dialog formulir Desktop (`>= 1024 dp`) maupun modal terpadu Mobile–Desktop pada proyek **IMPAL**.
 
-> **Desktop Mobile-Form Pop-Up Law:** Seluruh formulir pada Desktop wajib menggunakan **widget formulir Mobile asli** yang dibungkus dalam pop-up dialog terpusat via `showDesktopMobileFormPopup` (`common_widgets/desktop_mobile_form_popup.dart`, lebar `430 dp`, `MediaQuery` mobile-clamped) — dilarang memakai form desktop terpisah atau slide drawer untuk formulir:
-- `DesktopPersonalTaskModal.show` → `CreateTaskPage` (`features/task/create_task.dart`)
+> **Desktop Mobile-Form Pop-Up Law:** Seluruh formulir pada Desktop wajib menggunakan **widget formulir Mobile asli** yang dibungkus dalam pop-up dialog terpusat via `showDesktopMobileFormPopup` (`common_widgets/desktop_mobile_form_popup.dart`, ukuran tetap `500 × 620 dp` dengan `maxHeightFactor: 0.88`, `MediaQuery` mobile-clamped, area tengah scrollable, header & tombol CTA footer sticky) — dilarang memakai form desktop terpisah atau slide drawer untuk formulir, **kecuali `DesktopPersonalTaskModal.show`** yang memakai **Centered 1-Column Desktop Modal** berukuran tetap (`500 × 620 dp`, latar `AppColors.bgPrimary` dengan input `AppColors.bgCard`, header sticky 1 baris `Create Task`/`Edit Task` + `Alert On/Off` + `[✕]`, area tengah scrollable, tanpa garis pembatas `Zero Modal Dividers`, dan footer sticky dengan tombol CTA full-width / `Delete Task` di kiri saat Edit) dengan tetap menjaga paritas wording & field mobile:
+- `DesktopPersonalTaskModal.show` → `DesktopPersonalTaskModal` (`features/task/widgets/desktop/desktop_personal_task_modal.dart`, 1-column `500 × 620 dp`)
 - `DesktopScheduleModal.show` → `ScheduleFormPage` (`features/schedule/schedule_form_page.dart`)
 - `DesktopTeamTaskModal.show` → `CreateTaskTeamPage` (`features/team/create_task_team.dart`)
 - `DesktopTeamMeetingModal.show` / `showEdit` → `PopUpCreateMeeting` (`features/team/pop_up_create_meeting.dart`)
@@ -44,3 +44,4 @@ Aturan ini mengikat seluruh modal/dialog formulir Desktop (`>= 1024 dp`) maupun 
 - **Unfocus Sebelum Menutup Modal:** Selalu panggil `FocusManager.instance.primaryFocus?.unfocus();` sebelum `Navigator.of(context).pop()` agar tidak memicu *white flash* pada Flutter Web.
 - **Border Fokus Adaptif:** `border` dan `enabledBorder` menggunakan `AppColors.borderSubtle` (`#3B4150`); border hanya berubah oranye (`AppColors.primary` / `#FA6144`) saat `focusedBorder` (ditekan/aktif).
 - **Zero Overflow (`Row` Headers):** Seluruh label teks di dalam `Row` header form wajib dibungkus `Expanded` atau `Flexible(child: Text(..., maxLines: 1, overflow: TextOverflow.ellipsis))`.
+- **Zero Modal Dividers (*Tanpa Garis Pembatas pada Dialog Form*):** Pada modal/dialog formulir Desktop, **dilarang** menambahkan garis pembatas (`Divider`, `VerticalDivider`, atau `Border` horizontal/vertikal) di bawah header, di atas footer, maupun di antara kolom; pisahkan area header, kolom, dan footer secara bersih menggunakan ruang kosong (*whitespace/spacing*, misal `24–28 dp` antar-kolom).

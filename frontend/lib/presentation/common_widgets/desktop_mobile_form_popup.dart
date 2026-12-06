@@ -70,8 +70,8 @@ class DesktopPopupCloseButton extends StatelessWidget {
 Future<T?> showDesktopMobileFormPopup<T>(
   BuildContext context, {
   required Widget child,
-  double width = 430.0,
-  double? height,
+  double width = 500.0,
+  double? height = 620.0,
   double maxHeightFactor = 0.88,
 }) {
   final screenSize = MediaQuery.sizeOf(context);

@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
-import '../../../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../../../common_widgets/form_additional_details_section.dart';
 import '../../create_task.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
@@ -52,12 +51,11 @@ class DesktopPersonalTaskModal extends StatefulWidget {
     void Function(TaskItemModel updatedTask)? onTaskUpdated,
     VoidCallback? onTaskDeleted,
   }) {
-    return showDesktopMobileFormPopup<TaskItemModel>(
-      context,
-      width: 560.0,
-      height: 620.0,
-      maxHeightFactor: 0.90,
-      child: CreateTaskPage(
+    return showDialog<TaskItemModel>(
+      context: context,
+      barrierDismissible: true,
+      barrierColor: Colors.black.withValues(alpha: 0.65),
+      builder: (dialogContext) => DesktopPersonalTaskModal(
         task: task,
         userInitials: userInitials,
         onTaskCreated: onTaskCreated,
@@ -476,8 +474,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     }
   }
 
-  Color get _controlSurfaceColor =>
-      widget.embeddedPanel ? AppColors.bgCard : AppColors.bgPrimary;
+  Color get _controlSurfaceColor => AppColors.bgCard;
 
   @override
   Widget build(BuildContext context) {
@@ -487,25 +484,26 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         : const Duration(milliseconds: 220);
 
     final size = MediaQuery.sizeOf(context);
-    final maxHeight = size.height * 0.9;
+    final maxHeight = size.height * 0.88;
+    final fixedDialogHeight = 620.0.clamp(440.0, maxHeight);
 
     final formShellColumn = Column(
-      mainAxisSize: widget.embeddedPanel ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisSize: MainAxisSize.max,
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(
             24,
-            widget.embeddedPanel ? 20 : 24,
+            widget.embeddedPanel ? 20 : 22,
             24,
-            widget.embeddedPanel ? 16 : 0,
+            widget.embeddedPanel ? 16 : 6,
           ),
           child: _buildHeaderRow(context),
         ),
         if (widget.embeddedPanel)
           const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
-        Flexible(
-          fit: widget.embeddedPanel ? FlexFit.tight : FlexFit.loose,
+        Expanded(
           child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
             child: Form(
               key: _formKey,
@@ -524,7 +522,8 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
                   SizedBox(height: context.rSpacing(14)),
                   FormAdditionalDetailsSection(
                     toggleKey: const ValueKey(
-                        'desktop_task_additional_details_toggle'),
+                      'desktop_task_additional_details_toggle',
+                    ),
                     isExpanded: _showAdditionalDetails,
                     onToggle: () => setState(
                       () => _showAdditionalDetails = !_showAdditionalDetails,
@@ -543,7 +542,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
                         SizedBox(height: context.rSpacing(12)),
                         TaskTagSelectorSection(
                           selectedTags: _selectedTagLabels,
-                          darkSurface: !widget.embeddedPanel,
+                          darkSurface: false,
                           onTagsChanged: (next) =>
                               setState(() => _selectedTagLabels = next),
                         ),
@@ -591,16 +590,21 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: UnfocusOnTap(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 520,
-            maxHeight: maxHeight,
-          ),
+        child: SizedBox(
+          width: 500,
+          height: fixedDialogHeight,
           child: Container(
             decoration: BoxDecoration(
-              color: AppColors.bgCard,
+              color: AppColors.bgPrimary,
               borderRadius: BorderRadius.circular(24),
               border: Border.all(color: AppColors.borderSubtle, width: 1),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  blurRadius: 36,
+                  offset: const Offset(0, 18),
+                ),
+              ],
             ),
             clipBehavior: Clip.antiAlias,
             child: formShellColumn,
@@ -1300,7 +1304,8 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
           fieldKey: const ValueKey('desktop_task_notes_input'),
           controller: _notesController,
           hintText: 'Add assignment details or links...',
-          maxLines: 3,
+          minLines: 2,
+          maxLines: 4,
           maxLength: 500,
         ),
       ],
@@ -1311,12 +1316,75 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     final submitLabel = _isEditing ? 'Save Changes' : 'Create Task';
     final showDelete =
         _isEditing && widget.task != null && !widget.task!.isTeamTask;
+    const buttonHeight = 44.0;
+    const buttonRadius = 10.0;
+    const buttonFontSize = 13.5;
 
-    return Row(
-      children: [
-        if (showDelete) ...[
-          SizedBox(
-            height: 42,
+    final submitButton = SizedBox(
+      height: buttonHeight,
+      child: ElevatedButton(
+        key: const ValueKey('submit_task_button'),
+        onPressed: _isSubmitting ? null : _handleSubmit,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.primary,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: AppColors.primary.withValues(
+            alpha: 0.6,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(buttonRadius),
+          ),
+        ),
+        child: _isSubmitting
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      submitLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: buttonFontSize,
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Text(
+                submitLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: buttonFontSize,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+      ),
+    );
+
+    final deleteButton = showDelete
+        ? SizedBox(
+            height: buttonHeight,
             child: OutlinedButton(
               key: const ValueKey('desktop_task_delete_btn'),
               onPressed: _isSubmitting ? null : _handleDelete,
@@ -1324,7 +1392,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
                 side: const BorderSide(color: AppColors.primary, width: 1),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(buttonRadius),
                 ),
               ),
               child: const Text(
@@ -1337,71 +1405,16 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
                 ),
               ),
             ),
-          ),
+          )
+        : null;
+
+    return Row(
+      children: [
+        if (deleteButton != null) ...[
+          deleteButton,
           const SizedBox(width: 10),
         ],
-        Expanded(
-          child: SizedBox(
-            height: 42,
-            child: ElevatedButton(
-              key: const ValueKey('submit_task_button'),
-              onPressed: _isSubmitting ? null : _handleSubmit,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: AppColors.primary.withValues(
-                  alpha: 0.6,
-                ),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: _isSubmitting
-                  ? Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              Colors.white,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            submitLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Text(
-                      submitLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-            ),
-          ),
-        ),
+        Expanded(child: submitButton),
       ],
     );
   }
@@ -1424,6 +1437,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     required Key fieldKey,
     required TextEditingController controller,
     required String hintText,
+    int? minLines,
     int maxLines = 1,
     int? maxLength,
     String? Function(String?)? validator,
@@ -1431,6 +1445,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     return TextFormField(
       key: fieldKey,
       controller: controller,
+      minLines: minLines,
       maxLines: maxLines,
       maxLength: maxLength,
       buildCounter: maxLength != null
