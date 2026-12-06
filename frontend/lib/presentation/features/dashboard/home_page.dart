@@ -1230,6 +1230,7 @@ class _HomePageState extends State<HomePage> {
                     if (_currentTab != 0 &&
                         _currentTab != 2 &&
                         _currentTab != 3 &&
+                        _currentTab != 4 &&
                         _currentTab != 5 &&
                         _currentTab != 6)
                       Builder(
@@ -1320,9 +1321,9 @@ class _HomePageState extends State<HomePage> {
                               : (isSmartPriority
                                   ? () => showDesktopMobileFormPopup<bool>(
                                         context,
-                                        width: 560.0,
+                                        width: 500.0,
                                         height: 620.0,
-                                        maxHeightFactor: 0.90,
+                                        maxHeightFactor: 0.88,
                                         child: const CourseFormPage(),
                                       )
                                   : (isGroupDirectoryRoot
@@ -1463,9 +1464,9 @@ class _HomePageState extends State<HomePage> {
           onOpenAddCourse: () {
             showDesktopMobileFormPopup<bool>(
               context,
-              width: 560.0,
+              width: 500.0,
               height: 620.0,
-              maxHeightFactor: 0.90,
+              maxHeightFactor: 0.88,
               child: const CourseFormPage(),
             );
           },

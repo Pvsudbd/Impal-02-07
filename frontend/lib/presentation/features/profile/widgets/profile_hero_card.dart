@@ -8,12 +8,14 @@ class ProfileHeroCard extends StatelessWidget {
   final UserProfileModel profile;
   final Key? verifiedBadgeKey;
   final Key? bioBoxKey;
+  final VoidCallback? onEditProfileTap;
 
   const ProfileHeroCard({
     super.key,
     required this.profile,
     this.verifiedBadgeKey,
     this.bioBoxKey,
+    this.onEditProfileTap,
   });
 
   @override
@@ -58,6 +60,23 @@ class ProfileHeroCard extends StatelessWidget {
               ),
             ),
           ),
+
+          if (onEditProfileTap != null)
+            Positioned(
+              top: 10,
+              right: 10,
+              child: IconButton(
+                key: const Key('desktop_hero_edit_profile_button'),
+                onPressed: onEditProfileTap,
+                tooltip: 'Edit Profile',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(
+                  Icons.edit_rounded,
+                  size: 18,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ),
 
           Padding(
             padding: EdgeInsets.symmetric(

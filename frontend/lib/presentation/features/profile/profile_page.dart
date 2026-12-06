@@ -7,12 +7,10 @@ import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../auth/forgot_password_page.dart';
 import '../auth/login_page.dart';
 import '../auth/terms_privacy_page.dart';
-import '../dashboard/widgets/desktop/desktop_top_header.dart';
 import '../smart_system/models/course_rubric_repository.dart';
 import '../smart_system/smart_priority_page.dart';
 import 'edit_profile_page.dart';
 import 'models/user_profile_model.dart';
-import 'widgets/desktop/desktop_profile_modals.dart';
 import 'widgets/desktop/desktop_profile_settings_view.dart';
 import 'widgets/profile_account_integration_group.dart';
 import 'widgets/profile_fuzzy_card.dart';
@@ -56,7 +54,6 @@ class _ProfilePageState extends State<ProfilePage> {
   final TaskRepository _taskRepo = TaskRepository();
   final TeamTaskRepository _teamTaskRepo = TeamTaskRepository();
   final CourseRubricRepository _courseRepo = CourseRubricRepository();
-  String _desktopSearchQuery = '';
   String? _currentUserId;
   UserProfileModel? _cachedLiveProfile;
 
@@ -363,40 +360,11 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     final profile = _withLiveStats(_repo.profile);
     if (context.isDesktop) {
-      return Scaffold(
+      return const Scaffold(
         backgroundColor: AppColors.bgPrimary,
         body: SafeArea(
-          child: Column(
-            children: [
-              DesktopTopHeader(
-                title: 'Profile & Settings',
-                subtitle:
-                    'Manage your student identity, reminders, AI preferences, and account security',
-                searchQuery: _desktopSearchQuery,
-                searchHint: 'Search settings...',
-                searchBgColor: AppColors.bgSidebar,
-                showLeadingSearchIcon: true,
-                showShortcutHint: true,
-                addButtonLabel: 'Edit Profile',
-                addButtonColor: AppColors.primaryAccent,
-                showNotificationBell: true,
-                titleFontSize: 22,
-                horizontalPadding: 32,
-                onSearchChanged: (value) {
-                  setState(() => _desktopSearchQuery = value);
-                },
-                onAddTaskTap: () => DesktopEditProfileModal.show(
-                  context,
-                  profile: profile,
-                ),
-              ),
-              Expanded(
-                child: DesktopProfileSettingsView(
-                  key: const ValueKey('desktop_profile_settings_view'),
-                  searchQuery: _desktopSearchQuery,
-                ),
-              ),
-            ],
+          child: DesktopProfileSettingsView(
+            key: ValueKey('desktop_profile_settings_view'),
           ),
         ),
       );

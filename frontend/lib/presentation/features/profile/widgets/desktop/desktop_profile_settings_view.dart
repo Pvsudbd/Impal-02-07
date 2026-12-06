@@ -329,11 +329,10 @@ class _DesktopProfileSettingsViewState
     return Text(
       title,
       style: TextStyle(
-        color: const Color(0xFF9CA3AF),
-        fontSize: context.rFont(11, min: 10, max: 12),
+        color: AppColors.textWhite,
+        fontSize: context.rFont(14, min: 13, max: 15),
         fontFamily: 'Inter',
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.6,
+        fontWeight: FontWeight.w600,
       ),
     );
   }
@@ -412,12 +411,16 @@ class _DesktopProfileSettingsViewState
           profile: profile,
           verifiedBadgeKey: const Key('desktop_hero_verified_badge'),
           bioBoxKey: const Key('desktop_hero_bio_box'),
+          onEditProfileTap: () => DesktopEditProfileModal.show(
+            context,
+            profile: profile,
+          ),
         ),
       if (showStats) ProfileStatsRow(profile: profile),
       if (showIntelligent)
         ProfileFuzzyCard(
           sectionHeader:
-              _desktopSectionHeader(context, 'INTELLIGENT SYSTEM (AI FUZZY)'),
+              _desktopSectionHeader(context, 'Intelligent System (AI Fuzzy)'),
           fuzzyRowKey: const Key('desktop_fuzzy_model_row'),
           xaiRowKey: const Key('desktop_xai_row'),
           xaiSwitchKey: const Key('desktop_xai_switch'),
@@ -432,7 +435,7 @@ class _DesktopProfileSettingsViewState
         ProfileSettingsGroup(
           profile: profile,
           sectionHeader:
-              _desktopSectionHeader(context, 'REMINDERS & SCHEDULE'),
+              _desktopSectionHeader(context, 'Reminders & Schedule'),
           taskRowKey: const Key('desktop_alert_row_task'),
           taskSwitchKey: const Key('desktop_alert_switch_task'),
           scheduleRowKey: const Key('desktop_alert_row_schedule'),
@@ -452,7 +455,7 @@ class _DesktopProfileSettingsViewState
             ProfileAccountIntegrationGroup(
               email: profile.email,
               sectionHeader:
-                  _desktopSectionHeader(context, 'ACCOUNT & INTEGRATION'),
+                  _desktopSectionHeader(context, 'Account & Integration'),
               changePasswordKey:
                   const Key('desktop_open_change_password_button'),
               termsPrivacyKey: const Key('desktop_open_terms_button'),
@@ -513,12 +516,25 @@ class _DesktopProfileSettingsViewState
           return SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
               context.rSpacing(32),
-              context.rSpacing(20),
+              context.rSpacing(24),
               context.rSpacing(32),
               context.rSpacing(24),
             ),
-            child: isTwoColumn
-                ? Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Profile & Settings',
+                  style: TextStyle(
+                    color: AppColors.textWhite,
+                    fontSize: context.rFont(22, min: 20, max: 24),
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                SizedBox(height: context.rSpacing(18)),
+                if (isTwoColumn)
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
@@ -536,13 +552,16 @@ class _DesktopProfileSettingsViewState
                       ),
                     ],
                   )
-                : _SeparatedColumn(
+                else
+                  _SeparatedColumn(
                     gap: context.rSpacing(16),
                     children: [
                       ...leftColumnWidgets,
                       ...rightPanelWidgets,
                     ],
                   ),
+              ],
+            ),
           );
         },
       ),
