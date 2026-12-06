@@ -7,7 +7,6 @@ import '../../../notifikasi/models/notification_repository.dart';
 enum DesktopNavDestination {
   dashboard,
   schedule,
-  tasks,
   teamMembers,
   smartPriority,
   notifications,
@@ -110,20 +109,6 @@ class _DesktopSidebarState extends State<DesktopSidebar> {
                                   isCollapsed: widget.isCollapsed,
                                   onTap: () => widget.onDestinationSelected(
                                     DesktopNavDestination.dashboard,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                _NavItem(
-                                  icon: Icons.checklist_rounded,
-                                  label: 'Tasks',
-                                  badgeText: '${widget.pendingTaskCount}',
-                                  badgeBg: AppColors.skyBadge,
-                                  badgeTextColor: AppColors.skyBadgeText,
-                                  isActive: widget.activeDestination ==
-                                      DesktopNavDestination.tasks,
-                                  isCollapsed: widget.isCollapsed,
-                                  onTap: () => widget.onDestinationSelected(
-                                    DesktopNavDestination.tasks,
                                   ),
                                 ),
                                 const SizedBox(height: 6),

@@ -963,8 +963,6 @@ class DashboardTeamPageState extends State<DashboardTeamPage>
                 switch (destination) {
                   case DesktopNavDestination.dashboard:
                     _navigateStandaloneToTab(0);
-                  case DesktopNavDestination.tasks:
-                    _navigateStandaloneToTab(1);
                   case DesktopNavDestination.teamMembers:
                     _navigateStandaloneToTab(2);
                   case DesktopNavDestination.schedule:

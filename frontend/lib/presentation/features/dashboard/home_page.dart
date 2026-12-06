@@ -34,7 +34,6 @@ import '../task/models/tag_repository.dart';
 import '../task/models/task_repository.dart';
 import '../task/task_page.dart';
 import '../task/widgets/desktop/desktop_personal_task_modal.dart';
-import '../task/widgets/desktop/desktop_tasks_management_view.dart';
 import '../team/create_task_team.dart' show CreateTaskTeamPage;
 import '../team/dashboard_team_page.dart';
 import '../team/models/desktop_team_directory_models.dart';
@@ -1104,8 +1103,6 @@ class _HomePageState extends State<HomePage> {
 
   DesktopNavDestination? get _activeDesktopDestination {
     switch (_currentTab) {
-      case 1:
-        return DesktopNavDestination.tasks;
       case 2:
         return DesktopNavDestination.teamMembers;
       case 3:
@@ -1123,11 +1120,6 @@ class _HomePageState extends State<HomePage> {
 
   (String, String) get _desktopHeaderCopy {
     switch (_currentTab) {
-      case 1:
-        return (
-          'Tasks Management',
-          'Organize, prioritize, and track your academic assignments',
-        );
       case 2:
         if (_selectedTeam != null) {
           return (
@@ -1173,8 +1165,6 @@ class _HomePageState extends State<HomePage> {
         _onTabSelected(0);
       case DesktopNavDestination.schedule:
         _onTabSelected(3);
-      case DesktopNavDestination.tasks:
-        _onTabSelected(1);
       case DesktopNavDestination.teamMembers:
         _onTabSelected(2);
       case DesktopNavDestination.smartPriority:
@@ -1284,9 +1274,7 @@ class _HomePageState extends State<HomePage> {
                                           ? '+ Create Task'
                                           : (_currentTab == 3
                                               ? '+ Add Schedule'
-                                              : (_currentTab == 1
-                                                  ? '+ Add New Task'
-                                                  : '+ Add Task'))))),
+                                              : '+ Add Task')))),
                           addButtonColor: (isGroupDirectoryRoot ||
                                   isGroupWorkspace ||
                                   isProfileSettings)
@@ -1414,31 +1402,10 @@ class _HomePageState extends State<HomePage> {
     required int completedCount,
     required int totalPendingCount,
   }) {
-    if (_currentTab == 1) {
-      return _wrapWithPersonalTaskSlideDrawer(
-        DesktopTasksManagementView(
-          key: const ValueKey('desktop_tasks_management_view'),
-          userName: widget.userName,
-          searchQuery: _desktopSearchQuery,
-          onOpenScheduleTimeline: () => _onTabSelected(3),
-          onOpenSmartPriority: () => _onTabSelected(5),
-          onOpenTeamDashboard: (team) {
-            setState(() {
-              _selectedTeam = team;
-              _desktopSearchQuery = '';
-              _isDesktopAddTaskPanelOpen = false;
-              _currentTab = 2;
-            });
-          },
-          onResetSearch: () => setState(() => _desktopSearchQuery = ''),
-        ),
-      );
-    }
-
     if (_currentTab == 6) {
       return DesktopNotificationsThreePaneView(
         key: const ValueKey('desktop_notifications_three_pane_view'),
-        onOpenTasks: () => _onTabSelected(1),
+        onOpenTasks: () => _onTabSelected(0),
         onOpenSchedule: () => _onTabSelected(3),
         onOpenTeam: () => _onTabSelected(2),
         onOpenSmartPriority: () => _onTabSelected(5),
