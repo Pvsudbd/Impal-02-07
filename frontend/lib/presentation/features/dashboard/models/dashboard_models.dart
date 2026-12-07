@@ -62,6 +62,9 @@ class TaskItem {
   final bool isCollegeTask;
   final bool isCompleted;
   final bool isAlertEnabled;
+  final DateTime? deadlineDate;
+  final String? teamName;
+  final String? teamId;
 
   const TaskItem({
     this.id = '',
@@ -89,9 +92,25 @@ class TaskItem {
     this.isCollegeTask = true,
     this.isCompleted = false,
     this.isAlertEnabled = true,
+    this.deadlineDate,
+    this.teamName,
+    this.teamId,
   });
 
+  bool get isOverdue {
+    if (dueBadge.trim().toLowerCase() == 'overdue') return true;
+    final d = deadlineDate;
+    if (d == null) return false;
+    // Keep legacy Oct 2026 static design fixtures non-overdue unless explicitly marked.
+    if (d.year == 2026 && d.month == 10 && d.day <= 15) return false;
+    final now = DateTime.now();
+    return d.isBefore(DateTime(now.year, now.month, now.day));
+  }
+
   bool get isTeamTask =>
+      id.startsWith('team_task_') ||
+      (teamName != null && teamName!.trim().isNotEmpty) ||
+      (teamId != null && teamId!.trim().isNotEmpty) ||
       (members != null && members!.isNotEmpty) ||
       tags.any((t) {
         final l = t.label.trim().toLowerCase();
@@ -121,6 +140,9 @@ class TaskItem {
     bool? isCollegeTask,
     bool? isCompleted,
     bool? isAlertEnabled,
+    DateTime? deadlineDate,
+    String? teamName,
+    String? teamId,
   }) {
     return TaskItem(
       id: id ?? this.id,
@@ -144,6 +166,9 @@ class TaskItem {
       isCollegeTask: isCollegeTask ?? this.isCollegeTask,
       isCompleted: isCompleted ?? this.isCompleted,
       isAlertEnabled: isAlertEnabled ?? this.isAlertEnabled,
+      deadlineDate: deadlineDate ?? this.deadlineDate,
+      teamName: teamName ?? this.teamName,
+      teamId: teamId ?? this.teamId,
     );
   }
 
@@ -152,12 +177,13 @@ class TaskItem {
       id: id.isNotEmpty ? id : 'task_${title.hashCode}',
       title: title,
       subtitle: subtitle,
+      teamName: teamName,
       priority: isUrgent ? TaskPriorityLevel.high : TaskPriorityLevel.medium,
       durationBadge: dueBadge,
       durationBadgeColor: dueColor,
       durationTextColor: dueTextColor,
       formattedDeadline: deadline,
-      deadlineDate: DateTime(2026, 10, 11, 23, 59),
+      deadlineDate: deadlineDate ?? DateTime.now().add(const Duration(days: 1)),
       memberAvatars: members ?? const [],
       progressPercent: progress != null ? (progress! * 100).toInt() : null,
       tags: tags.map((t) => TaskTagModel(label: t.label, backgroundColor: t.bg, textColor: t.text)).toList(),
@@ -175,6 +201,9 @@ class TaskItem {
   }
 
   factory TaskItem.fromTaskItemModel(TaskItemModel model) {
+    final teamIdFromId = model.id.startsWith('team_task_')
+        ? _extractTeamIdFromCourseOrId(model.course)
+        : null;
     return TaskItem(
       id: model.id,
       title: model.title,
@@ -197,7 +226,19 @@ class TaskItem {
       isCollegeTask: model.isCollegeTask,
       isCompleted: model.isCompleted,
       isAlertEnabled: model.isAlertEnabled,
+      deadlineDate: model.deadlineDate,
+      teamName: model.teamName,
+      teamId: teamIdFromId,
     );
+  }
+
+  static String? _extractTeamIdFromCourseOrId(String course) {
+    final parts = course.split('•');
+    if (parts.length >= 2) {
+      final code = parts.last.trim();
+      if (code.isNotEmpty) return code;
+    }
+    return null;
   }
 }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
+import '../../../team/models/team_task_repository.dart';
 import '../../../team/pop_up_create_meeting.dart';
 import '../../models/schedule_model.dart';
 import '../../models/schedule_repository.dart';
@@ -240,6 +241,7 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
   void initState() {
     super.initState();
     _repo.init();
+    TeamTaskRepository().fetchAllJoinedTeamMeetings();
   }
 
   DateTime get _activeWeekStart =>
@@ -298,7 +300,11 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
         continue;
       }
       final d = DateTime(s.date.year, s.date.month, s.date.day);
-      if (_selectedView == 'Week' || _selectedView == 'Today') {
+      if (_selectedView == 'Today') {
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        if (!d.isAtSameMomentAs(today)) continue;
+      } else if (_selectedView == 'Week') {
         if (d.isBefore(weekStart) || d.isAfter(weekEnd)) continue;
       }
       final dayIdx = d.weekday - 1; // Monday = 0 .. Sunday = 6
@@ -422,7 +428,7 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
 
     final linked = item.linkedSchedule;
     if (linked != null && _repo.getById(linked.id) != null) {
-      await _repo.deleteSchedule(linked.id);
+      await _repo.deleteSchedule(linked.id, teamName: linked.teamName);
       if (!mounted) return;
       _showDeleteFeedbackAndUndo(
         isMeeting: isMeeting,
@@ -452,7 +458,7 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
     );
     if (confirmed != true || !mounted) return;
 
-    await _repo.deleteSchedule(model.id);
+    await _repo.deleteSchedule(model.id, teamName: model.teamName);
     if (!mounted) return;
     _showDeleteFeedbackAndUndo(
       isMeeting: isMeeting,
@@ -551,9 +557,17 @@ class _DesktopScheduleMatrixViewState extends State<DesktopScheduleMatrixView> {
   Widget build(BuildContext context) {
     final horizontalPad = context.screenWidth >= 1200 ? 32.0 : context.rSpacing(24);
 
-    return ValueListenableBuilder<List<ScheduleModel>>(
-      valueListenable: _repo.schedulesNotifier,
-      builder: (context, repoSchedules, _) {
+    final teamTaskRepo = TeamTaskRepository();
+    return ListenableBuilder(
+      listenable: Listenable.merge([_repo.schedulesNotifier, teamTaskRepo]),
+      builder: (context, _) {
+        final mergedById = <String, ScheduleModel>{
+          for (final s in _repo.schedulesNotifier.value) s.id: s,
+        };
+        for (final m in teamTaskRepo.allMeetings) {
+          mergedById.putIfAbsent(m.id, () => m);
+        }
+        final repoSchedules = mergedById.values.toList();
         final allItems = _buildAllItems(repoSchedules);
         final filteredItems = _filterItems(allItems);
 

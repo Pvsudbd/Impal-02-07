@@ -89,8 +89,11 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
       } else {
         _selectedType = 'External';
       }
-      _titleController.text =
-          _selectedType == 'Lecture' ? (existing.course ?? existing.title) : existing.title;
+      _titleController.text = _selectedType == 'Lecture'
+          ? (existing.title.trim().isNotEmpty
+              ? existing.title
+              : (existing.course ?? ''))
+          : existing.title;
       _locationController.text = existing.location ?? '';
       _meetingUrlController.text = existing.meetingUrl ?? '';
       _notesController.text = existing.notes ?? '';
@@ -218,7 +221,10 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
     );
     if (confirmed != true) return;
 
-    await ScheduleRepository().deleteSchedule(existing.id);
+    await ScheduleRepository().deleteSchedule(
+      existing.id,
+      teamName: existing.teamName,
+    );
 
     if (mounted) {
       if (isMeeting) {

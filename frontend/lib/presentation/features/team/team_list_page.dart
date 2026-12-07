@@ -12,6 +12,7 @@ import '../task/task_page.dart';
 import 'dashboard_team_page.dart';
 import 'models/team_model.dart';
 import 'models/team_repository.dart';
+import 'models/team_task_repository.dart';
 import 'pop_up_create_meeting.dart';
 import 'pop_up_create_team.dart';
 import 'pop_up_join_team.dart';
@@ -184,7 +185,8 @@ class _TeamListContentViewState extends State<TeamListContentView> {
     super.initState();
     ScheduleRepository().init();
     TeamRepository().teamsNotifier.addListener(_onTeamsChanged);
-    TeamRepository().fetchTeamsFromApi().then((_) {
+    TeamRepository().fetchTeamsFromApi().then((_) async {
+      await TeamTaskRepository().fetchAllJoinedTeamMeetings();
       if (mounted) setState(() {});
     });
   }
@@ -235,7 +237,10 @@ class _TeamListContentViewState extends State<TeamListContentView> {
           : 'Are you sure you want to delete this schedule? This action cannot be undone.',
     );
     if (confirmed == true) {
-      await ScheduleRepository().deleteSchedule(item.id);
+      await ScheduleRepository().deleteSchedule(
+        item.id,
+        teamName: item.teamName,
+      );
       if (mounted) {
         if (isMeeting) {
           PopUpPemberitahuan.meetingDeleted(context);

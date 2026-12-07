@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../team/models/team_model.dart';
 import '../../team/models/team_repository.dart';
 
 /// Autocomplete and suggestion chip section for selecting a joined team during meeting creation.
@@ -19,14 +20,23 @@ class TeamMeetingAutocomplete extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final joinedTeams = TeamRepository().joinedTeamNames;
-    final currentQuery = teamController.text.trim().toLowerCase();
-    final teamSuggestions = joinedTeams.where((t) {
-      if (currentQuery.isEmpty) return true;
-      return t.toLowerCase().contains(currentQuery);
-    }).toList();
+    return ValueListenableBuilder<List<TeamModel>>(
+      valueListenable: TeamRepository().teamsNotifier,
+      builder: (context, notifierTeams, _) {
+        final effectiveTeams =
+            notifierTeams.isNotEmpty ? notifierTeams : TeamRepository().teams;
+        final joinedTeams = effectiveTeams
+            .map((t) => t.name.trim())
+            .where((n) => n.isNotEmpty)
+            .toSet()
+            .toList();
+        final currentQuery = teamController.text.trim().toLowerCase();
+        final teamSuggestions = joinedTeams.where((t) {
+          if (currentQuery.isEmpty) return true;
+          return t.toLowerCase().contains(currentQuery);
+        }).toList();
 
-    return Column(
+        return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 12),
@@ -188,6 +198,8 @@ class TeamMeetingAutocomplete extends StatelessWidget {
           ],
         ],
       ],
+    );
+      },
     );
   }
 }

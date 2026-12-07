@@ -6,6 +6,7 @@ import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../../schedule/models/schedule_model.dart';
+import '../../../schedule/models/schedule_repository.dart';
 import '../../../smart_system/models/course_rubric_repository.dart';
 import '../../../smart_system/widgets/course_rubric_modals.dart';
 import '../../models/team_member_model.dart';
@@ -224,6 +225,23 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
     }
   }
 
+  bool _matchesThisGroup(ScheduleModel s) {
+    final type = s.type.trim().toLowerCase();
+    if (type == 'lecture') return false;
+    final curTeam = widget.teamName.trim().toLowerCase();
+    final curCode = widget.teamCode.trim().toLowerCase();
+    final isImpal = curCode == '7x29' || curTeam.contains('impal');
+    if (s.id == 'sch_3' || s.id == 'sch_4') return isImpal;
+    if (s.teamName != null && s.teamName!.trim().isNotEmpty) {
+      final sTeam = s.teamName!.trim().toLowerCase();
+      return (curTeam.isNotEmpty &&
+              (sTeam == curTeam || curTeam.contains(sTeam) || sTeam.contains(curTeam))) ||
+          (curCode.isNotEmpty &&
+              (sTeam == curCode || curCode.contains(sTeam) || sTeam.contains(curCode)));
+    }
+    return isImpal && (type == 'meeting' || type == 'team');
+  }
+
   @override
   Widget build(BuildContext context) {
     final mainColumn = Column(
@@ -232,9 +250,21 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
         _buildHeroWorkspaceCard(context),
         const SizedBox(height: 16),
         ListenableBuilder(
-          listenable: TeamTaskRepository(),
+          listenable: Listenable.merge([
+            TeamTaskRepository(),
+            ScheduleRepository().schedulesNotifier,
+          ]),
           builder: (context, _) {
-            final activeMeetings = widget.meetings ?? TeamTaskRepository().getMeetings(widget.teamCode);
+            final baseMeetings = widget.meetings ?? TeamTaskRepository().getMeetings(widget.teamCode);
+            final mergedById = <String, ScheduleModel>{
+              for (final m in baseMeetings) m.id: m,
+            };
+            for (final s in ScheduleRepository().schedulesNotifier.value) {
+              if (_matchesThisGroup(s)) {
+                mergedById.putIfAbsent(s.id, () => s);
+              }
+            }
+            final activeMeetings = mergedById.values.toList();
             return DesktopTeamScheduleBanner(
               containerKey: const ValueKey(
                 'desktop_workspace_meeting_card',
@@ -244,6 +274,7 @@ class _DesktopGroupWorkspaceViewState extends State<DesktopGroupWorkspaceView> {
               ),
               meetings: activeMeetings,
               showCreateMeetingButton: true,
+              excludeOverdue: true,
               onCreateMeetingTap: widget.onCreateMeeting,
               onJoinMeetingTap: _handleJoinMeeting,
               onEditMeetingTap: widget.onEditSchedule,

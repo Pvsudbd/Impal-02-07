@@ -16,13 +16,69 @@ class ScheduleRepository {
       ValueNotifier<List<ScheduleModel>>(_defaultSchedules);
 
   bool _initialized = false;
+  bool _isApiSynced = false;
+
+  bool get isApiSynced => _isApiSynced;
 
   Future<String?> _getToken() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      return prefs.getString('auth_token');
+      return prefs.getString('auth_token') ?? prefs.getString('jwt_token');
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Sinkronisasi meeting kelompok secara lokal ke schedulesNotifier tanpa memicu POST balik.
+  void syncTeamMeetingUpsert(ScheduleModel meeting) {
+    final current = List<ScheduleModel>.from(schedulesNotifier.value);
+    final idx = current.indexWhere((s) => s.id == meeting.id);
+    if (idx != -1) {
+      current[idx] = meeting;
+    } else {
+      current.insert(0, meeting);
+    }
+    schedulesNotifier.value = current;
+    _persist();
+  }
+
+  /// Menggabungkan daftar meeting kelompok ke schedulesNotifier sambil menjaga timeEnd akurat.
+  void syncTeamMeetingsBatch(List<ScheduleModel> meetings) {
+    if (meetings.isEmpty) return;
+    final current = List<ScheduleModel>.from(schedulesNotifier.value);
+    var changed = false;
+    for (final m in meetings) {
+      final idx = current.indexWhere((s) => s.id == m.id);
+      if (idx == -1) {
+        current.add(m);
+        changed = true;
+      } else {
+        final existing = current[idx];
+        final merged = m.copyWith(
+          timeEnd: existing.timeEnd.trim().isNotEmpty ? existing.timeEnd : m.timeEnd,
+          teamName: (m.teamName?.trim().isNotEmpty ?? false) ? m.teamName : existing.teamName,
+          meetingUrl: existing.meetingUrl ?? m.meetingUrl,
+        );
+        if (existing.teamName != merged.teamName || existing.title != merged.title) {
+          current[idx] = merged;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      schedulesNotifier.value = current;
+      _persist();
+    }
+  }
+
+  /// Menghapus meeting kelompok secara lokal dari schedulesNotifier tanpa memicu DELETE balik.
+  void syncTeamMeetingRemove(String id) {
+    final current = List<ScheduleModel>.from(schedulesNotifier.value);
+    final before = current.length;
+    current.removeWhere((s) => s.id == id);
+    if (current.length != before) {
+      schedulesNotifier.value = current;
+      _persist();
     }
   }
 
@@ -34,28 +90,65 @@ class ScheduleRepository {
     try {
       final response = await ApiClient.get('/api/agenda', token: token);
       if (response['status'] == 'success' && response['data'] is List) {
+        _isApiSynced = true;
         final List<dynamic> rawList = response['data'];
         final currentMap = {for (final s in schedulesNotifier.value) s.id: s};
         final agendaList = rawList.map((item) {
-          final m = ScheduleModel.fromMap(item as Map<String, dynamic>);
+          final rawMap = item as Map<String, dynamic>;
+          final m = ScheduleModel.fromMap(rawMap);
           final existing = currentMap[m.id];
-          if (existing?.teamName != null &&
-              existing!.teamName!.isNotEmpty &&
-              (m.teamName == null || m.teamName!.isEmpty)) {
-            return m.copyWith(teamName: existing.teamName);
-          }
-          return m;
+          if (existing == null) return m;
+
+          final preservedTeam = (m.teamName == null || m.teamName!.isEmpty)
+              ? existing.teamName
+              : m.teamName;
+          final preservedNotes = (m.notes == null || m.notes!.trim().isEmpty)
+              ? existing.notes
+              : m.notes;
+          final preservedUrl =
+              (m.meetingUrl == null || m.meetingUrl!.trim().isEmpty)
+                  ? existing.meetingUrl
+                  : m.meetingUrl;
+          final preservedDate = (m.type.toLowerCase() == 'lecture' &&
+                  existing.date.weekday == m.date.weekday)
+              ? existing.date
+              : m.date;
+
+          return m.copyWith(
+            teamName: preservedTeam,
+            notes: preservedNotes,
+            meetingUrl: preservedUrl,
+            date: preservedDate,
+            repeat: rawMap.containsKey('repeat') ? m.repeat : existing.repeat,
+            isAlertEnabled: existing.isAlertEnabled,
+          );
         }).toList();
 
-        // Pertahankan rapat kelompok yang sudah ada di schedulesNotifier agar tidak tertimpa
+        // Gabungkan rapat kelompok dari semua group yang sudah ter-load di TeamTaskRepository
         final agendaIds = agendaList.map((s) => s.id).toSet();
-        final teamMeetings = schedulesNotifier.value
-            .where((s) =>
-                (s.teamName != null && s.teamName!.isNotEmpty) &&
-                !agendaIds.contains(s.id))
-            .toList();
+        final mergedTeamMeetings = <ScheduleModel>[];
+        for (final m in TeamTaskRepository().allMeetings) {
+          if (m.id == 'sch_3' || m.id == 'sch_4') continue;
+          if (agendaIds.add(m.id)) {
+            mergedTeamMeetings.add(m);
+          }
+        }
+        // Pertahankan meeting lokal yang belum tersinkron ke server
+        for (final s in schedulesNotifier.value) {
+          if (s.id == 'sch_1' ||
+              s.id == 'sch_2' ||
+              s.id == 'sch_3' ||
+              s.id == 'sch_4' ||
+              s.id == 'sch_5') {
+            continue;
+          }
+          if ((s.teamName != null && s.teamName!.isNotEmpty) &&
+              agendaIds.add(s.id)) {
+            mergedTeamMeetings.add(s);
+          }
+        }
 
-        schedulesNotifier.value = [...agendaList, ...teamMeetings];
+        schedulesNotifier.value = [...agendaList, ...mergedTeamMeetings];
         await _persist();
       }
     } catch (e) {
@@ -148,12 +241,20 @@ class ScheduleRepository {
           if (item.teamName != null && item.teamName!.isNotEmpty) 'teamName': item.teamName,
         };
 
+        var syncedItem = item;
         final response = await ApiClient.post('/api/agenda', body, token: token);
         if (response['status'] == 'success' && response['data'] != null) {
           var serverItem = ScheduleModel.fromMap(response['data'] as Map<String, dynamic>);
-          if (item.teamName != null && item.teamName!.isNotEmpty) {
-            serverItem = serverItem.copyWith(teamName: item.teamName);
-          }
+          serverItem = serverItem.copyWith(
+            teamName: (item.teamName != null && item.teamName!.isNotEmpty)
+                ? item.teamName
+                : serverItem.teamName,
+            meetingUrl: item.meetingUrl ?? serverItem.meetingUrl,
+            timeStart: item.timeStart.isNotEmpty ? item.timeStart : serverItem.timeStart,
+            timeEnd: item.timeEnd.isNotEmpty ? item.timeEnd : serverItem.timeEnd,
+            date: item.date,
+          );
+          syncedItem = serverItem;
           final updatedList = List<ScheduleModel>.from(schedulesNotifier.value);
           final idx = updatedList.indexWhere((s) => s.id == item.id);
           if (idx != -1) {
@@ -164,9 +265,13 @@ class ScheduleRepository {
         }
 
         // Sinkronisasi ke PostgreSQL jika berupa rapat kelompok (delegasikan ke TeamTaskRepository)
-        if (item.teamName != null && item.teamName!.trim().isNotEmpty) {
+        if (syncedItem.teamName != null && syncedItem.teamName!.trim().isNotEmpty) {
           try {
-            await TeamTaskRepository().addMeeting(item.teamName!, item);
+            await TeamTaskRepository().addMeeting(
+              syncedItem.teamName!,
+              syncedItem,
+              syncToScheduleRepo: false,
+            );
           } catch (e) {
             debugPrint('[SCHEDULE_REPO] addSchedule delegate error: $e');
           }
@@ -174,6 +279,12 @@ class ScheduleRepository {
       } catch (e) {
         debugPrint('[SCHEDULE_REPO] addSchedule API error: $e');
       }
+    } else if (item.teamName != null && item.teamName!.trim().isNotEmpty) {
+      await TeamTaskRepository().addMeeting(
+        item.teamName!,
+        item,
+        syncToScheduleRepo: false,
+      );
     }
   }
 
@@ -181,6 +292,7 @@ class ScheduleRepository {
     // 1. Optimistic update tampilan lokal
     final current = List<ScheduleModel>.from(schedulesNotifier.value);
     final index = current.indexWhere((s) => s.id == item.id);
+    final previousItem = index != -1 ? current[index] : null;
     if (index != -1) {
       current[index] = item;
       schedulesNotifier.value = current;
@@ -189,6 +301,11 @@ class ScheduleRepository {
 
     // 2. Kirim update ke Backend API & DB
     final token = await _getToken();
+    final oldTeam = previousItem?.teamName?.trim() ?? '';
+    final newTeam = item.teamName?.trim() ?? '';
+    final teamRemovedOrChanged =
+        oldTeam.isNotEmpty && oldTeam.toLowerCase() != newTeam.toLowerCase();
+
     if (token != null && token.isNotEmpty) {
       try {
         String dayName(DateTime dt) {
@@ -218,16 +335,47 @@ class ScheduleRepository {
 
         await ApiClient.put('/api/agenda/${item.id}', body, token: token);
 
-        // Sinkronisasi ke PostgreSQL jika berupa rapat kelompok (delegasikan ke TeamTaskRepository)
-        if (item.teamName != null && item.teamName!.trim().isNotEmpty) {
+        if (teamRemovedOrChanged) {
           try {
-            await TeamTaskRepository().updateMeeting(item.teamName!, item);
+            await TeamTaskRepository().deleteMeeting(
+              oldTeam,
+              item.id,
+              syncToScheduleRepo: false,
+            );
+          } catch (e) {
+            debugPrint('[SCHEDULE_REPO] updateSchedule remove old team error: $e');
+          }
+        }
+
+        // Sinkronisasi ke PostgreSQL jika berupa rapat kelompok (delegasikan ke TeamTaskRepository)
+        if (newTeam.isNotEmpty) {
+          try {
+            await TeamTaskRepository().updateMeeting(
+              newTeam,
+              item,
+              syncToScheduleRepo: false,
+            );
           } catch (e) {
             debugPrint('[SCHEDULE_REPO] updateSchedule delegate error: $e');
           }
         }
       } catch (e) {
         debugPrint('[SCHEDULE_REPO] updateSchedule API error: $e');
+      }
+    } else {
+      if (teamRemovedOrChanged) {
+        await TeamTaskRepository().deleteMeeting(
+          oldTeam,
+          item.id,
+          syncToScheduleRepo: false,
+        );
+      }
+      if (newTeam.isNotEmpty) {
+        await TeamTaskRepository().updateMeeting(
+          newTeam,
+          item,
+          syncToScheduleRepo: false,
+        );
       }
     }
   }
@@ -236,7 +384,16 @@ class ScheduleRepository {
     // 1. Optimistic delete tampilan lokal
     final current = List<ScheduleModel>.from(schedulesNotifier.value);
     final targetItem = current.where((s) => s.id == id).firstOrNull;
-    final targetTeam = teamName ?? targetItem?.teamName;
+    final fallbackTeamItem =
+        TeamTaskRepository().allMeetings.where((m) => m.id == id).firstOrNull;
+    final resolvedTeam = (teamName != null && teamName.trim().isNotEmpty)
+        ? teamName.trim()
+        : ((targetItem?.teamName != null &&
+                targetItem!.teamName!.trim().isNotEmpty)
+            ? targetItem.teamName!.trim()
+            : fallbackTeamItem?.teamName?.trim());
+    final targetTeam =
+        (resolvedTeam != null && resolvedTeam.isNotEmpty) ? resolvedTeam : null;
 
     current.removeWhere((s) => s.id == id);
     schedulesNotifier.value = current;
@@ -251,17 +408,28 @@ class ScheduleRepository {
         debugPrint('[SCHEDULE_REPO] deleteSchedule API error: $e');
       }
 
-      if (targetTeam != null && targetTeam.trim().isNotEmpty) {
+      if (targetTeam != null) {
         try {
-          await TeamTaskRepository().deleteMeeting(targetTeam, id);
+          await TeamTaskRepository().deleteMeeting(
+            targetTeam,
+            id,
+            syncToScheduleRepo: false,
+          );
         } catch (e) {
           debugPrint('[SCHEDULE_REPO] deleteMeeting delegate error: $e');
         }
       }
+    } else if (targetTeam != null) {
+      await TeamTaskRepository().deleteMeeting(
+        targetTeam,
+        id,
+        syncToScheduleRepo: false,
+      );
     }
   }
 
   void resetToDefault() {
+    _isApiSynced = false;
     schedulesNotifier.value = _defaultSchedules;
   }
 

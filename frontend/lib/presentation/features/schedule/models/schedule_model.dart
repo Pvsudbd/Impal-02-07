@@ -200,18 +200,47 @@ class ScheduleModel {
     };
   }
 
+  static DateTime? _parseLocalDate(dynamic raw) {
+    if (raw == null) return null;
+    if (raw is DateTime) return raw.isUtc ? raw.toLocal() : raw;
+    final parsed = DateTime.tryParse(raw.toString());
+    if (parsed == null) return null;
+    return parsed.isUtc ? parsed.toLocal() : parsed;
+  }
+
+  static DateTime _nextDateForDayName(String? rawDay) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final int? targetWeekday = switch (rawDay?.trim().toLowerCase()) {
+      'monday' || 'senin' => DateTime.monday,
+      'tuesday' || 'selasa' => DateTime.tuesday,
+      'wednesday' || 'rabu' => DateTime.wednesday,
+      'thursday' || 'kamis' => DateTime.thursday,
+      'friday' || 'jumat' => DateTime.friday,
+      'saturday' || 'sabtu' => DateTime.saturday,
+      'sunday' || 'minggu' => DateTime.sunday,
+      _ => null,
+    };
+    if (targetWeekday == null) return today;
+    return today.add(Duration(days: (targetWeekday - today.weekday + 7) % 7));
+  }
+
   factory ScheduleModel.fromMap(Map<String, dynamic> map) {
+    final rawType = (map['type'] ?? 'Lecture').toString();
+    final parsedDate = _parseLocalDate(map['date']) ??
+        (rawType.trim().toLowerCase() == 'lecture'
+            ? _nextDateForDayName(map['day']?.toString())
+            : DateTime.now());
+
     return ScheduleModel(
       id: map['id'] ?? '',
       title: map['title'] ?? '',
-      type: map['type'] ?? 'Lecture',
+      type: rawType,
       course: map['course'],
       teamName: map['teamName'],
       location: map['location'],
       status: map['status'] ?? 'Upcoming',
-      date: map['date'] != null
-          ? (DateTime.tryParse(map['date']) ?? DateTime.now())
-          : DateTime.now(),
+      date: parsedDate,
       timeStart: map['timeStart'] ?? '09:30',
       timeEnd: map['timeEnd'] ?? '11:30',
       timeZone: map['timeZone'] ?? 'WIB',

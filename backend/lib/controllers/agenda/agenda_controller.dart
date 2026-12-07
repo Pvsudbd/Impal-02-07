@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:shelf/shelf.dart';
 import 'package:uuid/uuid.dart';
+import '../../config/db.dart';
 import '../../models/agenda/course_schedule.dart';
 import '../../models/agenda/personal_schedule.dart';
 
@@ -27,10 +28,105 @@ class AgendaController {
       final courses = await CourseSchedule.findByUser(idUser);
       final personals = await PersonalSchedule.findByUser(idUser);
 
-      final combined = [
-        ...courses.map((c) => c.toJson()),
-        ...personals.map((p) => p.toJson()),
-      ];
+      final Map<String, Map<String, dynamic>> combinedById = {};
+      for (final c in courses) {
+        final j = c.toJson();
+        final id = (j['id'] ?? j['idAgenda'] ?? '').toString();
+        if (id.isNotEmpty) combinedById[id] = j;
+      }
+      for (final p in personals) {
+        final j = p.toJson();
+        final id = (j['id'] ?? j['idAgenda'] ?? '').toString();
+        if (id.isNotEmpty) combinedById[id] = j;
+      }
+
+      // Gabungkan seluruh meeting_schedule dari semua group/team yang diikuti user
+      try {
+        QueryResult meetingRows;
+        try {
+          meetingRows = await Database.query('''
+            SELECT DISTINCT m.id_meeting, m.id_group, g.group_name, m.meeting_title,
+                   m.description, m.start_time, m.platform_location
+            FROM meeting_schedule m
+            JOIN "groups" g ON m.id_group::text = g.id_group::text
+            LEFT JOIN group_member gm ON g.id_group::text = gm.id_group::text
+            WHERE g.id_leader::text = @idUser OR gm.id_user::text = @idUser
+            ORDER BY m.start_time ASC
+          ''', {'idUser': idUser});
+        } catch (_) {
+          meetingRows = await Database.query('''
+            SELECT DISTINCT m.id_meeting, m.id_group, g.group_name, m.meeting_title,
+                   m.description, m.start_time, m.platform_location
+            FROM meeting_schedule m
+            JOIN "groups" g ON m.id_group::text = g.id_group::text
+            LEFT JOIN group_member gm ON g.id_group::text = gm.id_group::text
+            WHERE g.id_leader::text = @idUser OR gm.id_student::text = @idUser
+            ORDER BY m.start_time ASC
+          ''', {'idUser': idUser});
+        }
+
+        for (final row in meetingRows.rows) {
+          final m = row.assoc();
+          final idMeeting = (m['id_meeting'] ?? '').toString();
+          if (idMeeting.isEmpty) continue;
+          final groupName = (m['group_name'] ?? '').toString().trim();
+          final idGroup = (m['id_group'] ?? '').toString().trim();
+
+          if (combinedById.containsKey(idMeeting)) {
+            final existing = Map<String, dynamic>.from(combinedById[idMeeting]!);
+            existing['type'] = 'Meeting';
+            existing['category'] = 'Meeting';
+            if (groupName.isNotEmpty) existing['teamName'] = groupName;
+            if (idGroup.isNotEmpty) existing['idGroup'] = idGroup;
+            combinedById[idMeeting] = existing;
+            continue;
+          }
+
+          final rawTime = m['start_time'];
+          final rawParsed = rawTime is DateTime
+              ? rawTime
+              : (DateTime.tryParse(rawTime?.toString() ?? '') ?? DateTime.now());
+          final parsed = rawParsed.isUtc ? rawParsed.toLocal() : rawParsed;
+          final endDt = parsed.add(const Duration(hours: 1));
+          final fmtDate =
+              '${parsed.year}-${parsed.month.toString().padLeft(2, '0')}-${parsed.day.toString().padLeft(2, '0')}';
+          final fmtStart =
+              '${parsed.hour.toString().padLeft(2, '0')}:${parsed.minute.toString().padLeft(2, '0')}';
+          final fmtEnd =
+              '${endDt.hour.toString().padLeft(2, '0')}:${endDt.minute.toString().padLeft(2, '0')}';
+          final loc = (m['platform_location'] ?? 'Online / Google Meet').toString();
+          final locLower = loc.toLowerCase();
+          final isVirtual = loc.startsWith('http') ||
+              locLower.contains('discord') ||
+              locLower.contains('meet') ||
+              locLower.contains('zoom');
+
+          combinedById[idMeeting] = {
+            'id': idMeeting,
+            'idAgenda': idMeeting,
+            'idUser': idUser,
+            'idStudent': idUser,
+            'idGroup': idGroup,
+            'teamName': groupName,
+            'title': (m['meeting_title'] ?? 'Team Meeting').toString(),
+            'type': 'Meeting',
+            'agendaType': 'PERSONAL',
+            'timeStart': fmtStart,
+            'timeEnd': fmtEnd,
+            'timezone': 'WIB',
+            'timeZone': 'WIB',
+            'date': fmtDate,
+            'category': 'Meeting',
+            'location': loc,
+            if (isVirtual) 'meetingUrl': loc,
+            'notes': m['description']?.toString() ?? '',
+          };
+        }
+      } catch (e) {
+        print('[AGENDA] getAllSchedules team meetings merge warning: $e');
+      }
+
+      final combined = combinedById.values.toList();
 
       return Response.ok(
         jsonEncode({

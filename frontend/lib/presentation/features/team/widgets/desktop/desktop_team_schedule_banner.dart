@@ -10,6 +10,8 @@ class DesktopTeamScheduleBanner extends StatelessWidget {
   final Key? joinButtonKey;
   final List<ScheduleModel> meetings;
   final bool showCreateMeetingButton;
+  final bool excludeOverdue;
+  final bool todayOnly;
   final VoidCallback? onCreateMeetingTap;
   final VoidCallback? onSeeAllTap;
   final ValueChanged<ScheduleModel> onJoinMeetingTap;
@@ -23,6 +25,8 @@ class DesktopTeamScheduleBanner extends StatelessWidget {
     this.joinButtonKey,
     required this.meetings,
     this.showCreateMeetingButton = false,
+    this.excludeOverdue = false,
+    this.todayOnly = false,
     this.onCreateMeetingTap,
     this.onSeeAllTap,
     required this.onJoinMeetingTap,
@@ -34,19 +38,36 @@ class DesktopTeamScheduleBanner extends StatelessWidget {
   List<ScheduleModel> _orderedVisibleMeetings() {
     if (meetings.isEmpty) return const <ScheduleModel>[];
 
-    // Separate user-created custom meetings so new additions stay immediately visible.
-    final custom = meetings
-        .where((m) => m.id != 'sch_3' && m.id != 'sch_4')
-        .toList();
-    final sch4 = meetings.where((m) => m.id == 'sch_4').firstOrNull;
-    final sch3 = meetings.where((m) => m.id == 'sch_3').firstOrNull;
+    final now = DateTime.now();
+    final filtered = meetings.where((m) {
+      if (todayOnly &&
+          (m.date.year != now.year ||
+              m.date.month != now.month ||
+              m.date.day != now.day)) {
+        return false;
+      }
+      if (excludeOverdue && m.status.trim().toLowerCase() == 'overdue') {
+        return false;
+      }
+      return true;
+    }).toList();
 
-    final defaultsOrdered = <ScheduleModel>[
-      if (sch4 != null) sch4,
-      if (sch3 != null) sch3,
-    ];
+    filtered.sort((a, b) {
+      int rank(String s) {
+        final st = s.trim().toLowerCase();
+        if (st == 'ongoing') return 0;
+        if (st == 'upcoming') return 1;
+        return 2;
+      }
 
-    return [...custom, ...defaultsOrdered].take(2).toList();
+      final rCmp = rank(a.status).compareTo(rank(b.status));
+      if (rCmp != 0) return rCmp;
+      final dtA = a.startDateTime ?? DateTime(2000);
+      final dtB = b.startDateTime ?? DateTime(2000);
+      return dtA.compareTo(dtB);
+    });
+
+    return filtered.take(2).toList();
   }
 
   bool _isOngoingCard(ScheduleModel m) {
@@ -225,10 +246,12 @@ class DesktopTeamScheduleBanner extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Expanded(
+          Expanded(
             child: Text(
-              'No upcoming team meetings. Create a meeting to sync with your group.',
-              style: TextStyle(
+              todayOnly
+                  ? 'No team schedules for today'
+                  : 'No upcoming team meetings. Create a meeting to sync with your group.',
+              style: const TextStyle(
                 color: AppColors.textMuted,
                 fontSize: 12,
                 fontFamily: 'Inter',

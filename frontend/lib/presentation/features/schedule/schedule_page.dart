@@ -7,6 +7,7 @@ import '../../common_widgets/impal_search_bar.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../dashboard/home_page.dart';
 import '../profile/models/user_profile_model.dart';
+import '../team/models/team_task_repository.dart';
 import 'models/schedule_model.dart';
 import 'models/schedule_repository.dart';
 import 'pop_up_konfirmasi_delete.dart';
@@ -47,6 +48,7 @@ class _SchedulePageState extends State<SchedulePage> {
   void initState() {
     super.initState();
     _repo.init();
+    TeamTaskRepository().fetchAllJoinedTeamMeetings();
   }
 
   @override
@@ -199,6 +201,7 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
   void initState() {
     super.initState();
     _repo.init();
+    TeamTaskRepository().fetchAllJoinedTeamMeetings();
   }
 
   @override
@@ -249,7 +252,7 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           : 'Are you sure you want to delete this schedule? This action cannot be undone.',
     );
     if (confirmed == true) {
-      await _repo.deleteSchedule(item.id);
+      await _repo.deleteSchedule(item.id, teamName: item.teamName);
       if (mounted) {
         if (isMeeting) {
           PopUpPemberitahuan.meetingDeleted(context);
@@ -386,9 +389,17 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<List<ScheduleModel>>(
-      valueListenable: _repo.schedulesNotifier,
-      builder: (context, allSchedules, _) {
+    final teamTaskRepo = TeamTaskRepository();
+    return ListenableBuilder(
+      listenable: Listenable.merge([_repo.schedulesNotifier, teamTaskRepo]),
+      builder: (context, _) {
+        final mergedById = <String, ScheduleModel>{
+          for (final s in _repo.schedulesNotifier.value) s.id: s,
+        };
+        for (final m in teamTaskRepo.allMeetings) {
+          mergedById.putIfAbsent(m.id, () => m);
+        }
+        final allSchedules = mergedById.values.toList();
         final filteredList = _filterSchedules(allSchedules);
         final groups = _groupByDate(filteredList);
 

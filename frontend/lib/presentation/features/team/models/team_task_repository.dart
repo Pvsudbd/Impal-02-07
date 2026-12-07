@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
 import '../../schedule/models/schedule_model.dart';
+import '../../schedule/models/schedule_repository.dart';
 import '../../task/models/task_item_model.dart';
 import '../../task/models/task_repository.dart';
 import 'team_milestone_model.dart';
+import 'team_model.dart';
+import 'team_repository.dart';
 import 'team_task_model.dart';
 
 export 'team_milestone_model.dart';
@@ -23,6 +26,177 @@ class TeamTaskRepository with ChangeNotifier {
   final Map<String, List<TeamMilestoneModel>> _teamMilestones = {};
   final Map<String, List<ScheduleModel>> _teamMeetings = {};
   bool _initialized = false;
+  Future<void>? _activeFetchAllMeetings;
+  Future<void>? _activeFetchAllTasks;
+
+  TeamModel? _resolveTeam(String codeOrNameOrId) {
+    final clean = codeOrNameOrId.trim().toLowerCase();
+    if (clean.isEmpty) return null;
+    final candidates = <TeamModel>[
+      ...TeamRepository().teamsNotifier.value,
+      ...TeamRepository().teams,
+    ];
+    for (final team in candidates) {
+      if (team.id.trim().toLowerCase() == clean ||
+          (team.inviteCode != null &&
+              team.inviteCode!.trim().toLowerCase() == clean) ||
+          team.name.trim().toLowerCase() == clean) {
+        return team;
+      }
+    }
+    return null;
+  }
+
+  Set<String> _resolveTeamKeys(String codeOrNameOrId, {String? extraName}) {
+    final keys = <String>{};
+    final clean = codeOrNameOrId.trim();
+    if (clean.isNotEmpty) keys.add(clean);
+    if (extraName != null && extraName.trim().isNotEmpty) {
+      keys.add(extraName.trim());
+    }
+    final matched = _resolveTeam(clean) ??
+        (extraName != null ? _resolveTeam(extraName) : null);
+    if (matched != null) {
+      if (matched.id.trim().isNotEmpty) keys.add(matched.id.trim());
+      if (matched.inviteCode != null && matched.inviteCode!.trim().isNotEmpty) {
+        keys.add(matched.inviteCode!.trim());
+      }
+      if (matched.name.trim().isNotEmpty) keys.add(matched.name.trim());
+    }
+    return keys;
+  }
+
+  /// Resolves the canonical backend group lookup key (`id_group` UUID if known).
+  String _resolveBackendGroupKey(String codeOrNameOrId) {
+    return _resolveTeam(codeOrNameOrId)?.id ?? codeOrNameOrId.trim();
+  }
+
+  /// Returns unmodifiable list of meetings for given team id, code, or name.
+  List<ScheduleModel> getMeetings(String teamCode) {
+    init();
+    final clean = teamCode.trim();
+    if (clean.isEmpty) return const [];
+
+    final merged = <ScheduleModel>[];
+    final seenIds = <String>{};
+    final lookupKeys = _resolveTeamKeys(clean).map((k) => k.toLowerCase()).toSet();
+
+    for (final entry in _teamMeetings.entries) {
+      if (lookupKeys.contains(entry.key.trim().toLowerCase())) {
+        for (final m in entry.value) {
+          if (seenIds.add(m.id)) {
+            merged.add(m);
+          }
+        }
+      }
+    }
+
+    if (merged.isNotEmpty) {
+      return List.unmodifiable(merged);
+    }
+
+    final cleanUpper = clean.toUpperCase();
+    final hasRealTeams = [
+      ...TeamRepository().teams,
+      ...TeamRepository().teamsNotifier.value,
+    ].any((t) => t.id != '1' && t.id != '2' && t.id != '3' && t.id != '4');
+    if (!hasRealTeams && (cleanUpper == '7X29' || clean.toLowerCase().contains('impal'))) {
+      return List.unmodifiable(_teamMeetings['7X29'] ?? const []);
+    }
+    return const [];
+  }
+
+  /// Returns all meetings across all teams (excluding stale 7X29 fixtures once real teams load).
+  List<ScheduleModel> get allMeetings {
+    init();
+    final hasRealTeams = [
+      ...TeamRepository().teams,
+      ...TeamRepository().teamsNotifier.value,
+    ].any((t) => t.id != '1' && t.id != '2' && t.id != '3' && t.id != '4');
+    final list = <ScheduleModel>[];
+    final seenIds = <String>{};
+    for (final entry in _teamMeetings.entries) {
+      if (hasRealTeams && entry.key == '7X29') {
+        final realImpalTeam = _resolveTeam('7X29');
+        if (realImpalTeam == null) continue;
+      }
+      for (final m in entry.value) {
+        if (hasRealTeams && (m.id == 'sch_3' || m.id == 'sch_4')) continue;
+        if (seenIds.add(m.id)) {
+          list.add(m);
+        }
+      }
+    }
+    return List.unmodifiable(list);
+  }
+
+  /// Fetches tasks for all joined teams so Home Ongoing Task stays in sync.
+  Future<void> fetchAllJoinedTeamTasks() {
+    final existing = _activeFetchAllTasks;
+    if (existing != null) return existing;
+
+    final future = _doFetchAllJoinedTeamTasks();
+    _activeFetchAllTasks = future;
+    return future.whenComplete(() {
+      if (identical(_activeFetchAllTasks, future)) {
+        _activeFetchAllTasks = null;
+      }
+    });
+  }
+
+  Future<void> _doFetchAllJoinedTeamTasks() async {
+    final token = await _getToken();
+    if (token == null || token.isEmpty) return;
+
+    try {
+      final combined = <TeamModel>[
+        ...TeamRepository().teams,
+        ...TeamRepository().teamsNotifier.value,
+      ];
+      final uniqueKeys = <String>{};
+      for (final t in combined) {
+        final key = (t.inviteCode != null && t.inviteCode!.trim().isNotEmpty)
+            ? t.inviteCode!.trim()
+            : t.id.trim();
+        if (key.isNotEmpty) uniqueKeys.add(key);
+      }
+      if (uniqueKeys.isEmpty) return;
+      await Future.wait(uniqueKeys.map(fetchTasksFromApi));
+    } catch (e) {
+      debugPrint('[TEAM_TASK_REPO] fetchAllJoinedTeamTasks error: $e');
+    }
+  }
+
+  /// Fetches meetings for all joined teams so Team List & Schedule Page stay complete.
+  Future<void> fetchAllJoinedTeamMeetings() {
+    final existing = _activeFetchAllMeetings;
+    if (existing != null) return existing;
+
+    final future = _doFetchAllJoinedTeamMeetings();
+    _activeFetchAllMeetings = future;
+    return future.whenComplete(() {
+      if (identical(_activeFetchAllMeetings, future)) {
+        _activeFetchAllMeetings = null;
+      }
+    });
+  }
+
+  Future<void> _doFetchAllJoinedTeamMeetings() async {
+    final token = await _getToken();
+    if (token == null || token.isEmpty) return;
+
+    try {
+      final teams = TeamRepository().teams;
+      if (teams.isEmpty) return;
+      await Future.wait(
+        teams.map(
+          (t) => fetchMeetingsFromApi(t.id, targetTeamName: t.name),
+        ),
+      );
+    } catch (e) {
+      debugPrint('[TEAM_TASK_REPO] fetchAllJoinedTeamMeetings error: $e');
+    }
+  }
 
   void init() {
     if (_initialized) return;
@@ -127,41 +301,6 @@ class TeamTaskRepository with ChangeNotifier {
     notifyListeners();
   }
 
-  /// Returns unmodifiable list of meetings for given team code or name.
-  List<ScheduleModel> getMeetings(String teamCode) {
-    init();
-    final clean = teamCode.trim();
-    if (clean.isEmpty) return const [];
-    if (_teamMeetings.containsKey(clean) && _teamMeetings[clean]!.isNotEmpty) {
-      return List.unmodifiable(_teamMeetings[clean]!);
-    }
-    for (final entry in _teamMeetings.entries) {
-      if (entry.key.toLowerCase() == clean.toLowerCase() && entry.value.isNotEmpty) {
-        _teamMeetings[clean] = entry.value;
-        return List.unmodifiable(entry.value);
-      }
-    }
-    final cleanUpper = clean.toUpperCase();
-    if (cleanUpper == '7X29' || clean.toLowerCase().contains('impal')) {
-      return List.unmodifiable(_teamMeetings['7X29'] ?? const []);
-    }
-    return const [];
-  }
-
-  /// Returns all meetings across all registered teams.
-  List<ScheduleModel> get allMeetings {
-    init();
-    final list = <ScheduleModel>[];
-    for (final mList in _teamMeetings.values) {
-      for (final m in mList) {
-        if (!list.any((existing) => existing.id == m.id)) {
-          list.add(m);
-        }
-      }
-    }
-    return List.unmodifiable(list);
-  }
-
   /// Returns all loaded team tasks across all teams without altering initialization state.
   List<TeamTaskModel> get allTasks {
     final list = <TeamTaskModel>[];
@@ -185,8 +324,16 @@ class TeamTaskRepository with ChangeNotifier {
       return getMeetings(teamCode);
     }
 
+    final backendKey = _resolveBackendGroupKey(teamCode);
+    final resolvedTeamObj = _resolveTeam(teamCode) ??
+        (targetTeamName != null ? _resolveTeam(targetTeamName) : null);
+    final resolvedTeam = resolvedTeamObj?.name ??
+        (targetTeamName?.trim().isNotEmpty == true
+            ? targetTeamName!.trim()
+            : teamCode.trim());
+
     try {
-      final encodedCode = Uri.encodeComponent(teamCode.trim());
+      final encodedCode = Uri.encodeComponent(backendKey);
       final res = await ApiClient.get(
         '/api/groups/$encodedCode/meetings',
         token: token,
@@ -194,10 +341,6 @@ class TeamTaskRepository with ChangeNotifier {
 
       if (res['status'] == 'success' && res['data'] is List) {
         final List<dynamic> raw = res['data'];
-        final resolvedTeam = targetTeamName?.trim().isNotEmpty == true
-            ? targetTeamName!.trim()
-            : teamCode.trim();
-
         final fetched = <ScheduleModel>[];
         for (final item in raw) {
           if (item is! Map) continue;
@@ -212,15 +355,25 @@ class TeamTaskRepository with ChangeNotifier {
               (row['description'] ?? row['notes'])?.toString() ?? '';
           final rawTime =
               (row['start_time'] ?? row['date'])?.toString() ?? '';
-          final parsedDate = DateTime.tryParse(rawTime) ?? DateTime.now();
+          final rawParsedDate = DateTime.tryParse(rawTime);
+          final parsedDate = rawParsedDate == null
+              ? DateTime.now()
+              : (rawParsedDate.isUtc ? rawParsedDate.toLocal() : rawParsedDate);
           final loc = (row['platform_location'] ?? row['location'])?.toString() ??
               'Online / Google Meet';
 
           final timeStart =
               '${parsedDate.hour.toString().padLeft(2, '0')}:${parsedDate.minute.toString().padLeft(2, '0')}';
+
+          // Preserve exact timeEnd if linked agenda record exists in ScheduleRepository
+          final existingAgenda = ScheduleRepository().getById(idMeeting);
           final endDt = parsedDate.add(const Duration(hours: 1));
-          final timeEnd =
+          final fallbackEnd =
               '${endDt.hour.toString().padLeft(2, '0')}:${endDt.minute.toString().padLeft(2, '0')}';
+          final timeEnd = (existingAgenda != null &&
+                  existingAgenda.timeEnd.trim().isNotEmpty)
+              ? existingAgenda.timeEnd
+              : fallbackEnd;
 
           final isVirtual = loc.startsWith('http') ||
               loc.toLowerCase().contains('discord') ||
@@ -234,7 +387,7 @@ class TeamTaskRepository with ChangeNotifier {
               type: 'Meeting',
               teamName: resolvedTeam,
               location: loc,
-              meetingUrl: isVirtual ? loc : null,
+              meetingUrl: isVirtual ? loc : existingAgenda?.meetingUrl,
               notes: desc,
               date: parsedDate,
               timeStart: timeStart,
@@ -245,12 +398,11 @@ class TeamTaskRepository with ChangeNotifier {
           );
         }
 
-        _teamMeetings[teamCode.trim()] = fetched;
-        if (targetTeamName != null &&
-            targetTeamName.trim().isNotEmpty &&
-            targetTeamName.trim() != teamCode.trim()) {
-          _teamMeetings[targetTeamName.trim()] = fetched;
+        final keys = _resolveTeamKeys(teamCode, extraName: resolvedTeam);
+        for (final k in keys) {
+          _teamMeetings[k] = fetched;
         }
+        ScheduleRepository().syncTeamMeetingsBatch(fetched);
         notifyListeners();
         return fetched;
       }
@@ -261,38 +413,55 @@ class TeamTaskRepository with ChangeNotifier {
   }
 
   /// Tambah meeting baru ke repository kelompok dan simpan ke database remote PostgreSQL
-  Future<void> addMeeting(String teamCode, ScheduleModel meeting) async {
+  Future<void> addMeeting(
+    String teamCode,
+    ScheduleModel meeting, {
+    bool syncToScheduleRepo = true,
+  }) async {
     init();
     final cleanCode = teamCode.trim();
-    final list = List<ScheduleModel>.from(_teamMeetings[cleanCode] ?? []);
-    final idx = list.indexWhere((m) => m.id == meeting.id);
-    if (idx != -1) {
-      list[idx] = meeting;
-    } else {
-      list.insert(0, meeting);
-    }
-    _teamMeetings[cleanCode] = list;
-    if (meeting.teamName != null &&
-        meeting.teamName!.trim().isNotEmpty &&
-        meeting.teamName!.trim() != cleanCode) {
-      _teamMeetings[meeting.teamName!.trim()] = list;
+    final resolvedTeamObj = _resolveTeam(cleanCode);
+    final effectiveTeamName = resolvedTeamObj?.name ??
+        (meeting.teamName != null && meeting.teamName!.trim().isNotEmpty
+            ? meeting.teamName!.trim()
+            : cleanCode);
+    final effectiveMeeting = meeting.copyWith(
+      type: 'Meeting',
+      teamName: effectiveTeamName,
+    );
+
+    final keys = _resolveTeamKeys(cleanCode, extraName: effectiveTeamName);
+    for (final k in keys) {
+      final list = List<ScheduleModel>.from(_teamMeetings[k] ?? []);
+      final idx = list.indexWhere((m) => m.id == effectiveMeeting.id);
+      if (idx != -1) {
+        list[idx] = effectiveMeeting;
+      } else {
+        list.insert(0, effectiveMeeting);
+      }
+      _teamMeetings[k] = list;
     }
     notifyListeners();
+
+    if (syncToScheduleRepo) {
+      ScheduleRepository().syncTeamMeetingUpsert(effectiveMeeting);
+    }
 
     final token = await _getToken();
     if (token != null && token.isNotEmpty) {
       try {
-        final encodedCode = Uri.encodeComponent(cleanCode);
-        final startDt = meeting.startDateTime ?? meeting.date;
+        final backendGroupKey = _resolveBackendGroupKey(cleanCode);
+        final encodedCode = Uri.encodeComponent(backendGroupKey);
+        final startDt = effectiveMeeting.startDateTime ?? effectiveMeeting.date;
         final body = {
-          'id': meeting.id,
-          'id_meeting': meeting.id,
-          'meeting_title': meeting.title,
-          'description': meeting.notes ?? '',
+          'id': effectiveMeeting.id,
+          'id_meeting': effectiveMeeting.id,
+          'meeting_title': effectiveMeeting.title,
+          'description': effectiveMeeting.notes ?? '',
           'start_time': startDt.toIso8601String(),
-          'platform_location': meeting.meetingUrl ??
-              (meeting.location?.trim().isNotEmpty == true
-                  ? meeting.location!.trim()
+          'platform_location': effectiveMeeting.meetingUrl ??
+              (effectiveMeeting.location?.trim().isNotEmpty == true
+                  ? effectiveMeeting.location!.trim()
                   : 'Online / Google Meet'),
         };
         await ApiClient.post(
@@ -307,39 +476,58 @@ class TeamTaskRepository with ChangeNotifier {
   }
 
   /// Update meeting kelompok dan sinkronisasi ke PostgreSQL
-  Future<void> updateMeeting(String teamCode, ScheduleModel meeting) async {
+  Future<void> updateMeeting(
+    String teamCode,
+    ScheduleModel meeting, {
+    bool syncToScheduleRepo = true,
+  }) async {
     init();
     final cleanCode = teamCode.trim();
-    final list = List<ScheduleModel>.from(_teamMeetings[cleanCode] ?? []);
-    final idx = list.indexWhere((m) => m.id == meeting.id);
-    if (idx != -1) {
-      list[idx] = meeting;
-      _teamMeetings[cleanCode] = list;
-      if (meeting.teamName != null &&
-          meeting.teamName!.trim().isNotEmpty &&
-          meeting.teamName!.trim() != cleanCode) {
-        _teamMeetings[meeting.teamName!.trim()] = list;
+    final resolvedTeamObj = _resolveTeam(cleanCode);
+    final effectiveTeamName = resolvedTeamObj?.name ??
+        (meeting.teamName != null && meeting.teamName!.trim().isNotEmpty
+            ? meeting.teamName!.trim()
+            : cleanCode);
+    final effectiveMeeting = meeting.copyWith(
+      type: 'Meeting',
+      teamName: effectiveTeamName,
+    );
+
+    final keys = _resolveTeamKeys(cleanCode, extraName: effectiveTeamName);
+    for (final k in keys) {
+      final list = List<ScheduleModel>.from(_teamMeetings[k] ?? []);
+      final idx = list.indexWhere((m) => m.id == effectiveMeeting.id);
+      if (idx != -1) {
+        list[idx] = effectiveMeeting;
+      } else {
+        list.insert(0, effectiveMeeting);
       }
-      notifyListeners();
+      _teamMeetings[k] = list;
+    }
+    notifyListeners();
+
+    if (syncToScheduleRepo) {
+      ScheduleRepository().syncTeamMeetingUpsert(effectiveMeeting);
     }
 
     final token = await _getToken();
     if (token != null && token.isNotEmpty) {
       try {
-        final encodedCode = Uri.encodeComponent(cleanCode);
-        final startDt = meeting.startDateTime ?? meeting.date;
+        final backendGroupKey = _resolveBackendGroupKey(cleanCode);
+        final encodedCode = Uri.encodeComponent(backendGroupKey);
+        final startDt = effectiveMeeting.startDateTime ?? effectiveMeeting.date;
         final body = {
-          'id_meeting': meeting.id,
-          'meeting_title': meeting.title,
-          'description': meeting.notes ?? '',
+          'id_meeting': effectiveMeeting.id,
+          'meeting_title': effectiveMeeting.title,
+          'description': effectiveMeeting.notes ?? '',
           'start_time': startDt.toIso8601String(),
-          'platform_location': meeting.meetingUrl ??
-              (meeting.location?.trim().isNotEmpty == true
-                  ? meeting.location!.trim()
+          'platform_location': effectiveMeeting.meetingUrl ??
+              (effectiveMeeting.location?.trim().isNotEmpty == true
+                  ? effectiveMeeting.location!.trim()
                   : 'Online / Google Meet'),
         };
         await ApiClient.put(
-          '/api/groups/$encodedCode/meetings/${Uri.encodeComponent(meeting.id)}',
+          '/api/groups/$encodedCode/meetings/${Uri.encodeComponent(effectiveMeeting.id)}',
           body,
           token: token,
         );
@@ -350,18 +538,30 @@ class TeamTaskRepository with ChangeNotifier {
   }
 
   /// Hapus meeting kelompok dan sinkronisasi ke PostgreSQL
-  Future<void> deleteMeeting(String teamCode, String idMeeting) async {
+  Future<void> deleteMeeting(
+    String teamCode,
+    String idMeeting, {
+    bool syncToScheduleRepo = true,
+  }) async {
     init();
     final cleanCode = teamCode.trim();
-    final list = List<ScheduleModel>.from(_teamMeetings[cleanCode] ?? []);
-    list.removeWhere((m) => m.id == idMeeting);
-    _teamMeetings[cleanCode] = list;
+    final keys = _resolveTeamKeys(cleanCode);
+    for (final k in keys) {
+      final list = List<ScheduleModel>.from(_teamMeetings[k] ?? []);
+      list.removeWhere((m) => m.id == idMeeting);
+      _teamMeetings[k] = list;
+    }
     notifyListeners();
+
+    if (syncToScheduleRepo) {
+      ScheduleRepository().syncTeamMeetingRemove(idMeeting);
+    }
 
     final token = await _getToken();
     if (token != null && token.isNotEmpty) {
       try {
-        final encodedCode = Uri.encodeComponent(cleanCode);
+        final backendGroupKey = _resolveBackendGroupKey(cleanCode);
+        final encodedCode = Uri.encodeComponent(backendGroupKey);
         await ApiClient.delete(
           '/api/groups/$encodedCode/meetings/${Uri.encodeComponent(idMeeting)}',
           token: token,
@@ -962,6 +1162,92 @@ class TeamTaskRepository with ChangeNotifier {
     return false;
   }
 
+  /// Converts active tasks from all joined teams into [TaskItemModel] entries
+  /// styled for Home Ongoing Task (inspired by FigCraft HomeTaskCard).
+  List<TaskItemModel> getHomeTeamTaskItems({
+    String userName = '',
+    List<TaskItemModel> existingRepoTasks = const [],
+    bool assignedOnly = false,
+  }) {
+    init();
+    final joinedByKey = <String, TeamModel>{};
+    for (final t in [
+      ...TeamRepository().teams,
+      ...TeamRepository().teamsNotifier.value,
+    ]) {
+      final isDefaultMock =
+          t.id == '1' || t.id == '2' || t.id == '3' || t.id == '4';
+      if (isDefaultMock) continue;
+      joinedByKey.putIfAbsent(t.id, () => t);
+    }
+
+    final result = <TaskItemModel>[];
+    final seenTaskIds = <String>{
+      for (final r in existingRepoTasks) r.id,
+    };
+    final seenTitles = <String>{
+      for (final r in existingRepoTasks)
+        if (r.isTeamTask) r.title.trim().toLowerCase(),
+    };
+
+    for (final team in joinedByKey.values) {
+      final candidateKeys = <String>{
+        team.id.trim(),
+        if (team.inviteCode != null && team.inviteCode!.trim().isNotEmpty)
+          team.inviteCode!.trim(),
+        team.name.trim(),
+      }.where((k) => k.isNotEmpty).toList();
+
+      String resolvedKey = candidateKeys.first;
+      List<TeamTaskModel> tasks = const [];
+      for (final k in candidateKeys) {
+        final found = _teamTasks[k];
+        if (found != null && found.isNotEmpty) {
+          resolvedKey = k;
+          tasks = found;
+          break;
+        }
+      }
+
+      for (final task in tasks) {
+        if (assignedOnly &&
+            userName.trim().isNotEmpty &&
+            !isTaskAssignedToUser(task, userName)) {
+          continue;
+        }
+        final homeId = 'team_task_${task.id}';
+        if (!seenTaskIds.add(homeId) ||
+            !seenTitles.add(task.title.trim().toLowerCase())) {
+          continue;
+        }
+        result.add(
+          _convertTeamTaskToTaskItem(
+            task,
+            team: team,
+            teamKey: resolvedKey,
+          ),
+        );
+      }
+    }
+
+    return result;
+  }
+
+  /// Toggles completion of a team task referenced by its Home [homeTaskId].
+  void toggleTaskCompletionByHomeId(String homeTaskId) {
+    final realId = homeTaskId.startsWith('team_task_')
+        ? homeTaskId.substring('team_task_'.length)
+        : homeTaskId;
+    if (realId.isEmpty) return;
+
+    for (final entry in _teamTasks.entries) {
+      if (entry.value.any((t) => t.id == realId)) {
+        toggleTaskCompletion(teamCode: entry.key, taskId: realId);
+        return;
+      }
+    }
+  }
+
   /// Converts team tasks assigned to [userName] into [TaskItemModel] items
   /// not already duplicated by title in [existingRepoTasks].
   List<TaskItemModel> getAssignedTaskItemsForUser(
@@ -969,9 +1255,10 @@ class TeamTaskRepository with ChangeNotifier {
     List<TaskItemModel> existingRepoTasks, {
     String teamCode = '7X29',
   }) {
+    final team = _resolveTeam(teamCode);
     return getTasks(teamCode)
         .where((t) => isTaskAssignedToUser(t, userName))
-        .map(_convertTeamTaskToTaskItem)
+        .map((t) => _convertTeamTaskToTaskItem(t, team: team, teamKey: teamCode))
         .where(
           (converted) => !existingRepoTasks.any(
             (r) => r.title.toLowerCase() == converted.title.toLowerCase(),
@@ -980,41 +1267,95 @@ class TeamTaskRepository with ChangeNotifier {
         .toList();
   }
 
-  TaskItemModel _convertTeamTaskToTaskItem(TeamTaskModel task) {
+  TaskItemModel _convertTeamTaskToTaskItem(
+    TeamTaskModel task, {
+    TeamModel? team,
+    String teamKey = '7X29',
+  }) {
     final priorityLevel = task.priority == TaskPriority.high
         ? TaskPriorityLevel.high
         : (task.priority == TaskPriority.medium
             ? TaskPriorityLevel.medium
             : TaskPriorityLevel.low);
 
+    final resolvedTeamName = team?.name ?? 'Kelompok IMPAL';
+    final resolvedCode =
+        (team?.inviteCode != null && team!.inviteCode!.trim().isNotEmpty)
+            ? team.inviteCode!.trim()
+            : teamKey;
+    final progressPercent = getCompletionPercentage(teamKey);
+
+    final effectiveAvatars =
+        (task.assigneeColors != null && task.assigneeColors!.isNotEmpty)
+            ? task.assigneeColors!
+            : (team != null && team.memberColors.isNotEmpty
+                ? team.memberColors
+                : [task.assigneeColor]);
+
+    final defaultDays = task.priority == TaskPriority.high
+        ? 1
+        : (task.priority == TaskPriority.medium ? 2 : 3);
+    final effectiveDeadline = task.deadline ??
+        DateTime.now().add(Duration(days: defaultDays));
+    final formattedDl = task.deadline != null
+        ? TaskItemModel.formatDeadlineDateTime(effectiveDeadline)
+        : 'Target • ${task.timeRange}';
+
+    final mergedTags = <TaskTagModel>[
+      const TaskTagModel(
+        label: 'Team',
+        backgroundColor: Color(0xFF786FA6),
+        textColor: Color(0xFF4A3C8C),
+      ),
+      TaskTagModel(
+        label: resolvedTeamName,
+        backgroundColor: const Color(0xFF54A0FF),
+        textColor: const Color(0xFF1E3799),
+      ),
+    ];
+    for (final t in task.tags) {
+      final exists = mergedTags.any(
+        (m) => m.label.trim().toLowerCase() == t.label.trim().toLowerCase(),
+      );
+      if (!exists) {
+        mergedTags.add(t);
+      }
+    }
+
+    final parsedMembers = task.assignedTo
+        .split(',')
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+
     return TaskItemModel(
       id: 'team_task_${task.id}',
       title: task.title,
-      teamName: 'Kelompok IMPAL',
+      teamName: resolvedTeamName,
       priority: priorityLevel,
       durationBadge: task.effectiveDueBadge,
       durationBadgeColor: task.isUrgent
           ? const Color(0xFFFF7D65)
           : const Color(0xFF5B93FF),
       durationTextColor: Colors.white,
-      subtitle: task.assignedTo,
-      deadlineDate: task.deadline ?? DateTime(2026, 10, 18, 23, 59),
-      formattedDeadline: 'Sun 18 Oct 2026, ${task.timeRange}',
-      memberAvatars: task.colors,
-      tags: const [
-        TaskTagModel(
-          label: 'Team',
-          backgroundColor: Color(0xFF786FA6),
-          textColor: Color(0xFF4A3C8C),
-        ),
-      ],
-      groupMembers: [task.assignedTo],
-      course: 'Kelompok IMPAL • 7X29',
+      subtitle: task.assignedTo.trim().isNotEmpty
+          ? task.assignedTo
+          : 'Team members',
+      deadlineDate: effectiveDeadline,
+      formattedDeadline: formattedDl,
+      memberAvatars: effectiveAvatars,
+      progressPercent: progressPercent,
+      tags: mergedTags,
+      groupMembers: parsedMembers.isNotEmpty ? parsedMembers : const ['Team'],
+      course: '$resolvedTeamName • $resolvedCode',
       notes: task.description ?? '',
       isCompleted: task.isDone,
       isAssignedToUser: true,
       isCollegeTask: true,
       isAlertEnabled: task.isAlertEnabled,
+      rubricComponentId: task.rubricComponentId,
+      rubricComponentName: task.rubricComponentName,
+      gradeWeightPercent: task.gradeWeightPercent,
     );
   }
 

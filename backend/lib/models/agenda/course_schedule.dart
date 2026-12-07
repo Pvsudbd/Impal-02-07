@@ -60,6 +60,44 @@ class CourseSchedule extends Agenda {
     );
   }
 
+  static int? _weekdayFromDay(String raw) {
+    switch (raw.trim().toLowerCase()) {
+      case 'monday':
+      case 'senin':
+        return DateTime.monday;
+      case 'tuesday':
+      case 'selasa':
+        return DateTime.tuesday;
+      case 'wednesday':
+      case 'rabu':
+        return DateTime.wednesday;
+      case 'thursday':
+      case 'kamis':
+        return DateTime.thursday;
+      case 'friday':
+      case 'jumat':
+        return DateTime.friday;
+      case 'saturday':
+      case 'sabtu':
+        return DateTime.saturday;
+      case 'sunday':
+      case 'minggu':
+        return DateTime.sunday;
+      default:
+        return null;
+    }
+  }
+
+  static String _formatNextDateForDay(String rawDay) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final targetWeekday = _weekdayFromDay(rawDay);
+    final date = targetWeekday == null
+        ? today
+        : today.add(Duration(days: (targetWeekday - today.weekday + 7) % 7));
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
+
   Map<String, dynamic> toJson() {
     String fmt(DateTime dt) =>
         '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
@@ -76,6 +114,7 @@ class CourseSchedule extends Agenda {
       'timeEnd': fmt(endTime),
       'timezone': 'WIB',
       'timeZone': 'WIB',
+      'date': _formatNextDateForDay(day),
       'course': courseCode,
       'courseCode': courseCode,
       'day': day,
@@ -271,11 +310,16 @@ class CourseSchedule extends Agenda {
       throw Exception('Jadwal kuliah tidak ditemukan atau bukan milik Anda.');
     }
 
+    String? finalCode;
     if (courseCode != null) {
-      final safeCode = courseCode.trim().length > 20 ? courseCode.trim().substring(0, 20) : courseCode.trim();
+      final trimmed = courseCode.trim();
+      final base = trimmed.isEmpty
+          ? 'GEN-${DateTime.now().millisecondsSinceEpoch % 10000}'
+          : trimmed;
+      finalCode = base.length > 20 ? base.substring(0, 20) : base;
       final existingCourse = await Database.query(
         'SELECT course_code FROM course WHERE course_code = :courseCode LIMIT 1',
-        {'courseCode': safeCode},
+        {'courseCode': finalCode},
       );
       if (existingCourse.rows.isEmpty) {
         await Database.query(
@@ -283,7 +327,7 @@ class CourseSchedule extends Agenda {
           INSERT INTO course (course_code, course_name, credits, lecturer)
           VALUES (:courseCode, :courseName, 3, 'Dosen Pengampu')
           ''',
-          {'courseCode': safeCode, 'courseName': (title ?? safeCode).length > 100 ? (title ?? safeCode).substring(0, 100) : (title ?? safeCode)},
+          {'courseCode': finalCode, 'courseName': (title ?? finalCode).length > 100 ? (title ?? finalCode).substring(0, 100) : (title ?? finalCode)},
         );
       }
     }
@@ -331,13 +375,13 @@ class CourseSchedule extends Agenda {
       'idUser': userId,
     };
 
-    if (courseCode != null) {
+    if (finalCode != null) {
       csUpdates.add('course_code = :courseCode');
-      csParams['courseCode'] = courseCode;
+      csParams['courseCode'] = finalCode;
     }
     if (day != null) {
       csUpdates.add('day = :day');
-      csParams['day'] = day;
+      csParams['day'] = _normalizeDay(day);
     }
     if (room != null) {
       csUpdates.add('room = :room');

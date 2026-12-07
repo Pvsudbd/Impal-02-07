@@ -32,26 +32,24 @@ class HomeScheduleSection extends StatelessWidget {
         final List<ScheduleModel> rawItems;
         if (repoSchedules.isNotEmpty) {
           final now = DateTime.now();
-          final todayList = repoSchedules.where((s) {
-            return s.date.year == now.year &&
+          rawItems = repoSchedules.where((s) {
+            final isToday = s.date.year == now.year &&
                 s.date.month == now.month &&
                 s.date.day == now.day;
+            if (!isToday) return false;
+            return s.status.trim().toLowerCase() != 'overdue';
           }).toList();
-
-          rawItems = todayList.isNotEmpty ? todayList : repoSchedules;
         } else {
           rawItems = [];
         }
 
-        // Sort items: Overdue (0) -> Ongoing (1) -> Upcoming (2)
-        // Then chronologically by start time
+        // Sort items: Ongoing (0) -> Upcoming (1), chronologically by start time
         final sortedItems = List<ScheduleModel>.from(rawItems);
         sortedItems.sort((a, b) {
           int statusWeight(String s) {
-            final st = s.toLowerCase();
-            if (st == 'overdue' || st == 'completed') return 0;
-            if (st == 'ongoing') return 1;
-            return 2; // Upcoming
+            final st = s.trim().toLowerCase();
+            if (st == 'ongoing') return 0;
+            return 1; // Upcoming
           }
 
           final wA = statusWeight(a.status);
@@ -63,12 +61,17 @@ class HomeScheduleSection extends StatelessWidget {
           return dtA.compareTo(dtB);
         });
 
+        final shouldUseStaticFallback = sortedItems.isEmpty &&
+            repoSchedules.isEmpty &&
+            !ScheduleRepository().isApiSynced &&
+            fallbackSchedules.isNotEmpty;
+
         return LayoutBuilder(
           builder: (context, constraints) {
             final availableWidth = constraints.maxWidth;
 
             Widget scheduleContent;
-            if (sortedItems.isEmpty && fallbackSchedules.isNotEmpty) {
+            if (shouldUseStaticFallback) {
               final isHorizontal = fallbackSchedules.length > 1;
               final cardWidgets = <Widget>[];
               for (int i = 0; i < fallbackSchedules.length; i++) {
@@ -112,7 +115,7 @@ class HomeScheduleSection extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: const Text(
-                  'No schedules for today',
+                  'No upcoming schedules for today',
                   style: TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 13,

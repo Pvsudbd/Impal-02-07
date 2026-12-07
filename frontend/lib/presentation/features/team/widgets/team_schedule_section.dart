@@ -4,6 +4,8 @@ import '../../../../core/utils/responsive_context.dart';
 import '../../../common_widgets/impal_schedule_card.dart';
 import '../../schedule/models/schedule_model.dart';
 import '../../schedule/models/schedule_repository.dart';
+import '../models/team_repository.dart';
+import '../models/team_task_repository.dart';
 
 /// Reusable team schedule section for both Team List and Team Dashboard.
 class TeamScheduleSection extends StatelessWidget {
@@ -57,20 +59,89 @@ class TeamScheduleSection extends StatelessWidget {
     return '$dayPrefix • $timeStr';
   }
 
+  bool _matchesTeam(ScheduleModel s, String curTeam, String curCode, bool isImpalTeam) {
+    final type = s.type.trim().toLowerCase();
+    if (type == 'lecture') return false;
+
+    if (s.id == 'sch_3' || s.id == 'sch_4') {
+      return isImpalTeam;
+    }
+
+    if (s.teamName != null && s.teamName!.trim().isNotEmpty) {
+      final sTeam = s.teamName!.trim().toLowerCase();
+      if (curTeam.isNotEmpty &&
+          (sTeam == curTeam || curTeam.contains(sTeam) || sTeam.contains(curTeam))) {
+        return true;
+      }
+      if (curCode.isNotEmpty &&
+          (sTeam == curCode || curCode.contains(sTeam) || sTeam.contains(curCode))) {
+        return true;
+      }
+      if (curTeam.isEmpty && curCode.isEmpty) return true;
+      return false;
+    }
+
+    if (curTeam.isNotEmpty && !isImpalTeam) {
+      return false;
+    }
+
+    if (type == 'team' ||
+        type == 'team meeting' ||
+        type == 'meeting' ||
+        type == 'rapat' ||
+        type == 'group') {
+      return true;
+    }
+
+    final t = s.title.toLowerCase();
+    final n = (s.notes ?? '').toLowerCase();
+    final loc = (s.location ?? '').toLowerCase();
+
+    if (t.contains('ujian') ||
+        t.contains('uts') ||
+        t.contains('uas') ||
+        t.contains('kuis')) {
+      return false;
+    }
+
+    return t.contains('meet') ||
+        t.contains('rapat') ||
+        t.contains('diskusi') ||
+        t.contains('team') ||
+        t.contains('tim') ||
+        t.contains('kelompok') ||
+        t.contains('mentoring') ||
+        t.contains('briefing') ||
+        t.contains('standup') ||
+        t.contains('sync') ||
+        t.contains('sprint') ||
+        t.contains('evaluasi') ||
+        t.contains('koordinasi') ||
+        n.contains('meet') ||
+        n.contains('rapat') ||
+        n.contains('diskusi') ||
+        n.contains('kelompok') ||
+        n.contains('mentoring') ||
+        n.contains('sprint') ||
+        loc.contains('group') ||
+        loc.contains('tim') ||
+        loc.contains('team') ||
+        loc.contains('discord') ||
+        loc.contains('meet') ||
+        loc.contains('zoom');
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (meetings != null) {
-      final curTeam = (teamName ?? '').trim().toLowerCase();
-      final curCode = (teamCode ?? '').trim().toLowerCase();
-      final isImpalTeam = curCode == '7x29' ||
-          curTeam.contains('impal') ||
-          curTeam == 'kelompok impal' ||
-          curTeam == 'proyek impal';
-      return _buildWithSchedules(context, meetings!, isImpalFallback: isImpalTeam);
-    }
-    return ValueListenableBuilder<List<ScheduleModel>>(
-      valueListenable: ScheduleRepository().schedulesNotifier,
-      builder: (context, allSchedules, _) {
+    final scheduleRepo = ScheduleRepository();
+    final teamTaskRepo = TeamTaskRepository();
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        scheduleRepo.schedulesNotifier,
+        teamTaskRepo,
+      ]),
+      builder: (context, _) {
         final curTeam = (teamName ?? '').trim().toLowerCase();
         final curCode = (teamCode ?? '').trim().toLowerCase();
         final isImpalTeam = curCode == '7x29' ||
@@ -78,85 +149,67 @@ class TeamScheduleSection extends StatelessWidget {
             curTeam == 'kelompok impal' ||
             curTeam == 'proyek impal';
 
-        final rawTeamSchedules = allSchedules.where((s) {
-          final type = s.type.trim().toLowerCase();
-          if (type == 'lecture') return false;
+        final allSchedules = scheduleRepo.schedulesNotifier.value;
+        final mergedById = <String, ScheduleModel>{};
 
-          // sch_3 and sch_4 are default fixtures for IMPAL team only
-          if (s.id == 'sch_3' || s.id == 'sch_4') {
-            return isImpalTeam;
-          }
-
-          if (s.teamName != null && s.teamName!.trim().isNotEmpty) {
-            final sTeam = s.teamName!.trim().toLowerCase();
-            if (curTeam.isNotEmpty &&
-                (sTeam == curTeam ||
-                    curTeam.contains(sTeam) ||
-                    sTeam.contains(curTeam))) {
-              return true;
+        if (isDashboard) {
+          // Mode Group Dashboard: gabungkan meeting dari grup (TeamTaskRepository + ScheduleRepository)
+          final groupMeetings = meetings ??
+              (curCode.isNotEmpty
+                  ? teamTaskRepo.getMeetings(teamCode!)
+                  : (curTeam.isNotEmpty ? teamTaskRepo.getMeetings(teamName!) : const <ScheduleModel>[]));
+          for (final m in groupMeetings) {
+            if (_matchesTeam(m, curTeam, curCode, isImpalTeam)) {
+              mergedById[m.id] = m;
             }
-            if (curCode.isNotEmpty &&
-                (sTeam == curCode ||
-                    curCode.contains(sTeam) ||
-                    sTeam.contains(curCode))) {
-              return true;
+          }
+          for (final s in allSchedules) {
+            if (_matchesTeam(s, curTeam, curCode, isImpalTeam)) {
+              mergedById.putIfAbsent(s.id, () => s);
             }
-            if (curTeam.isEmpty && curCode.isEmpty) return true;
-            return false;
           }
-
-          // If viewing a non-IMPAL group, do not capture random untagged meetings
-          if (curTeam.isNotEmpty && !isImpalTeam) {
-            return false;
+        } else {
+          // Mode Team List: gabungkan jadwal tim dari SEMUA team yang diikuti user
+          for (final m in teamTaskRepo.allMeetings) {
+            mergedById[m.id] = m;
           }
-
-          if (type == 'team' ||
-              type == 'team meeting' ||
-              type == 'meeting' ||
-              type == 'rapat' ||
-              type == 'group') {
-            return true;
+          final joinedTeams = [
+            ...TeamRepository().teams,
+            ...TeamRepository().teamsNotifier.value,
+          ];
+          for (final s in allSchedules) {
+            final matchesAnyJoined = joinedTeams.any((t) {
+              final tName = t.name.trim().toLowerCase();
+              final tCode = (t.inviteCode ?? '').trim().toLowerCase();
+              final tImpal = tCode == '7x29' ||
+                  tName.contains('impal') ||
+                  tName == 'kelompok impal' ||
+                  tName == 'proyek impal';
+              return _matchesTeam(s, tName, tCode, tImpal);
+            });
+            if (matchesAnyJoined || _matchesTeam(s, curTeam, curCode, isImpalTeam)) {
+              mergedById.putIfAbsent(s.id, () => s);
+            }
           }
+        }
 
-          final t = s.title.toLowerCase();
-          final n = (s.notes ?? '').toLowerCase();
-          final loc = (s.location ?? '').toLowerCase();
-
-          if (t.contains('ujian') ||
-              t.contains('uts') ||
-              t.contains('uas') ||
-              t.contains('kuis')) {
-            return false;
+        final now = DateTime.now();
+        final filtered = mergedById.values.where((s) {
+          if (isDashboard) {
+            // Di dalam Group: hanya Upcoming & Ongoing (Overdue tidak tampil)
+            return s.status.trim().toLowerCase() != 'overdue';
           }
-
-          return t.contains('meet') ||
-              t.contains('rapat') ||
-              t.contains('diskusi') ||
-              t.contains('team') ||
-              t.contains('tim') ||
-              t.contains('kelompok') ||
-              t.contains('mentoring') ||
-              t.contains('briefing') ||
-              t.contains('standup') ||
-              t.contains('sync') ||
-              t.contains('sprint') ||
-              t.contains('evaluasi') ||
-              t.contains('koordinasi') ||
-              n.contains('meet') ||
-              n.contains('rapat') ||
-              n.contains('diskusi') ||
-              n.contains('kelompok') ||
-              n.contains('mentoring') ||
-              n.contains('sprint') ||
-              loc.contains('group') ||
-              loc.contains('tim') ||
-              loc.contains('team') ||
-              loc.contains('discord') ||
-              loc.contains('meet') ||
-              loc.contains('zoom');
+          // Di Team List: hanya jadwal hari ini dari setiap tim
+          return s.date.year == now.year &&
+              s.date.month == now.month &&
+              s.date.day == now.day;
         }).toList();
 
-        return _buildWithSchedules(context, rawTeamSchedules, isImpalFallback: isImpalTeam);
+        return _buildWithSchedules(
+          context,
+          filtered,
+          isImpalFallback: isImpalTeam,
+        );
       },
     );
   }
@@ -170,9 +223,9 @@ class TeamScheduleSection extends StatelessWidget {
     teamSchedules.sort((a, b) {
       int statusWeight(String s) {
         final st = s.toLowerCase();
-        if (st == 'overdue' || st == 'completed') return 0;
-        if (st == 'ongoing') return 1;
-        return 2;
+        if (st == 'ongoing') return 0;
+        if (st == 'upcoming') return 1;
+        return 2; // Overdue (hanya relevan di Team List hari ini)
       }
 
       final wA = statusWeight(a.status);
@@ -184,13 +237,16 @@ class TeamScheduleSection extends StatelessWidget {
       return dtA.compareTo(dtB);
     });
 
+    final hasRealTeams = TeamRepository().teams.any(
+        (t) => t.id != '1' && t.id != '2' && t.id != '3' && t.id != '4');
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableWidth = constraints.maxWidth;
 
         Widget scheduleContent;
         if (teamSchedules.isEmpty) {
-          scheduleContent = (isDashboard && isImpalFallback)
+          scheduleContent = (isDashboard && isImpalFallback && !hasRealTeams && !ScheduleRepository().isApiSynced)
               ? ImpalScheduleCard(
                       schedule: ScheduleRepository.defaultTeamSchedule,
                       isHorizontal: false,
@@ -213,9 +269,11 @@ class TeamScheduleSection extends StatelessWidget {
                       ),
                       child: Column(
                         children: [
-                          const Text(
-                            'No team schedules yet',
-                            style: TextStyle(
+                          Text(
+                            isDashboard
+                                ? 'No team schedules yet'
+                                : 'No team schedules for today',
+                            style: const TextStyle(
                               color: AppColors.textMuted,
                               fontSize: 13,
                               fontFamily: 'Inter',

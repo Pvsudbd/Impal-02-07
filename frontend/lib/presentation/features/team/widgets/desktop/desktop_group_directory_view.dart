@@ -44,6 +44,13 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
   final ScheduleRepository _scheduleRepo = ScheduleRepository();
   final TeamTaskRepository _teamTaskRepo = TeamTaskRepository();
 
+  @override
+  void initState() {
+    super.initState();
+    _scheduleRepo.init();
+    _teamTaskRepo.fetchAllJoinedTeamMeetings();
+  }
+
   void _toggleMeetingAlert(ScheduleModel meeting) {
     final updated = meeting.copyWith(isAlertEnabled: !meeting.isAlertEnabled);
     _scheduleRepo.updateSchedule(updated);
@@ -248,6 +255,7 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
     return DesktopTeamScheduleBanner(
       meetings: meetings,
       showCreateMeetingButton: false,
+      todayOnly: true,
       onCreateMeetingTap: _handleCreateMeeting,
       onSeeAllTap: widget.onOpenScheduleTap,
       onJoinMeetingTap: (meeting) => _handleJoinMeeting(meeting),
@@ -268,10 +276,14 @@ class _DesktopGroupDirectoryViewState extends State<DesktopGroupDirectoryView> {
         _teamTaskRepo,
       ]),
       builder: (context, _) {
-        final repoMeetings = _teamTaskRepo.allMeetings;
-        final meetings = repoMeetings.isNotEmpty
-            ? repoMeetings
-            : _teamMeetings(_scheduleRepo.schedulesNotifier.value);
+        final mergedById = <String, ScheduleModel>{};
+        for (final m in _teamTaskRepo.allMeetings) {
+          mergedById[m.id] = m;
+        }
+        for (final m in _teamMeetings(_scheduleRepo.schedulesNotifier.value)) {
+          mergedById.putIfAbsent(m.id, () => m);
+        }
+        final meetings = mergedById.values.toList();
         final deadlines = _buildLiveDeadlines();
 
         return Padding(

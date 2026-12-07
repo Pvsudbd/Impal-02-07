@@ -378,8 +378,34 @@ class GroupController {
   }
 
   // Helper untuk mencari grup berdasarkan id_group UUID, invite_code, atau group_name
-  static Future<Map<String, dynamic>?> _findGroupRecord(String idOrCode) async {
+  static Future<Map<String, dynamic>?> _findGroupRecord(
+    String idOrCode, {
+    String? idUser,
+  }) async {
     try {
+      if (idUser != null && idUser.isNotEmpty) {
+        try {
+          final memberPreferred = await Database.query(
+            '''
+            SELECT g.* FROM "groups" g
+            LEFT JOIN group_member gm ON g.id_group::text = gm.id_group::text
+            WHERE g.id_group::text = @val
+               OR UPPER(g.invite_code) = UPPER(@val)
+               OR LOWER(g.group_name) = LOWER(@val)
+            ORDER BY CASE
+              WHEN g.id_leader::text = @idUser OR gm.id_user::text = @idUser THEN 0
+              ELSE 1
+            END ASC
+            LIMIT 1
+            ''',
+            {'val': idOrCode, 'idUser': idUser},
+          );
+          if (memberPreferred.rows.isNotEmpty) {
+            return memberPreferred.rows.first.assoc();
+          }
+        } catch (_) {}
+      }
+
       final res = await Database.query(
         '''
         SELECT * FROM "groups" 
@@ -709,7 +735,8 @@ class GroupController {
   // POST /api/groups/<idGroup>/meetings
   static Future<Response> createMeeting(Request req, String idGroup) async {
     try {
-      final group = await _findGroupRecord(idGroup);
+      final idUser = _getUserId(req);
+      final group = await _findGroupRecord(idGroup, idUser: idUser);
       final realIdGroup = group?['id_group']?.toString() ?? idGroup;
 
       final body = jsonDecode(await req.readAsString()) as Map<String, dynamic>;

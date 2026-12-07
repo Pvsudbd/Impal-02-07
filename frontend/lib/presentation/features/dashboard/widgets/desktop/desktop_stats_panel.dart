@@ -51,12 +51,10 @@ class _DesktopStatsPanelState extends State<DesktopStatsPanel> {
 
   static int _statusRank(String status) {
     switch (status.trim().toLowerCase()) {
-      case 'overdue':
-        return 0;
       case 'ongoing':
-        return 1;
+        return 0;
       default:
-        return 2;
+        return 1; // Upcoming
     }
   }
 
@@ -67,8 +65,15 @@ class _DesktopStatsPanelState extends State<DesktopStatsPanel> {
     return DateTime(s.date.year, s.date.month, s.date.day, h, m);
   }
 
-  List<ScheduleModel> _sortSchedules(List<ScheduleModel> raw) {
-    final copy = List<ScheduleModel>.of(raw);
+  List<ScheduleModel> _filterTodayWithoutOverdue(List<ScheduleModel> raw) {
+    final now = DateTime.now();
+    final copy = raw.where((s) {
+      final isToday = s.date.year == now.year &&
+          s.date.month == now.month &&
+          s.date.day == now.day;
+      if (!isToday) return false;
+      return s.status.trim().toLowerCase() != 'overdue';
+    }).toList();
     copy.sort((a, b) {
       final rankCmp = _statusRank(a.status).compareTo(_statusRank(b.status));
       if (rankCmp != 0) return rankCmp;
@@ -223,17 +228,20 @@ class _DesktopStatsPanelState extends State<DesktopStatsPanel> {
       valueListenable: ScheduleRepository().schedulesNotifier,
       builder: (context, repoSchedules, _) {
         final sorted = repoSchedules.isNotEmpty
-            ? _sortSchedules(repoSchedules)
+            ? _filterTodayWithoutOverdue(repoSchedules)
             : <ScheduleModel>[];
 
         final int safeIndex = sorted.isEmpty
             ? 0
             : _scheduleIndex.clamp(0, sorted.length - 1);
 
-        final ScheduleModel item;
+        final showEmptyTodayState = sorted.isEmpty &&
+            (repoSchedules.isNotEmpty || ScheduleRepository().isApiSynced);
+
+        ScheduleModel? item;
         if (sorted.isNotEmpty) {
           item = sorted[safeIndex];
-        } else {
+        } else if (!showEmptyTodayState) {
           final timeTokens = widget.fallbackSchedule.time
               .replaceAll('WIB', '')
               .split('-')
@@ -373,14 +381,35 @@ class _DesktopStatsPanelState extends State<DesktopStatsPanel> {
               ],
             ),
             const SizedBox(height: 16),
-            ImpalScheduleCard(
-              schedule: item,
-              isLast: true,
-              onTap: () => widget.onEditSchedule(item),
-              onEdit: () => widget.onEditSchedule(item),
-              onDelete: () => widget.onDeleteSchedule(item),
-              onToggleAlert: () => widget.onToggleScheduleAlert(item),
-            ),
+            if (showEmptyTodayState || item == null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                decoration: BoxDecoration(
+                  color: AppColors.bgCard,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.borderSubtle),
+                ),
+                alignment: Alignment.center,
+                child: const Text(
+                  'No upcoming schedules for today',
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 12.5,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              )
+            else
+              ImpalScheduleCard(
+                schedule: item,
+                isLast: true,
+                onTap: () => widget.onEditSchedule(item!),
+                onEdit: () => widget.onEditSchedule(item!),
+                onDelete: () => widget.onDeleteSchedule(item!),
+                onToggleAlert: () => widget.onToggleScheduleAlert(item!),
+              ),
           ],
         );
       },

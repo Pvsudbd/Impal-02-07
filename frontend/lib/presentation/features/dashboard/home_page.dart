@@ -102,6 +102,7 @@ class _HomePageState extends State<HomePage> {
     _syncTeamsFromRepo();
     TaskRepository().fetchTasksFromApi();
     TaskRepository().addListener(_syncTasksFromRepo);
+    TeamTaskRepository().addListener(_syncTasksFromRepo);
     _syncTasksFromRepo();
     SharedPreferences.getInstance().then((prefs) {
       prefs.setBool('is_logged_in', true);
@@ -111,9 +112,19 @@ class _HomePageState extends State<HomePage> {
 
   void _syncTasksFromRepo() {
     if (!mounted) return;
+    final repoTasks = TaskRepository().tasks;
+    final teamTasks = TeamTaskRepository().getHomeTeamTaskItems(
+      userName: widget.userName,
+      existingRepoTasks: repoTasks,
+      assignedOnly: false,
+    );
+    final combined = <TaskItemModel>[...repoTasks, ...teamTasks];
+    final active = combined.where((t) => !t.isCompleted).toList()
+      ..sort(TaskItemModel.compareTaskDeadlines);
+    final completed = combined.where((t) => t.isCompleted).toList();
+
     setState(() {
-      _tasks = TaskRepository()
-          .tasks
+      _tasks = [...active, ...completed]
           .map(TaskItem.fromTaskItemModel)
           .toList();
     });
@@ -165,11 +176,13 @@ class _HomePageState extends State<HomePage> {
       _desktopTeams.clear();
       _desktopTeams.addAll(updated);
     });
+    _syncTasksFromRepo();
   }
 
   @override
   void dispose() {
     TaskRepository().removeListener(_syncTasksFromRepo);
+    TeamTaskRepository().removeListener(_syncTasksFromRepo);
     TeamRepository().teamsNotifier.removeListener(_syncTeamsFromRepo);
     super.dispose();
   }
@@ -283,12 +296,31 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _openEditTask(TaskItem item) async {
     if (item.isTeamTask) {
-      final team = TeamRepository().teams.firstWhere(
-        (t) => item.title.toLowerCase().contains(
-              t.name.toLowerCase().replaceAll('kelompok - ', '').replaceAll(' team', '').trim(),
-            ),
-        orElse: () => TeamRepository().teams.isNotEmpty
-            ? TeamRepository().teams.first
+      final teams = TeamRepository().teams;
+      final itemTeamId = item.teamId?.trim().toLowerCase() ?? '';
+      final itemTeamName = item.teamName?.trim().toLowerCase() ?? '';
+      final team = teams.firstWhere(
+        (t) {
+          if (itemTeamId.isNotEmpty &&
+              (t.id.trim().toLowerCase() == itemTeamId ||
+                  (t.inviteCode?.trim().toLowerCase() == itemTeamId))) {
+            return true;
+          }
+          if (itemTeamName.isNotEmpty &&
+              t.name.trim().toLowerCase() == itemTeamName) {
+            return true;
+          }
+          final normalized = t.name
+              .toLowerCase()
+              .replaceAll('kelompok - ', '')
+              .replaceAll(' team', '')
+              .trim();
+          return normalized.isNotEmpty &&
+              (item.title.toLowerCase().contains(normalized) ||
+                  item.course.toLowerCase().contains(normalized));
+        },
+        orElse: () => teams.isNotEmpty
+            ? teams.first
             : const TeamModel(
                 id: '1',
                 name: 'IMPAL Team',
@@ -382,15 +414,16 @@ class _HomePageState extends State<HomePage> {
                 categories: _categories,
                 selectedCategory: _selectedCategory,
                 onCategorySelected: _onCategorySelected,
-                totalCount: _tasks.where((t) => !t.isCompleted).length,
-                collegeCount: _tasks
-                    .where((t) => !t.isCompleted && t.isCollegeTask)
+                totalCount: _homeOngoingActiveTasks.length,
+                collegeCount: _homeOngoingActiveTasks
+                    .where((t) => t.isCollegeTask)
                     .length,
-                personalCount: _tasks
-                    .where((t) => !t.isCompleted && !t.isCollegeTask)
+                personalCount: _homeOngoingActiveTasks
+                    .where((t) => !t.isCollegeTask)
                     .length,
-                teamCount:
-                    _tasks.where((t) => !t.isCompleted && t.isTeamTask).length,
+                teamCount: _homeOngoingActiveTasks
+                    .where((t) => t.isTeamTask)
+                    .length,
               ),
               const SizedBox(height: 16),
               _buildAiSmartPriorityBanner(),
@@ -675,9 +708,16 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _tasks.removeWhere((t) => t.id == task.id || (t.id.isEmpty && t.title == task.title));
     });
-    TaskRepository().completeTaskFromHome(task.toTaskItemModel());
+    if (task.id.startsWith('team_task_')) {
+      TeamTaskRepository().toggleTaskCompletionByHomeId(task.id);
+    } else {
+      TaskRepository().completeTaskFromHome(task.toTaskItemModel());
+    }
     PopUpPemberitahuan.taskCompleted(context, taskName: task.title);
   }
+
+  List<TaskItem> get _homeOngoingActiveTasks =>
+      _tasks.where((t) => !t.isCompleted && !t.isOverdue).toList();
 
   List<TaskItem> _applyCategoryFilter(
     List<TaskItem> activeTasks,
@@ -704,9 +744,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildOngoingTaskSection() {
-    final activeTasks = _tasks.where((t) => !t.isCompleted).toList();
+    final activeTasks = _homeOngoingActiveTasks;
     final displayedTasks =
-        _applyCategoryFilter(activeTasks, _selectedCategory);
+        _applyCategoryFilter(activeTasks, _selectedCategory).take(5).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1083,12 +1123,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildDesktopShell(BuildContext context, bool canPop) {
-    final activeTasks = _tasks.where((t) => !t.isCompleted).toList();
+    final activeTasks = _homeOngoingActiveTasks;
     final completedCount = _tasks.where((t) => t.isCompleted).length;
-    final repoTasks = TaskRepository().tasks;
-    final totalPendingCount = repoTasks.isNotEmpty
-        ? repoTasks.where((t) => !t.isCompleted).length
-        : activeTasks.length;
+    final totalPendingCount = activeTasks.length;
 
     final scheduleCount = ScheduleRepository().schedulesNotifier.value.isNotEmpty
         ? ScheduleRepository().schedulesNotifier.value.length
@@ -1468,7 +1505,7 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 24),
         ],
         DesktopOngoingTasksSection(
-          tasks: filteredTasks,
+          tasks: filteredTasks.take(5).toList(),
           totalPendingCount: totalPendingCount,
           collegeCount: collegeCount,
           personalCount: personalCount,

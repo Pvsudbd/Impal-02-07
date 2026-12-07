@@ -81,7 +81,9 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
       } else {
         _selectedType = 'External';
       }
-      _titleController.text = (_selectedType == 'Lecture' ? (s.course ?? s.title) : s.title);
+      _titleController.text = _selectedType == 'Lecture'
+          ? (s.title.trim().isNotEmpty ? s.title : (s.course ?? ''))
+          : s.title;
       _locationController.text = s.location ?? '';
       _meetingUrlController.text = s.meetingUrl ?? '';
       _notesController.text = s.notes ?? '';
@@ -197,7 +199,10 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
     );
     if (confirmed != true) return;
 
-    await ScheduleRepository().deleteSchedule(widget.schedule!.id);
+    await ScheduleRepository().deleteSchedule(
+      widget.schedule!.id,
+      teamName: widget.schedule!.teamName,
+    );
 
     if (mounted) {
       if (isMeeting) {

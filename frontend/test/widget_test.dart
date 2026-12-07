@@ -13,6 +13,7 @@ import 'package:impal_smart_todolist/presentation/features/team/pop_up_create_te
 import 'package:impal_smart_todolist/presentation/features/team/pop_up_join_team.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_bottom_nav_bar.dart';
 import 'package:impal_smart_todolist/presentation/features/team/dashboard_team_page.dart';
+import 'package:impal_smart_todolist/presentation/features/team/models/team_task_repository.dart';
 import 'package:impal_smart_todolist/presentation/features/team/pop_up_create_meeting.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_schedule_card.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/pop_up_pemberitahuan.dart';
@@ -100,22 +101,25 @@ void main() {
     addTearDown(() => ScheduleRepository().resetToDefault());
 
     final now = DateTime.now();
+    String fmt(DateTime dt) =>
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+
     ScheduleRepository().schedulesNotifier.value = [
       ScheduleModel(
         id: 'test_1',
         title: 'Class 1',
         type: 'Lecture',
         date: now,
-        timeStart: '09:00',
-        timeEnd: '11:00',
+        timeStart: fmt(now.subtract(const Duration(minutes: 10))),
+        timeEnd: fmt(now.add(const Duration(minutes: 40))),
       ),
       ScheduleModel(
         id: 'test_2',
         title: 'Class 2',
         type: 'Lecture',
         date: now,
-        timeStart: '13:00',
-        timeEnd: '15:00',
+        timeStart: fmt(now.add(const Duration(minutes: 50))),
+        timeEnd: fmt(now.add(const Duration(minutes: 110))),
       ),
     ];
 
@@ -154,7 +158,21 @@ void main() {
     tester.view.physicalSize = const Size(1080, 1920);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
-    ScheduleRepository().resetToDefault();
+    addTearDown(() => ScheduleRepository().resetToDefault());
+
+    final now = DateTime.now();
+    ScheduleRepository().schedulesNotifier.value = [
+      ScheduleModel(
+        id: 'today_team_meet',
+        title: 'MEETING IMPAL',
+        type: 'Meeting',
+        teamName: 'Kelompok - IMPAL',
+        location: 'Discord - Group IMPAL',
+        date: now,
+        timeStart: '19:00',
+        timeEnd: '20:30',
+      ),
+    ];
 
     await tester.pumpWidget(const MaterialApp(
       home: TeamListPage(),
@@ -164,7 +182,7 @@ void main() {
     expect(find.text("Team's Schedule"), findsOneWidget);
     expect(find.text('MEETING IMPAL'), findsOneWidget);
     expect(find.text('Discord - Group IMPAL'), findsOneWidget);
-    expect(find.text('Tomorrow • 19:00 - 20:30 WIB'), findsOneWidget);
+    expect(find.text('Today • 19:00 - 20:30 WIB'), findsOneWidget);
     expect(find.text('Team'), findsOneWidget);
     expect(find.text('Join Team'), findsOneWidget);
     expect(find.text('+ Create Team'), findsOneWidget);
@@ -608,24 +626,25 @@ void main() {
     expect((ongoingContainer.decoration as BoxDecoration).color, const Color(0xFFFF826E));
   });
 
-  testWidgets("Today's schedule on HomePage displays Overdue -> Ongoing -> Upcoming and focuses on Ongoing card", (WidgetTester tester) async {
+  testWidgets("Today's schedule on HomePage displays Ongoing -> Upcoming for today only and excludes Overdue", (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 1920);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(() => ScheduleRepository().resetToDefault());
 
     final now = DateTime.now();
     String fmt(DateTime dt) =>
         '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
 
-    // Provide 3 schedules in arbitrary order: Upcoming, Overdue, Ongoing
+    // Provide 4 schedules: Upcoming today, Overdue today, Ongoing today, and Tomorrow
     ScheduleRepository().schedulesNotifier.value = [
       ScheduleModel(
         id: 'home_up',
         title: 'Upcoming Evening Class',
         type: 'Lecture',
         date: now,
-        timeStart: fmt(now.add(const Duration(hours: 3))),
-        timeEnd: fmt(now.add(const Duration(hours: 5))),
+        timeStart: fmt(now.add(const Duration(minutes: 90))),
+        timeEnd: fmt(now.add(const Duration(minutes: 150))),
       ),
       ScheduleModel(
         id: 'home_comp',
@@ -643,6 +662,14 @@ void main() {
         timeStart: fmt(now.subtract(const Duration(minutes: 30))),
         timeEnd: fmt(now.add(const Duration(minutes: 60))),
       ),
+      ScheduleModel(
+        id: 'home_tomorrow',
+        title: 'Tomorrow Morning Class',
+        type: 'Lecture',
+        date: now.add(const Duration(days: 1)),
+        timeStart: '09:00',
+        timeEnd: '11:00',
+      ),
     ];
 
     await tester.pumpWidget(const MaterialApp(
@@ -650,31 +677,23 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // Verify Ongoing Noon Class is in view
+    // Verify Ongoing and Upcoming today are visible, while Overdue and Tomorrow are excluded
     expect(find.text('Ongoing Noon Class'), findsOneWidget);
+    expect(find.text('Overdue Morning Class'), findsNothing);
+    expect(find.text('Tomorrow Morning Class'), findsNothing);
 
-    // Check horizontal scroll controller offset points to the Ongoing card (index 1 -> 297.0)
     final scrollFinder = find.byKey(const ValueKey('today_schedules_horizontal_scroll'));
     expect(scrollFinder, findsOneWidget);
-    final SingleChildScrollView scrollView = tester.widget(scrollFinder);
-    expect(scrollView.controller, isNotNull);
-    expect(scrollView.controller!.offset, greaterThan(0.0));
-
-    // User can scroll to the left (drag right) to view Overdue Morning Class on the left
-    await tester.drag(scrollFinder, const Offset(600, 0));
-    await tester.pumpAndSettle();
-    expect(scrollView.controller!.offset, lessThanOrEqualTo(50.0));
-
-    // User can scroll to the right (drag left) to view Upcoming Evening Class on the right
-    await tester.drag(scrollFinder, const Offset(-600, 0));
-    await tester.pumpAndSettle();
-    expect(scrollView.controller!.offset, greaterThan(200.0));
+    final ongoingLeft = tester.getTopLeft(find.text('Ongoing Noon Class')).dx;
+    final upcomingLeft = tester.getTopLeft(find.text('Upcoming Evening Class')).dx;
+    expect(ongoingLeft, lessThan(upcomingLeft));
   });
 
-  testWidgets("Team's schedule in DashboardTeamPage orders Overdue on left, then Ongoing, then Upcoming, or Overdue then Upcoming when no Ongoing", (WidgetTester tester) async {
+  testWidgets("Team's schedule in DashboardTeamPage shows Ongoing -> Upcoming only and excludes Overdue", (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 1920);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(() => ScheduleRepository().resetToDefault());
 
     final now = DateTime.now();
     String fmt(DateTime dt) =>
@@ -688,8 +707,8 @@ void main() {
         type: 'Meeting',
         location: 'Zoom',
         date: now,
-        timeStart: fmt(now.add(const Duration(hours: 3))),
-        timeEnd: fmt(now.add(const Duration(hours: 4))),
+        timeStart: fmt(now.add(const Duration(minutes: 90))),
+        timeEnd: fmt(now.add(const Duration(minutes: 150))),
       ),
       ScheduleModel(
         id: 'tm_od',
@@ -721,15 +740,12 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // Verifikasi posisi horizontal (Overdue paling kiri, lalu Ongoing, lalu Upcoming)
-    final overdueLeft = tester.getTopLeft(find.text('Meeting Pagi (Overdue)')).dx;
+    expect(find.text('Meeting Pagi (Overdue)'), findsNothing);
     final ongoingLeft = tester.getTopLeft(find.text('Meeting Siang (Ongoing)')).dx;
     final upcomingLeft = tester.getTopLeft(find.text('Meeting Malam (Upcoming)')).dx;
-
-    expect(overdueLeft, lessThan(ongoingLeft));
     expect(ongoingLeft, lessThan(upcomingLeft));
 
-    // Kasus 2: Tanpa Ongoing (Hanya Overdue dan Upcoming)
+    // Kasus 2: Tanpa Ongoing (Hanya Overdue dan Upcoming -> hanya Upcoming yang tampil)
     ScheduleRepository().schedulesNotifier.value = [
       ScheduleModel(
         id: 'tm_up2',
@@ -737,8 +753,8 @@ void main() {
         type: 'Meeting',
         location: 'Zoom',
         date: now,
-        timeStart: fmt(now.add(const Duration(hours: 3))),
-        timeEnd: fmt(now.add(const Duration(hours: 4))),
+        timeStart: fmt(now.add(const Duration(minutes: 90))),
+        timeEnd: fmt(now.add(const Duration(minutes: 150))),
       ),
       ScheduleModel(
         id: 'tm_od2',
@@ -752,9 +768,8 @@ void main() {
     ];
     await tester.pumpAndSettle();
 
-    final overdueLeft2 = tester.getTopLeft(find.text('Meeting Pagi 2 (Overdue)')).dx;
-    final upcomingLeft2 = tester.getTopLeft(find.text('Meeting Malam 2 (Upcoming)')).dx;
-    expect(overdueLeft2, lessThan(upcomingLeft2));
+    expect(find.text('Meeting Pagi 2 (Overdue)'), findsNothing);
+    expect(find.text('Meeting Malam 2 (Upcoming)'), findsOneWidget);
   });
 
   testWidgets('ScheduleFormPage (Add mode) form adapts fields based on Lecture vs External and Repeat Weekly toggle', (WidgetTester tester) async {
@@ -1041,13 +1056,23 @@ void main() {
     expect(find.text('Today • 14:00 - 16:00 WIB'), findsOneWidget);
     expect(find.byIcon(Icons.edit_outlined), findsWidgets);
 
-    // Update repository reactively with another title
+    // Update repository reactively with today's meeting + tomorrow's meeting (tomorrow must not show in Team List)
     ScheduleRepository().schedulesNotifier.value = [
       ScheduleModel(
         id: 'team_meeting_1',
         title: 'SCRUM DAILY KELOMPOK 7',
         type: 'External',
         location: 'Google Meet',
+        date: now,
+        timeStart: '20:00',
+        timeEnd: '21:00',
+      ),
+      ScheduleModel(
+        id: 'team_meeting_tomorrow',
+        title: 'BESOK SYNC KELOMPOK 7',
+        type: 'Meeting',
+        teamName: 'Kelompok - IMPAL',
+        location: 'Discord',
         date: now.add(const Duration(days: 1)),
         timeStart: '20:00',
         timeEnd: '21:00',
@@ -1055,10 +1080,11 @@ void main() {
     ];
     await tester.pumpAndSettle();
 
-    // Verify UI immediately updated with new title and location
+    // Verify UI immediately updated with today's schedule and excludes tomorrow
     expect(find.text('SCRUM DAILY KELOMPOK 7'), findsOneWidget);
     expect(find.text('Google Meet'), findsOneWidget);
-    expect(find.text('Tomorrow • 20:00 - 21:00 WIB'), findsOneWidget);
+    expect(find.text('Today • 20:00 - 21:00 WIB'), findsOneWidget);
+    expect(find.text('BESOK SYNC KELOMPOK 7'), findsNothing);
 
     // Tap schedule card to open PopUpCreateMeeting in edit mode
     await tester.tap(find.text('SCRUM DAILY KELOMPOK 7'));
@@ -1629,6 +1655,9 @@ void main() {
     addTearDown(() => ScheduleRepository().resetToDefault());
 
     final now = DateTime.now();
+    String fmt(DateTime dt) =>
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+
     ScheduleRepository().schedulesNotifier.value = [
       ScheduleModel(
         id: 'meeting_test_1',
@@ -1637,8 +1666,8 @@ void main() {
         location: 'Zoom',
         status: 'Ongoing',
         date: now,
-        timeStart: '09:00',
-        timeEnd: '09:30',
+        timeStart: fmt(now.subtract(const Duration(minutes: 10))),
+        timeEnd: fmt(now.add(const Duration(minutes: 30))),
       ),
     ];
 
@@ -2015,6 +2044,13 @@ void main() {
     addTearDown(() => ScheduleRepository().resetToDefault());
 
     final now = DateTime.now();
+    final start = now.add(const Duration(minutes: 30));
+    final end = now.add(const Duration(minutes: 90));
+    String fmt(DateTime dt) =>
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+    final startStr = fmt(start);
+    final endStr = fmt(end);
+
     ScheduleRepository().schedulesNotifier.value = [
       ScheduleModel(
         id: 'team_meeting_date_test',
@@ -2022,8 +2058,8 @@ void main() {
         type: 'Meeting',
         location: 'Discord - Group IMPAL',
         date: now,
-        timeStart: '09:30',
-        timeEnd: '11:30',
+        timeStart: startStr,
+        timeEnd: endStr,
       ),
     ];
 
@@ -2034,7 +2070,52 @@ void main() {
 
     // Verify date is present on the card along with start and end time
     expect(find.text('STANDUP KELOMPOK IMPAL'), findsOneWidget);
-    expect(find.text('Today • 09:30 - 11:30 WIB'), findsOneWidget);
+    expect(find.text('Today • $startStr - $endStr WIB'), findsOneWidget);
+  });
+
+  test('Adding a team meeting via ScheduleRepository syncs to TeamTaskRepository by name, code, and UUID', () async {
+    TeamRepository().teamsNotifier.value = const [
+      TeamModel(
+        id: 'group-uuid-cihuy',
+        name: 'Cihuy Otomotif',
+        inviteCode: 'CHY01',
+        memberColors: [Color(0xFF63CDDA)],
+      ),
+    ];
+    // Sync internal _teams list by keeping add/lookup consistent via fetch fallback
+    TeamTaskRepository().resetToDefaults();
+    ScheduleRepository().resetToDefault();
+
+    final now = DateTime.now();
+    final meeting = ScheduleModel(
+      id: 'sync_cihuy_1',
+      title: 'Cihuy Design Review',
+      type: 'Meeting',
+      teamName: 'Cihuy Otomotif',
+      location: 'Discord',
+      date: now,
+      timeStart: '20:00',
+      timeEnd: '21:30',
+    );
+
+    await ScheduleRepository().addSchedule(meeting);
+
+    expect(
+      TeamTaskRepository().getMeetings('Cihuy Otomotif').any((m) => m.id == 'sync_cihuy_1'),
+      isTrue,
+    );
+    expect(
+      TeamTaskRepository().getMeetings('group-uuid-cihuy').any((m) => m.id == 'sync_cihuy_1'),
+      isTrue,
+    );
+    expect(
+      TeamTaskRepository().getMeetings('CHY01').any((m) => m.id == 'sync_cihuy_1'),
+      isTrue,
+    );
+    expect(
+      ScheduleRepository().schedulesNotifier.value.any((s) => s.id == 'sync_cihuy_1'),
+      isTrue,
+    );
   });
 
   testWidgets('MeetingFormPage (PopUpCreateMeeting) operates as a full page with AppBar, back navigation, and delete action', (WidgetTester tester) async {

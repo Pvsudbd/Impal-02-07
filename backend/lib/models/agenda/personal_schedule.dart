@@ -48,9 +48,11 @@ class PersonalSchedule extends Agenda {
 
     DateTime parseDate(dynamic raw) {
       if (raw == null) return DateTime.now();
-      if (raw is DateTime) return raw;
+      if (raw is DateTime) return raw.isUtc ? raw.toLocal() : raw;
       final str = raw.toString().trim();
-      return DateTime.tryParse(str) ?? DateTime.now();
+      final parsed = DateTime.tryParse(str);
+      if (parsed == null) return DateTime.now();
+      return parsed.isUtc ? parsed.toLocal() : parsed;
     }
 
     return PersonalSchedule(
@@ -73,11 +75,25 @@ class PersonalSchedule extends Agenda {
     String fmtDate(DateTime d) =>
         '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-    final catLower = category.toLowerCase();
-    final locLower = location.toLowerCase();
-    final resolvedType = (catLower == 'meeting' || locLower.contains('meet') || locLower.contains('zoom') || locLower.contains('team'))
-        ? 'Meeting'
-        : 'External';
+    final catLower = category.trim().toLowerCase();
+    final locTrimmed = location.trim();
+    final locLower = locTrimmed.toLowerCase();
+    final String resolvedType;
+    if (catLower == 'meeting') {
+      resolvedType = 'Meeting';
+    } else if (catLower == 'external') {
+      resolvedType = 'External';
+    } else {
+      resolvedType = (locLower.contains('meet') ||
+              locLower.contains('zoom') ||
+              locLower.contains('team'))
+          ? 'Meeting'
+          : 'External';
+    }
+    final isMeetingUrl = locTrimmed.startsWith('http') ||
+        locLower.contains('meet.google') ||
+        locLower.contains('zoom.us') ||
+        locLower.contains('discord');
 
     return {
       'id': agendaId,
@@ -94,6 +110,7 @@ class PersonalSchedule extends Agenda {
       'date': fmtDate(date),
       'category': category,
       'location': location,
+      if (isMeetingUrl) 'meetingUrl': locTrimmed,
       'notes': notes,
       'repeat': false,
     };

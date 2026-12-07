@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
 import 'team_member_model.dart';
 import 'team_model.dart';
+import 'team_task_repository.dart';
 
 /// Centralized repository for managing teams in the application.
 class TeamRepository {
@@ -91,6 +92,8 @@ class TeamRepository {
         // Selalu sinkronisasikan _teams dengan data milik akun yang sedang aktif
         _teams = fetched;
         teamsNotifier.value = List.unmodifiable(_teams);
+        TeamTaskRepository().fetchAllJoinedTeamMeetings();
+        TeamTaskRepository().fetchAllJoinedTeamTasks();
       }
     } catch (e) {
       debugPrint('[TEAM_REPO] fetchTeamsFromApi error: $e');
