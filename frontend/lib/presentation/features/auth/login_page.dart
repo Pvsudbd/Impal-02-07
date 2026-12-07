@@ -84,11 +84,17 @@ class _LoginState extends State<Login> {
       final token = result['token'] as String? ?? '';
       final user = result['user'] as Map<String, dynamic>? ?? {};
       final userName = user['name'] as String? ?? email;
+      final userId = (user['id_user'] ?? user['id'])?.toString().trim() ?? '';
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('is_logged_in', true);
       await prefs.setString('auth_token', token);
       await prefs.setString('auth_user', userName);
+      if (userId.isNotEmpty) {
+        await prefs.setString('auth_user_id', userId);
+      } else {
+        await prefs.remove('auth_user_id');
+      }
 
       if (!mounted) return;
 
@@ -147,8 +153,7 @@ class _LoginState extends State<Login> {
               AuthTextField(
                 label: 'Username or Email',
                 controller: _usernameController,
-                hintText: 'Enter your student ID or email',
-                prefixIcon: Icons.person_outline_rounded,
+                hintText: 'Enter student ID or email...',
                 textInputAction: TextInputAction.next,
                 errorText: _usernameError,
                 onTap: TopToast.dismiss,
@@ -157,8 +162,7 @@ class _LoginState extends State<Login> {
               AuthTextField(
                 label: 'Password',
                 controller: _passwordController,
-                hintText: 'Enter your password',
-                prefixIcon: Icons.lock_outline_rounded,
+                hintText: 'Enter password...',
                 isPassword: true,
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _handleSignIn(),

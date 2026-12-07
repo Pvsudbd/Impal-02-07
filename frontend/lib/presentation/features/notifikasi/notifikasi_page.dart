@@ -23,6 +23,7 @@ class _NotifikasiPageState extends State<NotifikasiPage> {
   void initState() {
     super.initState();
     _repo.addListener(_onRepoChanged);
+    _repo.init();
   }
 
   @override

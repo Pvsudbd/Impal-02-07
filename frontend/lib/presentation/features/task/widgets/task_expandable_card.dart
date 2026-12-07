@@ -2,7 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../../core/widgets/task_accordion_reveal.dart';
+import '../../../../core/widgets/task_card_tag_list.dart';
+import '../../../../core/widgets/task_card_title.dart';
+import '../../../../core/widgets/task_swipe_reveal_action.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
+import '../../profile/models/user_profile_model.dart';
+import '../../team/models/team_member_model.dart';
+import '../../team/models/team_repository.dart';
 import '../models/task_item_model.dart';
 
 /// Expandable Task Card based directly on the signature HomeTaskCard design.
@@ -20,6 +27,7 @@ class TaskExpandableCard extends StatefulWidget {
   final bool isInitiallyExpanded;
   final bool isLast;
   final VoidCallback? onToggleCompletion;
+  final bool enablePeekHint;
 
   const TaskExpandableCard({
     super.key,
@@ -28,31 +36,51 @@ class TaskExpandableCard extends StatefulWidget {
     this.isInitiallyExpanded = false,
     this.isLast = false,
     this.onToggleCompletion,
+    this.enablePeekHint = false,
   });
 
   @override
   State<TaskExpandableCard> createState() => _TaskExpandableCardState();
 }
 
-class _TaskExpandableCardState extends State<TaskExpandableCard> {
-  late bool _isExpanded;
-
+class _TaskExpandableCardState extends State<TaskExpandableCard>
+    with
+        SingleTickerProviderStateMixin,
+        OneAtATimeAccordionMixin<TaskExpandableCard> {
   @override
   void initState() {
     super.initState();
-    _isExpanded = widget.isInitiallyExpanded;
+    initAccordion(initiallyExpanded: widget.isInitiallyExpanded);
   }
 
-  void _toggleExpanded() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-    });
+  @override
+  void dispose() {
+    disposeAccordion();
+    super.dispose();
+  }
+
+  bool _shouldShowDeleteRestrictionNotice(TaskItemModel task) {
+    if (!task.isTeamTask || task.warningNotice.trim().isEmpty) return false;
+    final team = TeamRepository().resolveTeamForTask(
+      teamName: task.effectiveTeamName,
+      course: task.course,
+      title: task.title,
+    );
+    if (team == null) return false;
+    final profile = UserProfileRepository().profile;
+    final canDelete = TeamRepository().hasTeamPermission(
+      team,
+      TeamPermissionKeys.tasksDelete,
+      userName: profile.fullName,
+      email: profile.email,
+      fullName: profile.fullName,
+    );
+    return !canDelete;
   }
 
   @override
   Widget build(BuildContext context) {
     final task = widget.task;
-    final disableMotion = MediaQuery.disableAnimationsOf(context);
 
     final isGroup = task.isTeamTask;
     final double? effectiveProgress = !isGroup && task.progressPercent != null
@@ -60,281 +88,212 @@ class _TaskExpandableCardState extends State<TaskExpandableCard> {
         : null;
     final isUrgent = task.priority == TaskPriorityLevel.high;
 
-    final cardContent = RepaintBoundary(
-      child: AnimatedContainer(
-        width: double.infinity,
-        duration: disableMotion ? Duration.zero : const Duration(milliseconds: 260),
-        curve: Curves.easeInOutCubic,
-        margin: EdgeInsets.only(bottom: widget.isLast ? 0 : 10),
-        decoration: BoxDecoration(
-          color: task.isCompleted ? const Color(0xFF252932) : AppColors.bgCard,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: task.isCompleted
-                ? const Color(0xFF383E4C)
-                : (_isExpanded ? AppColors.borderMedium : AppColors.borderSubtle),
-            width: _isExpanded ? 1.0 : 0.8,
-          ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x33000000),
-              blurRadius: 10,
-              offset: Offset(0, 3),
-            ),
-          ],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: _toggleExpanded,
-          splashColor: Colors.transparent,
-          highlightColor: Colors.white.withValues(alpha: 0.04),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final cardBody = Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: toggleAccordion,
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                // 1. COLLAPSED VIEW (Exact HomeTaskCard Structure)
-                Stack(
-                  clipBehavior: Clip.none,
+                // 1. COLLAPSED VIEW (Header Row keeps badges pinned right with guaranteed spacing)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    // Ensure the Stack spans the full width of the card container
-                    const SizedBox(width: double.infinity),
-
-                    // Left Column: Title, Subtitle, Team members, Deadline, Tags
-                    Padding(
-                      padding: const EdgeInsets.only(right: 104),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          // Title
-                          Text(
-                            task.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: task.isCompleted
-                                  ? const Color(0xFF7E8696)
-                                  : Colors.white,
-                              decoration: task.isCompleted
-                                  ? TextDecoration.lineThrough
-                                  : null,
-                              decorationColor: const Color(0xFF7E8696),
-                              fontSize: 15,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-
-                          // Subtitle directly under title:
-                          // For team tasks on Task Page, show team name (without profile avatars); for personal tasks, show subtitle
-                          if (isGroup) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              task.effectiveTeamName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: task.isCompleted
-                                    ? const Color(0xFF7E8696)
-                                    : AppColors.textMuted,
-                                fontSize: 11.5,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ] else if (task.subtitle != null &&
-                              task.subtitle!.isNotEmpty &&
-                              task.subtitle!.trim().toLowerCase() != 'team members') ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              task.subtitle!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: task.isCompleted
-                                    ? const Color(0xFF7E8696)
-                                    : AppColors.textMuted,
-                                fontSize: 11.5,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-
-                          // Linear progress bar for non-group tasks (if specified)
-                          if (!isGroup && effectiveProgress != null) ...[
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text(
-                                  'Progress',
-                                  style: TextStyle(
-                                    color: AppColors.textMuted,
-                                    fontSize: 11,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                Text(
-                                  '${(effectiveProgress * 100).toInt()}%',
-                                  style: TextStyle(
-                                    color: isUrgent
-                                        ? const Color(0xFFFF826E)
-                                        : const Color(0xFF55E6C1),
-                                    fontSize: 11,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w700,
-                                    fontFeatures: const [FontFeature.tabularFigures()],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: LinearProgressIndicator(
-                                value: effectiveProgress,
-                                minHeight: 4,
-                                backgroundColor: const Color(0xFF232834),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  isUrgent
-                                      ? const Color(0xFFFF826E)
-                                      : const Color(0xFF55E6C1),
-                                ),
-                              ),
-                            ),
-                          ],
-
-                          const SizedBox(height: 6),
-
-                          // Deadline info with circular clock icon
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 14,
-                                height: 14,
-                                decoration: BoxDecoration(
-                                  color: task.isCompleted
-                                      ? const Color(0xFF363C48)
-                                      : const Color(0xFFFF826E),
-                                  shape: BoxShape.circle,
-                                ),
-                                alignment: Alignment.center,
-                                child: Icon(
-                                  task.isCompleted
-                                      ? Icons.check_rounded
-                                      : Icons.access_time_filled_rounded,
-                                  size: 9.5,
-                                  color: task.isCompleted
-                                      ? const Color(0xFF8E95A5)
-                                      : Colors.white,
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  task.formattedDeadline,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: task.isCompleted
-                                        ? const Color(0xFF7E8696)
-                                        : AppColors.textMuted,
-                                    fontSize: 11,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w500,
-                                    fontFeatures: const [FontFeature.tabularFigures()],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: 8),
-
-                          // Tags Row
-                          if (task.tags.isNotEmpty)
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: task.tags.map(_buildTag).toList(),
-                            ),
-                        ],
+                    Expanded(
+                      child: TaskCardTitle(
+                        title: task.title,
+                        teamName: task.effectiveTeamName,
+                        isTeamTask: isGroup,
+                        isCompleted: task.isCompleted,
                       ),
                     ),
-
-                    // Top-right Badges (Priority pill + Duration pill)
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (!task.isAlertEnabled) ...[
-                            const Icon(
-                              Icons.notifications_off_outlined,
-                              size: 13,
-                              color: AppColors.textMuted,
-                            ),
-                            const SizedBox(width: 4),
-                          ],
-                          _buildPriorityBadge(task.priority),
+                    const SizedBox(width: 10),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!task.isAlertEnabled) ...[
+                          const Icon(
+                            Icons.notifications_off_outlined,
+                            size: 13,
+                            color: AppColors.textMuted,
+                          ),
                           const SizedBox(width: 4),
-                          _buildDurationBadge(task),
                         ],
+                        _buildPriorityBadge(task.priority),
+                        const SizedBox(width: 4),
+                        _buildDurationBadge(task),
+                      ],
+                    ),
+                  ],
+                ),
+
+                // Subtitle directly under title (personal/college non-team tasks only;
+                // team name is displayed inline beside the title)
+                if (!isGroup &&
+                    task.subtitle != null &&
+                    task.subtitle!.isNotEmpty &&
+                    task.subtitle!.trim().toLowerCase() != 'team members') ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    task.subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: task.isCompleted
+                          ? const Color(0xFF7E8696)
+                          : AppColors.textMuted,
+                      fontSize: 11.5,
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+
+                // Linear progress bar for non-group tasks (if specified)
+                if (!isGroup && effectiveProgress != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Progress',
+                        style: TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 11,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        '${(effectiveProgress * 100).toInt()}%',
+                        style: TextStyle(
+                          color: isUrgent
+                              ? const Color(0xFFFF826E)
+                              : const Color(0xFF55E6C1),
+                          fontSize: 11,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: effectiveProgress,
+                      minHeight: 4,
+                      backgroundColor: const Color(0xFF232834),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        isUrgent
+                            ? const Color(0xFFFF826E)
+                            : const Color(0xFF55E6C1),
+                      ),
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 6),
+
+                // Deadline info with circular clock icon
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        color: task.isCompleted
+                            ? const Color(0xFF363C48)
+                            : const Color(0xFFFF826E),
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        task.isCompleted
+                            ? Icons.check_rounded
+                            : Icons.access_time_filled_rounded,
+                        size: 9.5,
+                        color: task.isCompleted
+                            ? const Color(0xFF8E95A5)
+                            : Colors.white,
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        task.formattedDeadline,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: task.isCompleted
+                              ? const Color(0xFF7E8696)
+                              : AppColors.textMuted,
+                          fontSize: 11,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w500,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                   ],
                 ),
 
-                // 2. EXPANDED DETAIL SECTION ("card nya memanjang")
-                AnimatedCrossFade(
-                  duration: disableMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 260),
-                  crossFadeState: _isExpanded
-                      ? CrossFadeState.showSecond
-                      : CrossFadeState.showFirst,
-                  firstChild: const SizedBox(width: double.infinity, height: 0),
-                  secondChild: Padding(
+                // Tags Row spans full card width below the header info
+                if (task.tags.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  TaskCardTagList(
+                    itemCount: task.tags.length,
+                    isExpanded: isAccordionExpanded,
+                    isMuted: task.isCompleted,
+                    itemBuilder: (_, index) => _buildTag(task.tags[index]),
+                  ),
+                ],
+
+                // 2. EXPANDED DETAIL SECTION (One-at-a-Time smooth glide, lazy-built)
+                TaskAccordionReveal(
+                  animation: accordionAnimation,
+                  builder: (context) => Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Section 1: Group Member
-                        Text(
-                          'Group Member',
-                          style: TextStyle(
-                            color: AppColors.textWhite,
-                            fontSize: context.rFont(12, min: 11, max: 14),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.20,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        for (final member in task.groupMembers)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 2),
-                            child: Text(
-                              '• $member',
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: context.rFont(13, min: 11, max: 15),
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w400,
-                                height: 1.25,
-                              ),
+                        // Section 1: Group Member (only when members exist)
+                        if (task.groupMembers.isNotEmpty) ...[
+                          Text(
+                            'Group Member',
+                            style: TextStyle(
+                              color: AppColors.textWhite,
+                              fontSize: context.rFont(12, min: 11, max: 14),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.20,
                             ),
                           ),
-
-                        const SizedBox(height: 12),
+                          const SizedBox(height: 6),
+                          for (final member in task.groupMembers)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 2),
+                              child: Text(
+                                '• $member',
+                                style: TextStyle(
+                                  color: AppColors.textMuted,
+                                  fontSize: context.rFont(13, min: 11, max: 15),
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w400,
+                                  height: 1.25,
+                                ),
+                              ),
+                            ),
+                          const SizedBox(height: 12),
+                        ],
 
                         // Section 2: Course (Only visible for college tasks)
                         if (task.isCollegeTask && task.course.trim().isNotEmpty) ...[
@@ -356,6 +315,59 @@ class _TaskExpandableCardState extends State<TaskExpandableCard> {
                               fontFamily: 'Inter',
                               fontWeight: FontWeight.w400,
                               height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+
+                        // Section 2b: Grading Rubric Component (if linked)
+                        if (task.isCollegeTask &&
+                            task.rubricComponentName != null &&
+                            task.rubricComponentName!.trim().isNotEmpty) ...[
+                          Text(
+                            'Rubric Component',
+                            style: TextStyle(
+                              color: AppColors.textWhite,
+                              fontSize: context.rFont(12, min: 11, max: 14),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${task.rubricComponentName}'
+                            '${task.gradeWeightPercent != null ? ' (${task.gradeWeightPercent}%)' : ''}',
+                            style: TextStyle(
+                              color: const Color(0xFF6EE7B7),
+                              fontSize: context.rFont(13, min: 11, max: 15),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+
+                        // Section 2c: Notes / Description (if populated)
+                        if (task.notes.trim().isNotEmpty) ...[
+                          Text(
+                            'Notes',
+                            style: TextStyle(
+                              color: AppColors.textWhite,
+                              fontSize: context.rFont(12, min: 11, max: 14),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            task.notes.trim(),
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: context.rFont(12.5, min: 11, max: 14.5),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w400,
+                              height: 1.35,
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -399,7 +411,10 @@ class _TaskExpandableCardState extends State<TaskExpandableCard> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Row(
+                        Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 2,
                           children: [
                             Text(
                               task.centroidDefuzzification,
@@ -411,7 +426,6 @@ class _TaskExpandableCardState extends State<TaskExpandableCard> {
                                 fontFeatures: const [FontFeature.tabularFigures()],
                               ),
                             ),
-                            const SizedBox(width: 8),
                             Text(
                               task.centroidScale,
                               style: TextStyle(
@@ -424,29 +438,31 @@ class _TaskExpandableCardState extends State<TaskExpandableCard> {
                           ],
                         ),
 
-                        const SizedBox(height: 12),
-
-                        // Section 5: Notice / Warning
-                        Text(
-                          task.warningNotice,
-                          style: TextStyle(
-                            color: const Color(0xFFEB6161),
-                            fontSize: context.rFont(12.5, min: 11, max: 14),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w400,
-                            height: 1.2,
+                        // Section 5: Notice / Warning (only for team tasks user cannot delete)
+                        if (_shouldShowDeleteRestrictionNotice(task)) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            task.warningNotice,
+                            style: TextStyle(
+                              color: const Color(0xFFEB6161),
+                              fontSize: context.rFont(12.5, min: 11, max: 14),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w400,
+                              height: 1.2,
+                            ),
                           ),
-                        ),
+                        ],
 
-                        const SizedBox(height: 14),
+                        if (widget.onEdit != null) ...[
+                          const SizedBox(height: 14),
 
-                        // Section 6: Action Button "Edit"
-                        SizedBox(
-                          width: double.infinity,
-                          height: 46,
-                          child: ElevatedButton(
-                            key: ValueKey('edit_task_button_${task.id}'),
-                            onPressed: widget.onEdit,
+                          // Section 6: Action Button "Edit"
+                          SizedBox(
+                            width: double.infinity,
+                            height: 46,
+                            child: ElevatedButton(
+                              key: ValueKey('edit_task_button_${task.id}'),
+                              onPressed: widget.onEdit,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: task.isCompleted
                                   ? const Color(0xFF363C48)
@@ -460,19 +476,20 @@ class _TaskExpandableCardState extends State<TaskExpandableCard> {
                               ),
                               padding: const EdgeInsets.symmetric(vertical: 12),
                             ),
-                            child: Text(
-                              'Edit',
-                              style: TextStyle(
-                                color: task.isCompleted
-                                    ? const Color(0xFF8E95A5)
-                                    : Colors.white,
-                                fontSize: context.rFont(15, min: 13, max: 17),
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w700,
+                              child: Text(
+                                'Edit',
+                                style: TextStyle(
+                                  color: task.isCompleted
+                                      ? const Color(0xFF8E95A5)
+                                      : Colors.white,
+                                  fontSize: context.rFont(15, min: 13, max: 17),
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -481,6 +498,46 @@ class _TaskExpandableCardState extends State<TaskExpandableCard> {
             ),
           ),
         ),
+      );
+
+    final cardContent = RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: accordionAnimation,
+        child: cardBody,
+        builder: (context, cachedChild) {
+          final p = accordionAnimation.value.clamp(0.0, 1.0);
+          final baseBg =
+              task.isCompleted ? const Color(0xFF252932) : AppColors.bgCard;
+          final openBg = task.isCompleted
+              ? const Color(0xFF2B303C)
+              : const Color(0xFF373E4F);
+          final baseBorder =
+              task.isCompleted ? const Color(0xFF383E4C) : AppColors.borderSubtle;
+          final openBorder =
+              task.isCompleted ? const Color(0xFF474E60) : AppColors.borderMedium;
+
+          return Container(
+            width: double.infinity,
+            margin: EdgeInsets.only(bottom: widget.isLast ? 0 : 10),
+            decoration: BoxDecoration(
+              color: Color.lerp(baseBg, openBg, p),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: Color.lerp(baseBorder, openBorder, p)!,
+                width: 1.0,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.2 + 0.12 * p),
+                  blurRadius: 10 + 4 * p,
+                  offset: Offset(0, 3 + 2 * p),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: cachedChild,
+          );
+        },
       ),
     );
 
@@ -488,61 +545,20 @@ class _TaskExpandableCardState extends State<TaskExpandableCard> {
       return cardContent;
     }
 
-    return Dismissible(
-      key: ValueKey('task_dismiss_${task.id.isNotEmpty ? task.id : task.title}'),
-      direction: DismissDirection.endToStart,
-      confirmDismiss: (_) async {
-        if (task.isTeamTask) {
-          HapticFeedback.vibrate();
-          PopUpPemberitahuan.teamProjectWarning(context);
-          return false;
-        }
-        widget.onToggleCompletion?.call();
-        return false;
+    return TaskSwipeRevealAction(
+      key: ValueKey('task_swipe_${task.id.isNotEmpty ? task.id : task.title}'),
+      taskTitle: task.title,
+      enabled: true,
+      isCompleted: task.isCompleted,
+      isActionLocked: task.isTeamTask && !task.id.startsWith('team_task_'),
+      enablePeekHint: widget.enablePeekHint,
+      margin: EdgeInsets.only(bottom: widget.isLast ? 0 : 10),
+      onEdit: widget.onEdit,
+      onDone: widget.onToggleCompletion,
+      onLockedAttempt: () {
+        HapticFeedback.vibrate();
+        PopUpPemberitahuan.teamProjectWarning(context);
       },
-      background: Container(
-        margin: EdgeInsets.only(bottom: widget.isLast ? 0 : 10),
-        alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
-        decoration: BoxDecoration(
-          color: task.isCompleted
-              ? const Color(0xFF5B93FF).withValues(alpha: 0.18)
-              : const Color(0xFF10B981).withValues(alpha: 0.18),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: task.isCompleted
-                ? const Color(0xFF5B93FF).withValues(alpha: 0.4)
-                : const Color(0xFF10B981).withValues(alpha: 0.4),
-            width: 1,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              task.isCompleted ? 'Reopen' : 'Completed',
-              style: TextStyle(
-                color: task.isCompleted
-                    ? const Color(0xFF5B93FF)
-                    : const Color(0xFF10B981),
-                fontSize: 13,
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(
-              task.isCompleted
-                  ? Icons.refresh_rounded
-                  : Icons.check_circle_rounded,
-              color: task.isCompleted
-                  ? const Color(0xFF5B93FF)
-                  : const Color(0xFF10B981),
-              size: 22,
-            ),
-          ],
-        ),
-      ),
       child: cardContent,
     );
   }
@@ -566,6 +582,8 @@ class _TaskExpandableCardState extends State<TaskExpandableCard> {
       ),
       child: Text(
         tag.label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: textColor,
           fontSize: 10.5,

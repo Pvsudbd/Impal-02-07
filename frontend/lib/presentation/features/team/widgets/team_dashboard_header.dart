@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
-import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../notifikasi/widgets/notification_bell_button.dart';
 import '../../profile/profile_page.dart';
+import '../models/team_member_model.dart';
 
 /// Top header and team info bar for the team dashboard screen.
 class TeamDashboardHeader extends StatelessWidget {
@@ -12,9 +11,11 @@ class TeamDashboardHeader extends StatelessWidget {
   final String teamName;
   final String teamCode;
   final List<Color> memberColors;
+  final List<TeamMemberModel> members;
   final bool showBackButton;
   final VoidCallback? onBack;
   final VoidCallback? onMembersTap;
+  final VoidCallback? onGroupTap;
 
   const TeamDashboardHeader({
     super.key,
@@ -22,9 +23,11 @@ class TeamDashboardHeader extends StatelessWidget {
     required this.teamName,
     required this.teamCode,
     required this.memberColors,
+    this.members = const [],
     this.showBackButton = true,
     this.onBack,
     this.onMembersTap,
+    this.onGroupTap,
   });
 
   String _getUserInitials(String name) {
@@ -36,226 +39,223 @@ class TeamDashboardHeader extends StatelessWidget {
     return name.substring(0, name.length >= 2 ? 2 : 1).toUpperCase();
   }
 
-  Future<void> _copyTeamCode(BuildContext context) async {
-    HapticFeedback.lightImpact();
-    PopUpPemberitahuan.codeCopied(context, code: teamCode);
-    try {
-      await Clipboard.setData(ClipboardData(text: teamCode));
-    } catch (_) {}
-  }
-
   @override
   Widget build(BuildContext context) {
     final initials = _getUserInitials(userName);
+    const double avatarSize = 22;
+    const double avatarStep = 16;
+    const int maxVisibleAvatars = 5;
+    final totalMembers = members.isNotEmpty ? members.length : memberColors.length;
+    final visibleCount = totalMembers > maxVisibleAvatars
+        ? maxVisibleAvatars
+        : totalMembers;
+    final extraCount = totalMembers - visibleCount;
+    final avatarsWidth = visibleCount == 0
+        ? 0.0
+        : avatarSize + (visibleCount - 1) * avatarStep;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // 1. Top greeting bar
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: Row(
-                children: [
-                  if (showBackButton) ...[
-                    Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: onBack ?? () => Navigator.of(context).maybePop(),
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              if (showBackButton) ...[
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: onBack ?? () => Navigator.of(context).maybePop(),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: AppColors.bgCard,
                         borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          width: 38,
-                          height: 38,
-                          decoration: BoxDecoration(
-                            color: AppColors.bgCard,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: AppColors.borderSubtle, width: 1),
-                          ),
-                          child: const Center(
-                            child: Icon(
-                              Icons.arrow_back_ios_new_rounded,
-                              color: Colors.white,
-                              size: 16,
-                            ),
-                          ),
+                        border: Border.all(color: AppColors.borderSubtle, width: 1),
+                      ),
+                      child: const Center(
+                        child: Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          color: Colors.white,
+                          size: 16,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'Hi $userName',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: context.rFont(22, min: 18, max: 24),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                            height: 1.2,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          'Team Dashboard',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.primaryAccent,
-                            fontSize: context.rFont(12.5, min: 11, max: 14),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: 0.15,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            // Notification Bell Button (placed to the left of the profile avatar)
-            const NotificationBellButton(),
-            const SizedBox(width: 10),
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => ProfilePage(userName: userName),
-                    ),
-                  );
-                },
-                child: Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: AppColors.bgCard,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.borderSubtle, width: 1),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    initials,
-                    style: const TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 13.5,
-                      fontFamily: 'Inter',
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.2,
-                    ),
                   ),
                 ),
-              ),
-            ),
-          ],
-        ),
-
-        const SizedBox(height: 16),
-
-        // 2. Team Info Bar (Name, Overlapping Avatars, Copy Code)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
+                const SizedBox(width: 12),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      teamName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: context.rFont(20, min: 17, max: 22),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.04,
+                    InkWell(
+                      key: const ValueKey('team_dashboard_header_group_btn'),
+                      onTap: onGroupTap,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              teamName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: context.rFont(22, min: 18, max: 26),
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                          ),
+                          if (onGroupTap != null) ...[
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: AppColors.textMuted,
+                              size: context.rIcon(20),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    // Overlapping avatar circles with person silhouettes (tap to open members modal)
-                    GestureDetector(
-                      onTap: onMembersTap,
-                      behavior: HitTestBehavior.opaque,
-                      child: SizedBox(
-                        height: 28,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            for (int i = 0; i < memberColors.length; i++)
-                              Positioned(
-                                left: i * 20.0,
-                                child: _buildAvatarCircle(memberColors[i], size: 28),
+                    SizedBox(height: context.rSpacing(3)),
+                    Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        // Invisible subtitle sizer matching HomeHeader's exact line height
+                        SizedBox(
+                          width: double.infinity,
+                          child: IgnorePointer(
+                            child: Opacity(
+                              opacity: 0,
+                              child: Text(
+                                'Team',
+                                style: TextStyle(
+                                  color: AppColors.primaryAccent,
+                                  fontSize: context.rFont(12.5, min: 11, max: 14),
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.15,
+                                ),
                               ),
-                          ],
+                            ),
+                          ),
                         ),
-                      ),
+                        if (visibleCount > 0)
+                          Positioned.fill(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: OverflowBox(
+                                minHeight: avatarSize,
+                                maxHeight: avatarSize,
+                                alignment: Alignment.centerLeft,
+                                child: GestureDetector(
+                                  onTap: onMembersTap,
+                                  behavior: HitTestBehavior.opaque,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      SizedBox(
+                                        width: avatarsWidth,
+                                        height: avatarSize,
+                                        child: Stack(
+                                          clipBehavior: Clip.none,
+                                          children: [
+                                            for (int i = 0; i < visibleCount; i++)
+                                              Positioned(
+                                                left: i * avatarStep,
+                                                child: _buildAvatarCircle(
+                                                  i < members.length
+                                                      ? members[i].avatarColor
+                                                      : memberColors[i],
+                                                  initials: i < members.length
+                                                      ? members[i].initials
+                                                      : null,
+                                                  size: avatarSize,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (extraCount > 0) ...[
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '+$extraCount',
+                                          style: const TextStyle(
+                                            color: AppColors.textMuted,
+                                            fontSize: 11,
+                                            fontFamily: 'Inter',
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 14),
-
-              // Team Code Button (Tap to copy + show notification)
-              GestureDetector(
-                key: const ValueKey('team_dashboard_copy_code_button'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _copyTeamCode(context),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: AppColors.bgPrimary,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: AppColors.primary,
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.copy_rounded,
-                        color: AppColors.primary,
-                        size: 13,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        teamCode,
-                        style: const TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 12,
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ],
-                  ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        const NotificationBellButton(),
+        const SizedBox(width: 10),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ProfilePage(userName: userName),
+                ),
+              );
+            },
+            child: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: AppColors.bgCard,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.borderSubtle, width: 1),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                initials,
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 13.5,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.2,
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildAvatarCircle(Color bgColor, {double size = 28}) {
+  Widget _buildAvatarCircle(
+    Color bgColor, {
+    String? initials,
+    double size = 22,
+  }) {
     return Container(
       width: size,
       height: size,
@@ -264,15 +264,26 @@ class TeamDashboardHeader extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(
           color: AppColors.bgPrimary,
-          width: 2,
+          width: 1.5,
         ),
       ),
       child: Center(
-        child: Icon(
-          Icons.person,
-          size: size * 0.60,
-          color: Colors.white.withValues(alpha: 0.95),
-        ),
+        child: initials != null && initials.isNotEmpty
+            ? Text(
+                initials,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: size * 0.38,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w800,
+                  height: 1.0,
+                ),
+              )
+            : Icon(
+                Icons.person,
+                size: size * 0.60,
+                color: Colors.white.withValues(alpha: 0.95),
+              ),
       ),
     );
   }

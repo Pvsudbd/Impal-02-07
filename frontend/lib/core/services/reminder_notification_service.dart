@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'auth_session_cache.dart';
 
 import '../../presentation/features/notifikasi/models/notification_model.dart';
 import '../../presentation/features/notifikasi/models/notification_repository.dart';
@@ -28,6 +29,12 @@ class ReminderNotificationService {
   static const String _dedupStorageKey = 'triggered_reminder_keys_v1';
   static const String _channelId = 'impal_reminders';
   static const String _channelName = 'IMPAL Reminders & Schedule';
+  static final RegExp _hDayRegex = RegExp(r'^h-(\d+)\s*$');
+  static final RegExp _numRegex = RegExp(r'(\d+)');
+  static final RegExp _shortHourRegex = RegExp(r'\d+\s*h\b');
+  static final RegExp _shortMinRegex = RegExp(r'\d+\s*m\b');
+  static final RegExp _clockRegex = RegExp(r'(\d{1,2}):(\d{2})');
+  static final RegExp _parenRegex = RegExp(r'\(.*?\)');
 
   final FlutterLocalNotificationsPlugin _localPlugin =
       FlutterLocalNotificationsPlugin();
@@ -69,8 +76,13 @@ class ReminderNotificationService {
     await evaluateNow();
   }
 
+  Timer? _debounceTimer;
+
   void _onSourceChanged() {
-    evaluateNow();
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(milliseconds: 500), () {
+      evaluateNow();
+    });
   }
 
   Future<void> _initLocalPlugin() async {
@@ -90,7 +102,9 @@ class ReminderNotificationService {
       await _localPlugin.initialize(initSettings);
       _pluginReady = true;
     } catch (e) {
-      debugPrint('[REMINDER_SERVICE] Local notification init skipped: $e');
+      if (kDebugMode) {
+        debugPrint('[REMINDER_SERVICE] Local notification init skipped: $e');
+      }
       _pluginReady = false;
     }
   }
@@ -150,7 +164,7 @@ class ReminderNotificationService {
       return Duration.zero;
     }
 
-    final hDayMatch = RegExp(r'^h-(\d+)\s*$').firstMatch(low);
+    final hDayMatch = _hDayRegex.firstMatch(low);
     if (hDayMatch != null) {
       final days = int.tryParse(hDayMatch.group(1)!) ?? 0;
       return Duration(days: days);
@@ -161,24 +175,28 @@ class ReminderNotificationService {
       return const Duration(hours: 24);
     }
 
-    final numMatch = RegExp(r'(\d+)').firstMatch(low);
+    final numMatch = _numRegex.firstMatch(low);
     final value = int.tryParse(numMatch?.group(1) ?? '');
     if (value == null) return null;
 
     if (low.contains('day') || low.contains('hari')) {
       return Duration(days: value);
     }
-    if (low.contains('hour') || low.contains('jam') || RegExp(r'\d+\s*h\b').hasMatch(low)) {
+    if (low.contains('hour') ||
+        low.contains('jam') ||
+        _shortHourRegex.hasMatch(low)) {
       return Duration(hours: value);
     }
-    if (low.contains('min') || low.contains('menit') || RegExp(r'\d+\s*m\b').hasMatch(low)) {
+    if (low.contains('min') ||
+        low.contains('menit') ||
+        _shortMinRegex.hasMatch(low)) {
       return Duration(minutes: value);
     }
     return null;
   }
 
   static TimeOfDay _parseClock(String raw, {TimeOfDay fallback = const TimeOfDay(hour: 7, minute: 0)}) {
-    final match = RegExp(r'(\d{1,2}):(\d{2})').firstMatch(raw);
+    final match = _clockRegex.firstMatch(raw);
     if (match != null) {
       final h = (int.tryParse(match.group(1)!) ?? fallback.hour).clamp(0, 23);
       final m = (int.tryParse(match.group(2)!) ?? fallback.minute).clamp(0, 59);
@@ -188,7 +206,7 @@ class ReminderNotificationService {
   }
 
   static String _cleanTimingName(String raw) {
-    final cleaned = raw.replaceAll(RegExp(r'\(.*?\)'), '').trim();
+    final cleaned = raw.replaceAll(_parenRegex, '').trim();
     return cleaned.isEmpty ? raw : cleaned;
   }
 
@@ -199,56 +217,64 @@ class ReminderNotificationService {
     return !now.isBefore(triggerAt) && !now.isAfter(windowEnd);
   }
 
+  bool _keysDirty = false;
+
   Future<void> evaluateNow([DateTime? customNow]) async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+    final token = await AuthSessionCache.instance.getToken();
     if (token == null || token.isEmpty) return;
 
     final now = customNow ?? DateTime.now();
     final profile = UserProfileRepository().profile;
 
-    // 1. Personal Task Deadlines
-    if (profile.taskDeadlineAlerts.enabled) {
-      for (final task in TaskRepository().tasks) {
-        if (task.isCompleted || !task.isAlertEnabled) continue;
-        await _evaluateTaskDeadline(task, profile.taskDeadlineAlerts, profile, now);
-      }
-    }
-
-    // 2. Lecture, External & Team Meeting Schedules
-    final seenScheduleIds = <String>{};
-    final allSchedules = <ScheduleModel>[
-      ...ScheduleRepository().schedulesNotifier.value,
-      ...TeamTaskRepository().allMeetings,
-    ];
-    for (final sch in allSchedules) {
-      if (!seenScheduleIds.add(sch.id) || !sch.isAlertEnabled) continue;
-
-      final isTeamMeeting = sch.type.toLowerCase() == 'meeting' ||
-          (sch.teamName != null && sch.teamName!.trim().isNotEmpty);
-      final isLecture = sch.type.toLowerCase() == 'lecture';
-
-      final config = isTeamMeeting
-          ? profile.teamMeetingAlerts
-          : (isLecture ? profile.lectureScheduleAlerts : profile.externalScheduleAlerts);
-      if (!config.enabled) continue;
-
-      await _evaluateSchedule(sch, config, profile, now, isTeamMeeting: isTeamMeeting);
-    }
-
-    // 3. Team Tasks
-    if (profile.teamTaskAlerts.enabled) {
-      for (final teamTask in TeamTaskRepository().allTasks) {
-        if (teamTask.isDone || !teamTask.isAlertEnabled || teamTask.deadline == null) {
-          continue;
+    try {
+      // 1. Personal Task Deadlines
+      if (profile.taskDeadlineAlerts.enabled) {
+        for (final task in TaskRepository().tasks) {
+          if (task.isCompleted || !task.isAlertEnabled) continue;
+          await _evaluateTaskDeadline(task, profile.taskDeadlineAlerts, profile, now);
         }
-        await _evaluateTeamTask(teamTask, profile.teamTaskAlerts, profile, now);
       }
-    }
 
-    // 4. Daily Morning Briefing
-    if (profile.isDailyBriefingEnabled && profile.dailyBriefingTopics.isNotEmpty) {
-      await _evaluateDailyBriefing(profile, now, allSchedules);
+      // 2. Lecture, External & Team Meeting Schedules
+      final seenScheduleIds = <String>{};
+      final allSchedules = <ScheduleModel>[
+        ...ScheduleRepository().schedulesNotifier.value,
+        ...TeamTaskRepository().allMeetings,
+      ];
+      for (final sch in allSchedules) {
+        if (!seenScheduleIds.add(sch.id) || !sch.isAlertEnabled) continue;
+
+        final isTeamMeeting = sch.type.toLowerCase() == 'meeting' ||
+            (sch.teamName != null && sch.teamName!.trim().isNotEmpty);
+        final isLecture = sch.type.toLowerCase() == 'lecture';
+
+        final config = isTeamMeeting
+            ? profile.teamMeetingAlerts
+            : (isLecture ? profile.lectureScheduleAlerts : profile.externalScheduleAlerts);
+        if (!config.enabled) continue;
+
+        await _evaluateSchedule(sch, config, profile, now, isTeamMeeting: isTeamMeeting);
+      }
+
+      // 3. Team Tasks
+      if (profile.teamTaskAlerts.enabled) {
+        for (final teamTask in TeamTaskRepository().allTasks) {
+          if (teamTask.isDone || !teamTask.isAlertEnabled || teamTask.deadline == null) {
+            continue;
+          }
+          await _evaluateTeamTask(teamTask, profile.teamTaskAlerts, profile, now);
+        }
+      }
+
+      // 4. Daily Morning Briefing
+      if (profile.isDailyBriefingEnabled && profile.dailyBriefingTopics.isNotEmpty) {
+        await _evaluateDailyBriefing(profile, now, allSchedules);
+      }
+    } finally {
+      if (_keysDirty) {
+        _keysDirty = false;
+        await _saveTriggeredKeys();
+      }
     }
   }
 
@@ -492,7 +518,7 @@ class ReminderNotificationService {
     required DateTime now,
   }) async {
     _triggeredKeys.add(dedupKey);
-    await _saveTriggeredKeys();
+    _keysDirty = true;
 
     final accent = NotificationModel.accentColorFor(category);
     final model = NotificationModel(
@@ -564,7 +590,9 @@ class ReminderNotificationService {
       );
       await _localPlugin.show(id, title, body, details);
     } catch (e) {
-      debugPrint('[REMINDER_SERVICE] _showOsNotification error: $e');
+      if (kDebugMode) {
+        debugPrint('[REMINDER_SERVICE] _showOsNotification error: $e');
+      }
     }
   }
 }

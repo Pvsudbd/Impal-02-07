@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import '../../../../data/local/isar_service.dart';
 import '../../smart_system/models/course_rubric_repository.dart';
 import 'tag_model.dart';
@@ -38,7 +39,10 @@ class TaskTagRepository extends ChangeNotifier {
   }
 
   static const String _storageKey = 'saved_task_tags_v1';
+  static const Duration _fetchTtl = Duration(seconds: 45);
   static const _uuid = Uuid();
+  Future<void>? _inFlightFetch;
+  DateTime? _lastFetchedAt;
 
   static const Set<String> _reservedRootLabels = {
     'all',
@@ -81,14 +85,108 @@ class TaskTagRepository extends ChangeNotifier {
   ];
 
   late List<CustomTagModel> _tags;
+  final Map<String, List<CustomTagModel>> _teamTags = {};
   bool _initialized = false;
 
   List<CustomTagModel> get tags => List.unmodifiable(_tags);
 
-  Future<String?> _getToken() async {
+  static String _normTeamKey(String teamCodeOrId) =>
+      teamCodeOrId.trim().toLowerCase();
+
+  List<CustomTagModel> getTeamTags(String teamCodeOrId) {
+    final key = _normTeamKey(teamCodeOrId);
+    if (key.isEmpty) return List.unmodifiable(_tags);
+    final list = _teamTags[key];
+    if (list == null) {
+      initTeamTags(teamCodeOrId);
+      return const [];
+    }
+    return List.unmodifiable(list);
+  }
+
+  Future<void> initTeamTags(String teamCodeOrId) async {
+    final key = _normTeamKey(teamCodeOrId);
+    if (key.isEmpty || _teamTags.containsKey(key)) return;
+    _teamTags[key] = [];
     try {
       final prefs = await SharedPreferences.getInstance();
-      return prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final raw = prefs.getString('saved_team_tags_v1_$key');
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = json.decode(raw) as List<dynamic>;
+        _teamTags[key] = decoded
+            .map((e) => CustomTagModel.fromMap(e as Map<String, dynamic>))
+            .toList();
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<TagMutationResult> addTeamTag(
+    String teamCodeOrId, {
+    required String label,
+    TagColorPreset? colorPreset,
+  }) async {
+    final key = _normTeamKey(teamCodeOrId);
+    if (key.isEmpty) return addTag(label: label, colorPreset: colorPreset);
+    await initTeamTags(teamCodeOrId);
+
+    final trimmed = label.trim();
+    if (trimmed.isEmpty) {
+      return const TagMutationResult.error('Tag name cannot be empty.');
+    }
+    if (trimmed.length > 20) {
+      return const TagMutationResult.error(
+          'Tag name must be 20 characters or less.');
+    }
+    final lower = trimmed.toLowerCase();
+    if (_reservedRootLabels.contains(lower)) {
+      return TagMutationResult.error(
+          '"$trimmed" is a reserved category name.');
+    }
+    final list = _teamTags.putIfAbsent(key, () => []);
+    if (list.any((t) => t.label.trim().toLowerCase() == lower)) {
+      return TagMutationResult.error('Team tag "$trimmed" already exists.');
+    }
+
+    final preset = colorPreset ?? TagColorPreset.presets.first;
+    final created = CustomTagModel(
+      id: 'team_tag_${_uuid.v4()}',
+      label: trimmed,
+      backgroundColor: preset.backgroundColor,
+      textColor: preset.textColor,
+      isDefault: false,
+    );
+    _teamTags[key] = [...list, created];
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'saved_team_tags_v1_$key',
+        json.encode(_teamTags[key]!.map((t) => t.toMap()).toList()),
+      );
+    } catch (_) {}
+    return TagMutationResult.ok(created);
+  }
+
+  Future<void> deleteTeamTag(String teamCodeOrId, String tagId) async {
+    final key = _normTeamKey(teamCodeOrId);
+    if (key.isEmpty) return deleteTag(tagId);
+    final list = _teamTags[key];
+    if (list == null) return;
+    _teamTags[key] = list.where((t) => t.id != tagId).toList();
+    notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'saved_team_tags_v1_$key',
+        json.encode(_teamTags[key]!.map((t) => t.toMap()).toList()),
+      );
+    } catch (_) {}
+  }
+
+  Future<String?> _getToken() async {
+    try {
+      return await AuthSessionCache.instance.getToken();
     } catch (_) {
       return null;
     }
@@ -96,15 +194,8 @@ class TaskTagRepository extends ChangeNotifier {
 
   Future<String> _getActiveUserId() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final rawId = prefs.getString('id_user') ??
-          prefs.getString('id_student') ??
-          prefs.getString('user_id');
-      if (rawId != null && rawId.trim().isNotEmpty) return rawId.trim();
-      final rawAuthUser = prefs.getString('auth_user');
-      if (rawAuthUser != null && rawAuthUser.trim().isNotEmpty) {
-        return rawAuthUser.trim();
-      }
+      final cachedId = (await AuthSessionCache.instance.getUserId()).trim();
+      if (cachedId.isNotEmpty) return cachedId;
     } catch (_) {}
     return 'local_user';
   }
@@ -181,7 +272,23 @@ class TaskTagRepository extends ChangeNotifier {
   }
 
   /// Menarik daftar custom tags milik user dari Backend PostgreSQL (/api/tags)
-  Future<void> fetchTagsFromApi() async {
+  Future<void> fetchTagsFromApi({bool force = false}) {
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _fetchTtl) {
+      return Future.value();
+    }
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    final future = _performFetchTagsFromApi().whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _performFetchTagsFromApi() async {
     final token = await _getToken();
     if (token == null || token.isEmpty) return;
 
@@ -195,6 +302,7 @@ class TaskTagRepository extends ChangeNotifier {
 
       final res = await ApiClient.get('/api/tags', token: token);
       if (res['status'] == 'success' && res['data'] is List) {
+        _lastFetchedAt = DateTime.now();
         final List<dynamic> raw = res['data'];
         final serverTags = raw
             .whereType<Map>()
@@ -207,12 +315,16 @@ class TaskTagRepository extends ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      debugPrint('[TAG_REPO] fetchTagsFromApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TAG_REPO] fetchTagsFromApi error: $e');
+      }
     }
   }
 
   void resetToDefaults() {
     _initialized = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     _tags = List<CustomTagModel>.from(_defaultTags);
     notifyListeners();
   }
@@ -232,14 +344,23 @@ class TaskTagRepository extends ChangeNotifier {
   }
 
   /// Resolves a list of selected label strings into typed [TaskTagModel] items.
-  List<TaskTagModel> toTaskTagModels(Iterable<String> selectedLabels) {
+  List<TaskTagModel> toTaskTagModels(
+    Iterable<String> selectedLabels, {
+    String? teamCodeOrId,
+  }) {
     final seen = <String>{};
     final result = <TaskTagModel>[];
+    final teamList = teamCodeOrId != null && teamCodeOrId.trim().isNotEmpty
+        ? getTeamTags(teamCodeOrId)
+        : const <CustomTagModel>[];
     for (final raw in selectedLabels) {
       final clean = raw.trim();
       final lower = clean.toLowerCase();
       if (clean.isEmpty || !seen.add(lower)) continue;
-      final existing = findByLabel(clean);
+      final existing = teamList
+              .where((t) => t.label.trim().toLowerCase() == lower)
+              .firstOrNull ??
+          findByLabel(clean);
       if (existing != null) {
         result.add(existing.toTaskTagModel());
       } else {
@@ -337,7 +458,9 @@ class TaskTagRepository extends ChangeNotifier {
         await _persistSharedPrefs();
       }
     } catch (e) {
-      debugPrint('[TAG_REPO] _pushCreateTag error: $e');
+      if (kDebugMode) {
+        debugPrint('[TAG_REPO] _pushCreateTag error: $e');
+      }
     }
   }
 
@@ -356,7 +479,9 @@ class TaskTagRepository extends ChangeNotifier {
       try {
         await ApiClient.delete('/api/tags/${Uri.encodeComponent(id)}', token: token);
       } catch (e) {
-        debugPrint('[TAG_REPO] deleteTag API error: $e');
+        if (kDebugMode) {
+          debugPrint('[TAG_REPO] deleteTag API error: $e');
+        }
       }
     }
   }

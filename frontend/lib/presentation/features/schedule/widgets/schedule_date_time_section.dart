@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../common_widgets/impal_liquid_toggle.dart';
 
 /// Date picker, time range duration picker, and repeat weekly switch row for schedule forms.
 class ScheduleDateTimeSection extends StatelessWidget {
-  final DateTime selectedDate;
-  final TimeOfDay startTime;
-  final TimeOfDay endTime;
+  final DateTime? selectedDate;
+  final TimeOfDay? startTime;
+  final TimeOfDay? endTime;
   final bool repeatWeekly;
   final bool isMeeting;
   final VoidCallback onSelectDate;
@@ -74,9 +75,13 @@ class ScheduleDateTimeSection extends StatelessWidget {
                     const Icon(Icons.calendar_today_rounded, color: AppColors.textMuted, size: 18),
                     const SizedBox(width: 10),
                     Text(
-                      _formatDate(selectedDate),
-                      style: const TextStyle(
-                        color: Colors.white,
+                      selectedDate != null
+                          ? _formatDate(selectedDate!)
+                          : 'Select date...',
+                      style: TextStyle(
+                        color: selectedDate != null
+                            ? Colors.white
+                            : AppColors.textMuted,
                         fontSize: 14,
                         fontWeight: FontWeight.w500,
                       ),
@@ -118,12 +123,20 @@ class ScheduleDateTimeSection extends StatelessWidget {
                     children: [
                       const Icon(Icons.access_time_rounded, color: AppColors.textMuted, size: 18),
                       const SizedBox(width: 8),
-                      Text(
-                        _formatTime(startTime),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                      Expanded(
+                        child: Text(
+                          startTime != null
+                              ? _formatTime(startTime!)
+                              : 'Start time...',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: startTime != null
+                                ? Colors.white
+                                : AppColors.textMuted,
+                            fontSize: 14,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
                     ],
@@ -151,12 +164,18 @@ class ScheduleDateTimeSection extends StatelessWidget {
                     children: [
                       const Icon(Icons.access_time_rounded, color: AppColors.textMuted, size: 18),
                       const SizedBox(width: 8),
-                      Text(
-                        _formatTime(endTime),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontFeatures: [FontFeature.tabularFigures()],
+                      Expanded(
+                        child: Text(
+                          endTime != null ? _formatTime(endTime!) : 'End time...',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: endTime != null
+                                ? Colors.white
+                                : AppColors.textMuted,
+                            fontSize: 14,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ),
                     ],
@@ -194,16 +213,13 @@ class ScheduleDateTimeSection extends StatelessWidget {
                   ),
                 ],
               ),
-              Transform.scale(
-                scale: 0.82,
-                child: Switch(
-                  key: isMeeting ? const ValueKey('create_meeting_repeat_weekly_switch') : null,
-                  value: repeatWeekly,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  activeThumbColor: AppColors.primary,
-                  activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
-                  onChanged: onToggleRepeat,
-                ),
+              ImpalLiquidToggle(
+                key: isMeeting
+                    ? const ValueKey('create_meeting_repeat_weekly_switch')
+                    : null,
+                value: repeatWeekly,
+                activeColor: AppColors.primary,
+                onChanged: onToggleRepeat,
               ),
             ],
           ),

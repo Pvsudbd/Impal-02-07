@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/services/session_logout_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/services/reminder_notification_service.dart';
 import '../notifikasi/models/notification_repository.dart';
+import '../notifikasi/widgets/desktop/desktop_notifications_three_pane_view.dart';
 import '../../../core/utils/page_transitions.dart';
 import '../../../core/utils/responsive_context.dart';
+import '../../../core/utils/web_back_guard.dart';
 import '../../../core/widgets/desktop_slide_drawer_pane.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
+import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../auth/login_page.dart';
 import '../profile/models/user_profile_model.dart';
@@ -16,13 +21,12 @@ import '../profile/widgets/desktop/desktop_profile_modals.dart';
 import '../profile/widgets/desktop/desktop_profile_settings_view.dart';
 import '../schedule/models/schedule_model.dart';
 import '../schedule/models/schedule_repository.dart';
-import '../schedule/pop_up_konfirmasi_delete.dart';
 import '../schedule/schedule_form_page.dart';
 import '../schedule/schedule_page.dart';
 import '../schedule/widgets/desktop/desktop_schedule_matrix_view.dart';
 import '../schedule/widgets/desktop/desktop_schedule_modal.dart';
+import '../smart_system/course_form_page.dart';
 import '../smart_system/models/course_rubric_repository.dart';
-import '../smart_system/models/smart_priority_repository.dart';
 import '../smart_system/smart_priority_page.dart';
 import '../smart_system/widgets/course_rubric_modals.dart';
 import '../smart_system/widgets/desktop/desktop_smart_priority_view.dart';
@@ -30,23 +34,24 @@ import '../task/models/tag_repository.dart';
 import '../task/models/task_repository.dart';
 import '../task/task_page.dart';
 import '../task/widgets/desktop/desktop_personal_task_modal.dart';
-import '../task/widgets/desktop/desktop_tasks_management_view.dart';
+import '../team/create_task_team.dart' show CreateTaskTeamPage;
 import '../team/dashboard_team_page.dart';
 import '../team/models/desktop_team_directory_models.dart';
+import '../team/models/team_member_model.dart';
 import '../team/models/team_task_repository.dart';
 import '../team/pop_up_create_meeting.dart';
 import '../team/pop_up_create_team.dart';
 import '../team/pop_up_join_team.dart';
 import '../team/team_list_page.dart';
 import '../team/widgets/desktop/desktop_group_directory_view.dart';
+import '../team/widgets/desktop/desktop_team_task_modal.dart';
 import 'models/dashboard_models.dart';
-import 'widgets/desktop/desktop_hero_focus_card.dart';
-import 'widgets/desktop/desktop_ongoing_tasks_section.dart';
+import 'widgets/desktop/desktop_home_three_pane_view.dart';
 import 'widgets/desktop/desktop_sidebar.dart';
-import 'widgets/desktop/desktop_stats_panel.dart';
 import 'widgets/desktop/desktop_top_header.dart';
 import 'widgets/home_categories_section.dart';
 import 'widgets/home_header.dart';
+import 'widgets/home_parallax_scroll.dart';
 import 'widgets/home_schedule_section.dart';
 import 'widgets/home_task_card.dart';
 
@@ -73,9 +78,16 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   late int _currentTab;
   String _selectedCategory = 'All';
+  List<String> _selectedTagFilters = const [];
   TeamModel? _selectedTeam;
+  final Set<int> _visitedMobileTabs = <int>{};
+  late final List<ScrollController> _tabScrollControllers =
+      List<ScrollController>.generate(5, (_) => ScrollController());
+  final GlobalKey<DashboardTeamPageState> _teamDashboardKey =
+      GlobalKey<DashboardTeamPageState>();
   String _selectedTeamCode = '7X29';
-  bool _isSidebarCollapsed = false;
+  String? _currentUserId;
+  bool _isSidebarCollapsed = true;
   bool _isDesktopAddTaskPanelOpen = false;
   bool _isDesktopSchedulePanelOpen = false;
   bool _isDesktopAddCoursePanelOpen = false;
@@ -97,21 +109,40 @@ class _HomePageState extends State<HomePage> {
     UserProfileRepository().init(userName: widget.userName);
     NotificationRepository.instance.init();
     ReminderNotificationService().init();
-    TeamRepository().fetchTeamsFromApi();
+    TeamRepository().fetchTeamsFromApi().then((_) async {
+      await TeamRepository().preloadAllTeamMembers(
+        fallbackUserName: widget.userName,
+      );
+      if (mounted) {
+        _syncTeamsFromRepo();
+        _syncAssignedTeamTasksFromApi();
+      }
+    });
     TeamRepository().teamsNotifier.addListener(_syncTeamsFromRepo);
-    _syncTeamsFromRepo();
+    _applyTeamsFromRepo(notify: false);
+    TeamTaskRepository().init();
     TaskRepository().fetchTasksFromApi();
     TaskRepository().addListener(_syncTasksFromRepo);
     TeamTaskRepository().addListener(_syncTasksFromRepo);
-    _syncTasksFromRepo();
+    TeamTaskRepository().resolveCurrentUserId().then((id) {
+      if (!mounted || id == null || id.isEmpty) return;
+      _currentUserId = id;
+      _syncTasksFromRepo();
+    });
+    _tasks = _computeMergedTasks();
     SharedPreferences.getInstance().then((prefs) {
       prefs.setBool('is_logged_in', true);
       prefs.setString('auth_user', widget.userName);
     });
   }
 
-  void _syncTasksFromRepo() {
-    if (!mounted) return;
+  Future<void> _syncAssignedTeamTasksFromApi() async {
+    await TeamTaskRepository().syncTeamsTasksIfNeeded(TeamRepository().teams);
+    await TeamRepository().preloadAllTeamMembers(fallbackUserName: widget.userName);
+    if (mounted) _applyTeamsFromRepo(notify: true);
+  }
+
+  List<TaskItem> _computeMergedTasks() {
     final repoTasks = TaskRepository().tasks;
     final teamTasks = TeamTaskRepository().getHomeTeamTaskItems(
       userName: widget.userName,
@@ -122,59 +153,94 @@ class _HomePageState extends State<HomePage> {
     final active = combined.where((t) => !t.isCompleted).toList()
       ..sort(TaskItemModel.compareTaskDeadlines);
     final completed = combined.where((t) => t.isCompleted).toList();
+    return [...active, ...completed]
+        .map(TaskItem.fromTaskItemModel)
+        .toList();
+  }
 
+  void _syncTasksFromRepo() {
+    if (!mounted) return;
+    final nextTasks = _computeMergedTasks();
     setState(() {
-      _tasks = [...active, ...completed]
-          .map(TaskItem.fromTaskItemModel)
-          .toList();
+      _tasks = nextTasks;
     });
   }
 
-  void _syncTeamsFromRepo() {
+  void _syncTeamsFromRepo() => _applyTeamsFromRepo(notify: true);
+
+  void _applyTeamsFromRepo({bool notify = true}) {
     if (!mounted) return;
     final apiTeams = TeamRepository().teams;
     if (apiTeams.isEmpty) return;
 
     final List<DesktopTeamCardData> updated = [];
     for (final t in apiTeams) {
-      final existingIndex = _desktopTeams.indexWhere(
-        (d) => d.id == t.id || (t.inviteCode != null && d.inviteCode == t.inviteCode),
+      final lookupKey = t.id.trim().isNotEmpty
+          ? t.id.trim()
+          : (t.inviteCode?.trim() ?? '');
+      final cachedMembers = TeamRepository().getCachedMembers(lookupKey);
+      final tasksById = TeamTaskRepository().getTasks(lookupKey);
+      final teamTasks = tasksById.isNotEmpty
+          ? tasksById
+          : (t.inviteCode != null && t.inviteCode!.trim().isNotEmpty
+              ? TeamTaskRepository().getTasks(t.inviteCode!.trim())
+              : const <TeamTaskModel>[]);
+      final completedCount = teamTasks.where((task) => task.isDone).length;
+      final totalCount = teamTasks.length;
+
+      final avatars = cachedMembers.isNotEmpty
+          ? cachedMembers
+              .map(
+                (m) => TeamMemberAvatar(
+                  initials: m.initials,
+                  bgColor: m.avatarColor,
+                ),
+              )
+              .toList()
+          : t.memberColors
+              .map(
+                (c) => TeamMemberAvatar(
+                  initials: t.name.isNotEmpty ? t.name[0].toUpperCase() : 'M',
+                  bgColor: c,
+                ),
+              )
+              .toList();
+
+      final subtitle = (t.description != null && t.description!.trim().isNotEmpty)
+          ? t.description!.trim()
+          : t.membersLabel;
+
+      updated.add(
+        DesktopTeamCardData(
+          id: t.id,
+          name: t.name,
+          subtitle: subtitle,
+          badgeLabel: 'Team',
+          badgeBgColor: const Color(0xFF47373B),
+          badgeTextColor: AppColors.primaryAccent,
+          category: TeamDirectoryCategory.mataKuliah,
+          members: avatars,
+          completedTasks: completedCount,
+          totalTasks: totalCount,
+          progressColor: AppColors.primaryAccent,
+          percentTextColor: AppColors.primaryAccent,
+          inviteCode: t.inviteCode ?? t.id,
+        ),
       );
-      if (existingIndex != -1) {
-        updated.add(_desktopTeams[existingIndex]);
-      } else {
-        updated.add(
-          DesktopTeamCardData(
-            id: t.id,
-            name: t.name,
-            subtitle: 'Kelompok kolaborasi',
-            badgeLabel: 'Mata Kuliah',
-            badgeBgColor: const Color(0xFF47373B),
-            badgeTextColor: AppColors.primaryAccent,
-            category: TeamDirectoryCategory.mataKuliah,
-            members: t.memberColors
-                .map((c) => TeamMemberAvatar(
-                      initials: t.name.isNotEmpty ? t.name[0].toUpperCase() : 'M',
-                      bgColor: c,
-                    ))
-                .toList(),
-            completedTasks: 0,
-            totalTasks: 0,
-            progressColor: AppColors.primaryAccent,
-            percentTextColor: AppColors.primaryAccent,
-            inviteCode: t.inviteCode ?? t.id,
-          ),
-        );
-      }
     }
-    for (final d in _desktopTeams) {
-      if (!updated.any((u) => u.id == d.id || u.inviteCode == d.inviteCode)) {
-        updated.add(d);
-      }
+    final nextTasks = _computeMergedTasks();
+    if (!notify) {
+      _desktopTeams
+        ..clear()
+        ..addAll(updated);
+      _tasks = nextTasks;
+      return;
     }
     setState(() {
-      _desktopTeams.clear();
-      _desktopTeams.addAll(updated);
+      _desktopTeams
+        ..clear()
+        ..addAll(updated);
+      _tasks = nextTasks;
     });
     _syncTasksFromRepo();
   }
@@ -184,6 +250,9 @@ class _HomePageState extends State<HomePage> {
     TaskRepository().removeListener(_syncTasksFromRepo);
     TeamTaskRepository().removeListener(_syncTasksFromRepo);
     TeamRepository().teamsNotifier.removeListener(_syncTeamsFromRepo);
+    for (final ctrl in _tabScrollControllers) {
+      ctrl.dispose();
+    }
     super.dispose();
   }
 
@@ -203,12 +272,23 @@ class _HomePageState extends State<HomePage> {
 
   void _onCategorySelected(String name) {
     setState(() {
-      _selectedCategory = _selectedCategory == name ? 'All' : name;
+      if (name == 'All') {
+        _selectedCategory = 'All';
+        _selectedTagFilters = const [];
+      } else {
+        _selectedCategory = _selectedCategory == name ? 'All' : name;
+      }
     });
   }
 
   void _onTabSelected(int index) {
     if (index == _currentTab && _selectedTeam == null) return;
+    final targetMobileIdx =
+        index == 5 ? 4 : ((index >= 0 && index <= 3) ? index : 0);
+    final targetCtrl = _tabScrollControllers[targetMobileIdx];
+    if (targetCtrl.hasClients && targetCtrl.offset != 0.0) {
+      targetCtrl.jumpTo(0.0);
+    }
     setState(() {
       if (index != 2 || _selectedTeam != null) {
         _selectedTeam = null;
@@ -221,6 +301,7 @@ class _HomePageState extends State<HomePage> {
       }
       _currentTab = index;
     });
+    ScheduleRepository().requestCarouselFocus();
   }
 
   void _openEditSchedule(ScheduleModel item) async {
@@ -253,99 +334,158 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _deleteSchedule(ScheduleModel item) async {
-    final isMeeting = item.type.trim().toLowerCase() == 'meeting';
-    final confirmed = await PopUpKonfirmasiDelete.show(
-      context,
-      title: isMeeting ? 'Delete Meeting?' : 'Delete Schedule?',
-      message: isMeeting
-          ? 'Are you sure you want to delete this meeting? This action cannot be undone.'
-          : 'Are you sure you want to delete this schedule? This action cannot be undone.',
+  bool _canEditHomeTask(TaskItem item) {
+    if (!item.isTeamTask) return true;
+    final team = TeamRepository().resolveTeamForTask(
+      course: item.course,
+      subtitle: item.subtitle,
+      title: item.title,
     );
-    if (confirmed == true) {
-      await ScheduleRepository().deleteSchedule(item.id);
-      if (mounted) {
-        if (isMeeting) {
-          PopUpPemberitahuan.meetingDeleted(context);
-        } else {
-          PopUpPemberitahuan.scheduleDeleted(context);
-        }
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            duration: const Duration(seconds: 4),
-            backgroundColor: const Color(0xFF323846),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            content: Text(
-              isMeeting ? 'Meeting deleted' : 'Schedule deleted',
-              style: const TextStyle(color: Colors.white, fontFamily: 'Inter'),
-            ),
-            action: SnackBarAction(
-              label: 'UNDO',
-              textColor: const Color(0xFFFF7D65),
-              onPressed: () {
-                ScheduleRepository().addSchedule(item);
-              },
-            ),
-          ),
-        );
-      }
-    }
+    if (team == null) return true;
+    final profile = UserProfileRepository().profile;
+    return TeamRepository().hasTeamPermission(
+      team,
+      TeamPermissionKeys.tasksEdit,
+      userName: widget.userName,
+      email: profile.email,
+      fullName: profile.fullName,
+    );
   }
 
   Future<void> _openEditTask(TaskItem item) async {
     if (item.isTeamTask) {
-      final teams = TeamRepository().teams;
       final itemTeamId = item.teamId?.trim().toLowerCase() ?? '';
       final itemTeamName = item.teamName?.trim().toLowerCase() ?? '';
-      final team = teams.firstWhere(
-        (t) {
-          if (itemTeamId.isNotEmpty &&
-              (t.id.trim().toLowerCase() == itemTeamId ||
-                  (t.inviteCode?.trim().toLowerCase() == itemTeamId))) {
-            return true;
-          }
-          if (itemTeamName.isNotEmpty &&
-              t.name.trim().toLowerCase() == itemTeamName) {
-            return true;
-          }
-          final normalized = t.name
-              .toLowerCase()
-              .replaceAll('kelompok - ', '')
-              .replaceAll(' team', '')
-              .trim();
-          return normalized.isNotEmpty &&
-              (item.title.toLowerCase().contains(normalized) ||
-                  item.course.toLowerCase().contains(normalized));
-        },
-        orElse: () => teams.isNotEmpty
-            ? teams.first
-            : const TeamModel(
-                id: '1',
-                name: 'IMPAL Team',
-                memberColors: [
-                  Color(0xFFF3A683),
-                  Color(0xFF786FA6),
-                  Color(0xFF63CDDA),
-                ],
-              ),
+      final teams = TeamRepository().teams;
+      final matchedByIdentity = teams.where((t) {
+        if (itemTeamId.isNotEmpty &&
+            (t.id.trim().toLowerCase() == itemTeamId ||
+                (t.inviteCode?.trim().toLowerCase() == itemTeamId))) {
+          return true;
+        }
+        return itemTeamName.isNotEmpty &&
+            t.name.trim().toLowerCase() == itemTeamName;
+      }).firstOrNull;
+      final team = matchedByIdentity ??
+          TeamRepository().resolveTeamForTask(
+            teamName: item.effectiveTeamName,
+            course: item.course,
+            subtitle: item.subtitle,
+            title: item.title,
+          ) ??
+          (teams.isNotEmpty
+              ? teams.first
+              : const TeamModel(
+                  id: '1',
+                  name: 'IMPAL Team',
+                  memberColors: [
+                    Color(0xFFF3A683),
+                    Color(0xFF786FA6),
+                    Color(0xFF63CDDA),
+                  ],
+                ));
+      final lookupKey = TeamRepository().lookupKeyForTeam(team);
+      final members = TeamRepository().getCachedMembers(
+        lookupKey,
+        fallbackUserName: widget.userName,
+      );
+      // Refresh members in background so navigation is instant (0ms).
+      TeamRepository()
+          .fetchGroupMembers(lookupKey, fallbackUserName: widget.userName);
+
+      final profile = UserProfileRepository().profile;
+      final canEdit = TeamRepository().hasTeamPermission(
+        team,
+        TeamPermissionKeys.tasksEdit,
+        userName: widget.userName,
+        email: profile.email,
+        fullName: profile.fullName,
+        membersOverride: members,
+      );
+      if (!canEdit) {
+        setState(() {});
+        PopUpPemberitahuan.warning(
+          context,
+          title: 'Permission Denied',
+          message: 'You do not have permission to edit team tasks.',
+        );
+        return;
+      }
+      final canDelete = TeamRepository().hasTeamPermission(
+        team,
+        TeamPermissionKeys.tasksDelete,
+        userName: widget.userName,
+        email: profile.email,
+        fullName: profile.fullName,
+        membersOverride: members,
       );
 
-      await Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => DashboardTeamPage(
-            userName: widget.userName,
-            teamName: team.name,
-            teamId: team.id,
-            teamCode: (team.inviteCode != null && team.inviteCode!.isNotEmpty)
-                ? team.inviteCode!
-                : team.id,
-            memberColors: team.memberColors,
-            isStandalone: true,
+      final teamTasks = TeamTaskRepository().getTasks(lookupKey);
+      if (teamTasks.isEmpty) {
+        TeamTaskRepository().fetchTasksFromApi(lookupKey);
+      }
+
+      final itemModel = item.toTaskItemModel();
+      final mappedPriority = itemModel.priority == TaskPriorityLevel.high
+          ? TaskPriority.high
+          : (itemModel.priority == TaskPriorityLevel.low
+              ? TaskPriority.low
+              : TaskPriority.medium);
+      final existingTeamTask = teamTasks
+              .where((t) =>
+                  (item.id.isNotEmpty && t.id == item.id) ||
+                  t.title.trim().toLowerCase() ==
+                      item.title.trim().toLowerCase())
+              .firstOrNull ??
+          TeamTaskModel(
+            id: item.id.isNotEmpty
+                ? item.id
+                : 'tt_${DateTime.now().millisecondsSinceEpoch}',
+            title: item.title,
+            priority: mappedPriority,
+            assignedTo: widget.userName,
+            assigneeColor: const Color(0xFF63CDDA),
+            timeRange: itemModel.formattedDeadline,
+            isDone: item.isCompleted,
+            description: itemModel.notes,
+            deadline: itemModel.deadlineDate,
+            tags: itemModel.tags,
+          );
+
+      if (context.isDesktop) {
+        await DesktopTeamTaskModal.show(
+          context,
+          existingTask: existingTeamTask,
+          teamCode: lookupKey,
+          teamName: team.name,
+          userName: widget.userName,
+          groupMembers: members,
+          canDelete: canDelete,
+          onTaskUpdated: (updatedTask) {
+            TeamTaskRepository().updateTask(lookupKey, updatedTask);
+          },
+        );
+      } else {
+        final result = await Navigator.of(context).push<TeamTaskModel>(
+          MaterialPageRoute(
+            builder: (_) => CreateTaskTeamPage(
+              existingTask: existingTeamTask,
+              userName: widget.userName,
+              userInitials: _userInitials,
+              teamCode: lookupKey,
+              teamName: team.name,
+              groupMembers: members,
+              canDelete: canDelete,
+              onTaskUpdated: (updatedTask) {
+                TeamTaskRepository().updateTask(lookupKey, updatedTask);
+              },
+            ),
           ),
-        ),
-      );
+        );
+        if (result != null && mounted) {
+          TeamTaskRepository().updateTask(lookupKey, result);
+        }
+      }
       return;
     }
 
@@ -387,101 +527,119 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Widget _buildMobileDashboardContent() {
+    return ImpalGooDropRefresh(
+      onRefresh: () async {
+        await Future.wait([
+          ScheduleRepository().fetchSchedulesFromApi(force: true),
+          TaskRepository().fetchTasksFromApi(force: true),
+          CourseRubricRepository().fetchCoursesFromApi(force: true),
+          TeamRepository()
+              .fetchTeamsFromApi(force: true)
+              .then((_) => _syncAssignedTeamTasksFromApi()),
+        ]);
+        if (mounted) {
+          _applyTeamsFromRepo(notify: false);
+          final nextTasks = _computeMergedTasks();
+          setState(() {
+            _tasks = nextTasks;
+          });
+        }
+      },
+      child: HomeParallaxScroll(
+        scrollViewKey: const ValueKey('home_dashboard_scroll'),
+        controller: _tabScrollControllers[0],
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: ClampingScrollPhysics(),
+        ),
+        header: HomeHeader(userName: widget.userName),
+        scheduleSection: HomeScheduleSection(
+          horizontalPadding: 20.0,
+          fallbackSchedules: _schedules,
+          onSeeAll: () => _onTabSelected(3),
+          onEditSchedule: _openEditSchedule,
+          onToggleAlert: _toggleScheduleAlert,
+        ),
+        ongoingSlivers: _buildOngoingTaskSlivers(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
+    final canPop = _currentTab == 0 && _selectedTeam == null;
+    WebBackGuard.syncHomeSubState(!canPop);
+
+    if (context.isDesktop) {
+      return _buildDesktopShell(context, canPop);
+    }
+
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobile = screenWidth < 600;
 
-    final dashboardContent = CustomScrollView(
-      key: const ValueKey('home_dashboard_scroll'),
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
-          sliver: SliverList(
-            delegate: SliverChildListDelegate([
-              HomeHeader(userName: widget.userName),
-              const SizedBox(height: 16),
-              HomeScheduleSection(
-                fallbackSchedules: _schedules,
-                onSeeAll: () => _onTabSelected(3),
-                onEditSchedule: _openEditSchedule,
-                onDeleteSchedule: _deleteSchedule,
-                onToggleAlert: _toggleScheduleAlert,
-              ),
-              const SizedBox(height: 16),
-              HomeCategoriesSection(
-                categories: _categories,
-                selectedCategory: _selectedCategory,
-                onCategorySelected: _onCategorySelected,
-                totalCount: _homeOngoingActiveTasks.length,
-                collegeCount: _homeOngoingActiveTasks
-                    .where((t) => t.isCollegeTask)
-                    .length,
-                personalCount: _homeOngoingActiveTasks
-                    .where((t) => !t.isCollegeTask)
-                    .length,
-                teamCount: _homeOngoingActiveTasks
-                    .where((t) => t.isTeamTask)
-                    .length,
-              ),
-              const SizedBox(height: 16),
-              _buildAiSmartPriorityBanner(),
-              const SizedBox(height: 16),
-              _buildOngoingTaskSection(),
-            ]),
-          ),
-        ),
-      ],
-    );
-
-    final mobileTabIndex =
-        (_currentTab >= 0 && _currentTab <= 3) ? _currentTab : 0;
+    final mobileTabIndex = _currentTab == 5
+        ? 4
+        : ((_currentTab >= 0 && _currentTab <= 3) ? _currentTab : 0);
+    _visitedMobileTabs.add(mobileTabIndex);
 
     final homeContent = Stack(
       children: [
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 260),
-          switchInCurve: Curves.easeInOut,
-          switchOutCurve: Curves.easeInOut,
-          transitionBuilder: (child, animation) {
-            return FadeTransition(opacity: animation, child: child);
-          },
-          child: mobileTabIndex == 3
-              ? ScheduleContentView(
-                  key: const ValueKey('schedule_tab_content'),
-                  userName: widget.userName,
-                  showBackButton: false,
-                )
-              : (mobileTabIndex == 2
-                  ? (_selectedTeam != null
-                      ? DashboardTeamPage(
-                          key: ValueKey('team_dashboard_${_selectedTeam!.id}'),
-                          userName: widget.userName,
-                          teamName: _selectedTeam!.name,
-                          teamId: _selectedTeam!.id,
-                          teamCode: (_selectedTeam!.inviteCode != null &&
-                                  _selectedTeam!.inviteCode!.isNotEmpty)
-                              ? _selectedTeam!.inviteCode!
-                              : _selectedTeam!.id,
-                          memberColors: _selectedTeam!.memberColors,
-                          isStandalone: false,
-                          onBack: () => setState(() => _selectedTeam = null),
-                        )
-                      : TeamListContentView(
-                          key: const ValueKey('team_tab_content'),
-                          userName: widget.userName,
-                          showBackButton: false,
-                          onOpenSchedule: () => setState(() => _currentTab = 3),
-                          onTeamSelected: (team) => setState(() => _selectedTeam = team),
-                        ))
-                  : (mobileTabIndex == 1
-                      ? TaskContentView(
-                          key: const ValueKey('task_tab_content'),
-                          userName: widget.userName,
-                          showBackButton: false,
-                        )
-                      : dashboardContent)),
+        IndexedStack(
+          index: mobileTabIndex,
+          children: [
+            _visitedMobileTabs.contains(0)
+                ? _buildMobileDashboardContent()
+                : const SizedBox.shrink(),
+            _visitedMobileTabs.contains(1)
+                ? TaskContentView(
+                    key: const ValueKey('task_tab_content'),
+                    userName: widget.userName,
+                    showBackButton: false,
+                    scrollController: _tabScrollControllers[1],
+                  )
+                : const SizedBox.shrink(),
+            _visitedMobileTabs.contains(2)
+                ? (_selectedTeam != null
+                    ? DashboardTeamPage(
+                        key: _teamDashboardKey,
+                        userName: widget.userName,
+                        teamName: _selectedTeam!.name,
+                        teamId: _selectedTeam!.id,
+                        teamCode: (_selectedTeam!.inviteCode != null &&
+                                _selectedTeam!.inviteCode!.isNotEmpty)
+                            ? _selectedTeam!.inviteCode!
+                            : _selectedTeam!.id,
+                        memberColors: _selectedTeam!.memberColors,
+                        isStandalone: false,
+                        onBack: () => setState(() => _selectedTeam = null),
+                      )
+                    : TeamListContentView(
+                        key: const ValueKey('team_tab_content'),
+                        userName: widget.userName,
+                        showBackButton: false,
+                        scrollController: _tabScrollControllers[2],
+                        onOpenSchedule: () => setState(() => _currentTab = 3),
+                        onTeamSelected: (team) =>
+                            setState(() => _selectedTeam = team),
+                      ))
+                : const SizedBox.shrink(),
+            _visitedMobileTabs.contains(3)
+                ? ScheduleContentView(
+                    key: const ValueKey('schedule_tab_content'),
+                    userName: widget.userName,
+                    showBackButton: false,
+                    scrollController: _tabScrollControllers[3],
+                  )
+                : const SizedBox.shrink(),
+            _visitedMobileTabs.contains(4)
+                ? SmartPriorityPage(
+                    key: const ValueKey('smart_priority_tab_content'),
+                    userName: widget.userName,
+                    isEmbedded: true,
+                    scrollController: _tabScrollControllers[4],
+                  )
+                : const SizedBox.shrink(),
+          ],
         ),
         Positioned(
           left: 0,
@@ -489,13 +647,26 @@ class _HomePageState extends State<HomePage> {
           bottom: 0,
           child: ImpalBottomNavBar(
             currentTab: mobileTabIndex,
+            userName: widget.userName,
             onTabSelected: _onTabSelected,
+            onSmartPriorityTap: () => _onTabSelected(5),
+            onTeamDashboardAddTaskTap:
+                (mobileTabIndex == 2 && _selectedTeam != null)
+                    ? () => _teamDashboardKey.currentState?.openCreateTask()
+                    : null,
+            onTeamDashboardCreateMeetingTap:
+                (mobileTabIndex == 2 && _selectedTeam != null)
+                    ? () => _teamDashboardKey.currentState?.openCreateMeeting()
+                    : null,
+            onTeamDashboardCreateMilestoneTap:
+                (mobileTabIndex == 2 && _selectedTeam != null)
+                    ? () => _teamDashboardKey.currentState?.openCreateMilestone()
+                    : null,
           ),
         ),
       ],
     );
 
-    final canPop = _currentTab == 0 && _selectedTeam == null;
     final wrappedHomeContent = PopScope(
       canPop: canPop,
       onPopInvokedWithResult: (didPop, result) {
@@ -511,6 +682,7 @@ class _HomePageState extends State<HomePage> {
 
     if (isMobile) {
       return Scaffold(
+        resizeToAvoidBottomInset: false,
         backgroundColor: const Color(0xFF282D37),
         body: SafeArea(
           top: true,
@@ -520,11 +692,8 @@ class _HomePageState extends State<HomePage> {
       );
     }
 
-    if (context.isDesktop) {
-      return _buildDesktopShell(context, canPop);
-    }
-
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: const Color(0xFF1E222B),
       body: SafeArea(
         child: Center(
@@ -558,162 +727,20 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildAiSmartPriorityBanner() {
-    return ListenableBuilder(
-      listenable: SmartPriorityRepository.instance,
-      builder: (context, _) {
-        final repo = SmartPriorityRepository.instance;
-        final isEngineActive = repo.isEngineActive;
-        final topPriority = repo.topPriority;
-
-        return Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: const Color(0xFF323846),
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x22000000),
-                blurRadius: 8,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => SmartPriorityPage(userName: widget.userName),
-                  ),
-                );
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: isEngineActive
-                            ? const Color(0xFFFA6144)
-                            : const Color(0xFF475569),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Center(
-                        child: Icon(
-                          isEngineActive
-                              ? Icons.psychology_rounded
-                              : Icons.psychology_outlined,
-                          color: Colors.white,
-                          size: 22,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              const Flexible(
-                                child: Text(
-                                  'AI Smart Priority',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13.5,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 1.5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isEngineActive
-                                      ? const Color(0xFF10B981)
-                                          .withValues(alpha: 0.15)
-                                      : const Color(0xFF334155),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: isEngineActive
-                                        ? const Color(0xFF10B981)
-                                            .withValues(alpha: 0.4)
-                                        : const Color(0xFF64748B),
-                                    width: 0.8,
-                                  ),
-                                ),
-                                child: Text(
-                                  isEngineActive
-                                      ? 'Mamdani Active'
-                                      : 'Mamdani Inactive',
-                                  style: TextStyle(
-                                    color: isEngineActive
-                                        ? const Color(0xFF10B981)
-                                        : const Color(0xFF94A3B8),
-                                    fontSize: 9.5,
-                                    fontFamily: 'Inter',
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            !isEngineActive
-                                ? 'AI prioritization is currently paused'
-                                : (topPriority != null
-                                    ? '#1 ${topPriority.title} (${topPriority.score.toStringAsFixed(1)} High)'
-                                    : 'Mamdani Centroid Defuzzification Active'),
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFF8E95A5),
-                              fontSize: 11.5,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 14,
-                      color: Color(0xFFFF7D65),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  void _handleTaskCompleted(TaskItem task) {
+  void _handleTaskCompleted(TaskItem task, {bool showPopup = true}) {
     HapticFeedback.lightImpact();
-    setState(() {
-      _tasks.removeWhere((t) => t.id == task.id || (t.id.isEmpty && t.title == task.title));
-    });
     if (task.id.startsWith('team_task_')) {
       TeamTaskRepository().toggleTaskCompletionByHomeId(task.id);
     } else {
       TaskRepository().completeTaskFromHome(task.toTaskItemModel());
     }
-    PopUpPemberitahuan.taskCompleted(context, taskName: task.title);
+    if (!mounted) return;
+    setState(() {
+      _tasks.removeWhere((t) => t.id == task.id || (t.id.isEmpty && t.title == task.title));
+    });
+    if (showPopup) {
+      PopUpPemberitahuan.taskCompleted(context, taskName: task.title);
+    }
   }
 
   List<TaskItem> get _homeOngoingActiveTasks =>
@@ -721,73 +748,132 @@ class _HomePageState extends State<HomePage> {
 
   List<TaskItem> _applyCategoryFilter(
     List<TaskItem> activeTasks,
-    String category,
-  ) {
+    String category, [
+    List<String> selectedTags = const [],
+  ]) {
+    List<TaskItem> list = activeTasks;
     final lower = category.trim().toLowerCase();
-    if (category == 'All' || lower.isEmpty) {
-      return activeTasks;
+    if (category != 'All' && lower.isNotEmpty) {
+      if (lower == 'college') {
+        list = list.where((t) => t.isCollegeTask).toList();
+      } else if (lower == 'personal') {
+        list = list.where((t) => !t.isCollegeTask).toList();
+      } else if (lower == 'team') {
+        list = list.where((t) => t.isTeamTask).toList();
+      } else {
+        list = list.where((t) {
+          return t.tags.any((tag) => tag.label.trim().toLowerCase() == lower) ||
+              t.course.toLowerCase().contains(lower) ||
+              t.title.toLowerCase().contains(lower);
+        }).toList();
+      }
     }
-    if (lower == 'college') {
-      return activeTasks.where((t) => t.isCollegeTask).toList();
+
+    if (selectedTags.isNotEmpty) {
+      final selectedLower =
+          selectedTags.map((e) => e.trim().toLowerCase()).toSet();
+      list = list
+          .where(
+            (t) => t.tags.any(
+              (tag) => selectedLower.contains(tag.label.trim().toLowerCase()),
+            ),
+          )
+          .toList();
     }
-    if (lower == 'personal') {
-      return activeTasks.where((t) => !t.isCollegeTask).toList();
-    }
-    if (lower == 'team') {
-      return activeTasks.where((t) => t.isTeamTask).toList();
-    }
-    return activeTasks.where((t) {
-      return t.tags.any((tag) => tag.label.trim().toLowerCase() == lower) ||
-          t.course.toLowerCase().contains(lower) ||
-          t.title.toLowerCase().contains(lower);
-    }).toList();
+
+    return list;
   }
 
-  Widget _buildOngoingTaskSection() {
+  List<Widget> _buildOngoingTaskSlivers() {
     final activeTasks = _homeOngoingActiveTasks;
-    final displayedTasks =
-        _applyCategoryFilter(activeTasks, _selectedCategory).take(5).toList();
+    final displayedTasks = _applyCategoryFilter(
+      activeTasks,
+      _selectedCategory,
+      _selectedTagFilters,
+    ).take(5).toList();
+    final filterSummary = <String>[
+      if (_selectedCategory != 'All') _selectedCategory,
+      ..._selectedTagFilters,
+    ].join(', ');
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.center,
+    int collegeCount = 0;
+    int personalCount = 0;
+    int teamCount = 0;
+    final usedTagLabels = <String>{};
+    for (final t in activeTasks) {
+      if (t.isCollegeTask) {
+        collegeCount++;
+      } else {
+        personalCount++;
+      }
+      if (t.isTeamTask) teamCount++;
+      for (final tag in t.tags) {
+        usedTagLabels.add(tag.label.trim().toLowerCase());
+      }
+    }
+
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Ongoing Task',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.04,
-              ),
-            ),
-            InkWell(
-              borderRadius: BorderRadius.circular(6),
-              onTap: () {
-                _onTabSelected(1);
-              },
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Text(
-                  'See all',
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  'Ongoing Task',
                   style: TextStyle(
-                    color: Color(0xFFFF7D65),
-                    fontSize: 13,
+                    color: AppColors.textWhite,
+                    fontSize: context.rFont(18, min: 16, max: 20),
                     fontFamily: 'Inter',
                     fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                    height: 1.25,
                   ),
                 ),
-              ),
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () {
+                    _onTabSelected(1);
+                  },
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                    child: Text(
+                      'See all',
+                      style: TextStyle(
+                        color: Color(0xFFFF7D65),
+                        fontSize: 13,
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
+            const SizedBox(height: 10),
+            HomeCategoriesSection(
+              categories: _categories,
+              selectedCategory: _selectedCategory,
+              selectedTags: _selectedTagFilters,
+              onCategorySelected: _onCategorySelected,
+              onSelectedTagsChanged: (tags) {
+                setState(() => _selectedTagFilters = tags);
+              },
+              totalCount: activeTasks.length,
+              collegeCount: collegeCount,
+              personalCount: personalCount,
+              teamCount: teamCount,
+              usedTagLabels: usedTagLabels,
+            ),
+            const SizedBox(height: 12),
           ],
         ),
-        const SizedBox(height: 10),
-        if (displayedTasks.isEmpty)
-          Container(
+      ),
+      if (displayedTasks.isEmpty)
+        SliverToBoxAdapter(
+          child: Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
             decoration: BoxDecoration(
@@ -803,7 +889,9 @@ class _HomePageState extends State<HomePage> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'No ongoing tasks in $_selectedCategory',
+                  filterSummary.isEmpty
+                      ? 'No ongoing tasks'
+                      : 'No ongoing tasks in $filterSummary',
                   style: const TextStyle(
                     color: AppColors.textMuted,
                     fontSize: 13,
@@ -812,20 +900,30 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
             ),
-          )
-        else
-          for (int i = 0; i < displayedTasks.length; i++)
-            RepaintBoundary(
-              child: HomeTaskCard(
-                key: ValueKey('home_task_${displayedTasks[i].id.isNotEmpty ? displayedTasks[i].id : displayedTasks[i].title}'),
-                task: displayedTasks[i],
-                isLast: i == displayedTasks.length - 1,
-                onEdit: () => _openEditTask(displayedTasks[i]),
-                onDismissed: () => _handleTaskCompleted(displayedTasks[i]),
+          ),
+        )
+      else
+        SliverList.builder(
+          itemCount: displayedTasks.length,
+          itemBuilder: (context, i) => RepaintBoundary(
+            child: HomeTaskCard(
+              key: ValueKey(
+                'home_task_${displayedTasks[i].id.isNotEmpty ? displayedTasks[i].id : displayedTasks[i].title}',
+              ),
+              task: displayedTasks[i],
+              isLast: i == displayedTasks.length - 1,
+              enablePeekHint: i == 0,
+              onEdit: _canEditHomeTask(displayedTasks[i])
+                  ? () => _openEditTask(displayedTasks[i])
+                  : null,
+              onDismissed: () => _handleTaskCompleted(
+                displayedTasks[i],
+                showPopup: false,
               ),
             ),
-      ],
-    );
+          ),
+        ),
+    ];
   }
 
   String get _userInitials => widget.userName.trim().length >= 2
@@ -833,11 +931,6 @@ class _HomePageState extends State<HomePage> {
       : 'JS';
 
   Future<void> _openCreateTask() async {
-    if (context.isDesktop && (_currentTab == 0 || _currentTab == 1)) {
-      setState(() => _isDesktopAddTaskPanelOpen = !_isDesktopAddTaskPanelOpen);
-      return;
-    }
-
     final newTask = context.isDesktop
         ? await DesktopPersonalTaskModal.show(
             context,
@@ -858,23 +951,19 @@ class _HomePageState extends State<HomePage> {
           );
 
     if (newTask != null && mounted) {
-      if (!TaskRepository().tasks.any((t) => t.id == newTask.id)) {
+      if (!TaskRepository().tasks.any((t) => newTask.id.isNotEmpty && t.id == newTask.id)) {
         TaskRepository().addTask(newTask);
       }
-      setState(() {
-        _tasks.insert(0, TaskItem.fromTaskItemModel(newTask));
-      });
+      if (!_tasks.any((t) => newTask.id.isNotEmpty && t.id == newTask.id)) {
+        setState(() {
+          _tasks.insert(0, TaskItem.fromTaskItemModel(newTask));
+        });
+      }
     }
   }
 
   Future<void> _openCreateSchedule() async {
     if (context.isDesktop) {
-      if (_currentTab == 3) {
-        setState(
-          () => _isDesktopSchedulePanelOpen = !_isDesktopSchedulePanelOpen,
-        );
-        return;
-      }
       await DesktopScheduleModal.show(context);
       return;
     }
@@ -900,8 +989,6 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
 
     if (res['status'] == 'success') {
-      await TeamRepository().fetchTeamsFromApi();
-      if (!mounted) return;
       _syncTeamsFromRepo();
       final teamName = res['data']?['group_name']?.toString() ?? 'Team $code';
       PopUpPemberitahuan.teamJoined(
@@ -1019,16 +1106,7 @@ class _HomePageState extends State<HomePage> {
             ),
             onPressed: () async {
               Navigator.pop(ctx);
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.setBool('is_logged_in', false);
-              await prefs.remove('auth_token');
-              await prefs.remove('jwt_token');
-              await prefs.remove('auth_user');
-              await prefs.remove('saved_task_tags_v1');
-              TeamRepository().clear();
-              TaskRepository().clear();
-              TeamTaskRepository().clear();
-              TaskTagRepository().clear();
+              await SessionLogoutService.logout();
               if (mounted) {
                 Navigator.pushReplacement(
                   context,
@@ -1051,8 +1129,6 @@ class _HomePageState extends State<HomePage> {
 
   DesktopNavDestination? get _activeDesktopDestination {
     switch (_currentTab) {
-      case 1:
-        return DesktopNavDestination.tasks;
       case 2:
         return DesktopNavDestination.teamMembers;
       case 3:
@@ -1061,6 +1137,8 @@ class _HomePageState extends State<HomePage> {
         return null;
       case 5:
         return DesktopNavDestination.smartPriority;
+      case 6:
+        return DesktopNavDestination.notifications;
       default:
         return DesktopNavDestination.dashboard;
     }
@@ -1068,11 +1146,6 @@ class _HomePageState extends State<HomePage> {
 
   (String, String) get _desktopHeaderCopy {
     switch (_currentTab) {
-      case 1:
-        return (
-          'Tasks Management',
-          'Organize, prioritize, and track your academic assignments',
-        );
       case 2:
         if (_selectedTeam != null) {
           return (
@@ -1099,6 +1172,11 @@ class _HomePageState extends State<HomePage> {
           'Smart Priority & Course Rubrics',
           'Configure course grading weights and inspect Mamdani Fuzzy priority rankings',
         );
+      case 6:
+        return (
+          'Notifications',
+          'Review your inbox, deadline alerts, and activity updates',
+        );
       default:
         return (
           'Dashboard Overview',
@@ -1113,12 +1191,12 @@ class _HomePageState extends State<HomePage> {
         _onTabSelected(0);
       case DesktopNavDestination.schedule:
         _onTabSelected(3);
-      case DesktopNavDestination.tasks:
-        _onTabSelected(1);
       case DesktopNavDestination.teamMembers:
         _onTabSelected(2);
       case DesktopNavDestination.smartPriority:
         _onTabSelected(5);
+      case DesktopNavDestination.notifications:
+        _onTabSelected(6);
     }
   }
 
@@ -1165,8 +1243,14 @@ class _HomePageState extends State<HomePage> {
               Expanded(
                 child: Column(
                   children: [
-                    Builder(
-                      builder: (_) {
+                    if (_currentTab != 0 &&
+                        _currentTab != 2 &&
+                        _currentTab != 3 &&
+                        _currentTab != 4 &&
+                        _currentTab != 5 &&
+                        _currentTab != 6)
+                      Builder(
+                        builder: (_) {
                         final isGroupDirectoryRoot =
                             _currentTab == 2 && _selectedTeam == null;
                         final isGroupWorkspace =
@@ -1177,7 +1261,7 @@ class _HomePageState extends State<HomePage> {
                           title: headerTitle,
                           subtitle: headerSubtitle,
                           breadcrumbParent:
-                              isGroupWorkspace ? 'Team Members' : null,
+                              isGroupWorkspace ? 'Team List' : null,
                           onBreadcrumbParentTap: isGroupWorkspace
                               ? () => setState(() {
                                     _selectedTeam = null;
@@ -1216,9 +1300,7 @@ class _HomePageState extends State<HomePage> {
                                           ? '+ Create Task'
                                           : (_currentTab == 3
                                               ? '+ Add Schedule'
-                                              : (_currentTab == 1
-                                                  ? '+ Add New Task'
-                                                  : '+ Add Task'))))),
+                                              : '+ Add Task')))),
                           addButtonColor: (isGroupDirectoryRoot ||
                                   isGroupWorkspace ||
                                   isProfileSettings)
@@ -1251,23 +1333,40 @@ class _HomePageState extends State<HomePage> {
                                     profile: UserProfileRepository().profile,
                                   )
                               : (isSmartPriority
-                                  ? () => setState(
-                                        () => _isDesktopAddCoursePanelOpen =
-                                            !_isDesktopAddCoursePanelOpen,
+                                  ? () => showDesktopMobileFormPopup<bool>(
+                                        context,
+                                        width: 500.0,
+                                        height: 620.0,
+                                        maxHeightFactor: 0.88,
+                                        child: const CourseFormPage(),
                                       )
                                   : (isGroupDirectoryRoot
                                       ? _openCreateTeamDialog
                                       : (isGroupWorkspace
-                                          ? () => setState(
-                                                () => _desktopTeamDrawerMode =
-                                                    _desktopTeamDrawerMode ==
-                                                            DesktopTeamDrawerMode
-                                                                .createTask
-                                                        ? DesktopTeamDrawerMode
-                                                            .none
-                                                        : DesktopTeamDrawerMode
-                                                            .createTask,
-                                              )
+                                          ? () {
+                                              final team = _selectedTeam!;
+                                              final lookupKey =
+                                                  (team.inviteCode != null &&
+                                                          team.inviteCode!
+                                                              .isNotEmpty)
+                                                      ? team.inviteCode!
+                                                      : (_selectedTeamCode
+                                                              .isNotEmpty
+                                                          ? _selectedTeamCode
+                                                          : team.id);
+                                              DesktopTeamTaskModal.show(
+                                                context,
+                                                teamCode: lookupKey,
+                                                teamName: team.name,
+                                                userName: widget.userName,
+                                                onTaskCreated: (task) {
+                                                  TeamTaskRepository().addTask(
+                                                    lookupKey,
+                                                    task,
+                                                  );
+                                                },
+                                              );
+                                            }
                                           : (_currentTab == 3
                                               ? _openCreateSchedule
                                               : _openCreateTask)))),
@@ -1329,24 +1428,13 @@ class _HomePageState extends State<HomePage> {
     required int completedCount,
     required int totalPendingCount,
   }) {
-    if (_currentTab == 1) {
-      return _wrapWithPersonalTaskSlideDrawer(
-        DesktopTasksManagementView(
-          key: const ValueKey('desktop_tasks_management_view'),
-          userName: widget.userName,
-          searchQuery: _desktopSearchQuery,
-          onOpenScheduleTimeline: () => _onTabSelected(3),
-          onOpenSmartPriority: () => _onTabSelected(5),
-          onOpenTeamDashboard: (team) {
-            setState(() {
-              _selectedTeam = team;
-              _desktopSearchQuery = '';
-              _isDesktopAddTaskPanelOpen = false;
-              _currentTab = 2;
-            });
-          },
-          onResetSearch: () => setState(() => _desktopSearchQuery = ''),
-        ),
+    if (_currentTab == 6) {
+      return DesktopNotificationsThreePaneView(
+        key: const ValueKey('desktop_notifications_three_pane_view'),
+        onOpenTasks: () => _onTabSelected(0),
+        onOpenSchedule: () => _onTabSelected(3),
+        onOpenTeam: () => _onTabSelected(2),
+        onOpenSmartPriority: () => _onTabSelected(5),
       );
     }
 
@@ -1367,12 +1455,13 @@ class _HomePageState extends State<HomePage> {
           searchQuery: _desktopSearchQuery,
           isDrawerOpen: _isDesktopAddCoursePanelOpen,
           onOpenAddCourse: () {
-            if (mounted) {
-              setState(
-                () => _isDesktopAddCoursePanelOpen =
-                    !_isDesktopAddCoursePanelOpen,
-              );
-            }
+            showDesktopMobileFormPopup<bool>(
+              context,
+              width: 500.0,
+              height: 620.0,
+              maxHeightFactor: 0.88,
+              child: const CourseFormPage(),
+            );
           },
         ),
         drawer: CourseEditorDialog(
@@ -1393,6 +1482,8 @@ class _HomePageState extends State<HomePage> {
         content: DesktopScheduleMatrixView(
           key: const ValueKey('desktop_schedule_matrix_view'),
           searchQuery: _desktopSearchQuery,
+          isDrawerOpen: _isDesktopSchedulePanelOpen,
+          onAddSchedule: _openCreateSchedule,
           onResetSearch: () => setState(() => _desktopSearchQuery = ''),
         ),
         drawer: DesktopScheduleModal(
@@ -1412,8 +1503,12 @@ class _HomePageState extends State<HomePage> {
         return DesktopGroupDirectoryView(
           key: const ValueKey('desktop_team_tab'),
           searchQuery: _desktopSearchQuery,
+          userName: widget.userName,
+          userId: _currentUserId,
           teams: _desktopTeams,
           onJoinByCode: _handleJoinTeamByCode,
+          onOpenJoinDialog: _openJoinTeamDialog,
+          onCreateTeam: _openCreateTeamDialog,
           onOpenScheduleTap: () => _onTabSelected(3),
           onTeamSelected: (team) {
             final match = _desktopTeams
@@ -1463,119 +1558,64 @@ class _HomePageState extends State<HomePage> {
     }
 
     // Apply category / custom tag + desktop search filters
-    var filteredTasks = _applyCategoryFilter(activeTasks, _selectedCategory);
+    final completedTasks = _tasks.where((t) => t.isCompleted).toList();
 
-    final query = _desktopSearchQuery.trim().toLowerCase();
-    if (query.isNotEmpty) {
-      filteredTasks = filteredTasks.where((t) {
-        return t.title.toLowerCase().contains(query) ||
-            (t.subtitle?.toLowerCase().contains(query) ?? false) ||
-            t.course.toLowerCase().contains(query) ||
-            t.tags.any((tag) => tag.label.toLowerCase().contains(query));
-      }).toList();
-    }
-
-    final featuredTask = activeTasks.isNotEmpty ? activeTasks.first : null;
-
-    // Compute live KPI metrics
-    final progressItems = activeTasks.where((t) => t.progress != null).toList();
-    final avgProgress = progressItems.isEmpty
-        ? 57
-        : ((progressItems.fold<double>(0, (sum, t) => sum + t.progress!) /
-                    progressItems.length) *
-                100)
-            .round();
-    final urgentCount = activeTasks.where((t) {
-      if (t.isUrgent) return true;
-      final days = int.tryParse(t.dueBadge.replaceAll(RegExp(r'[^0-9]'), ''));
-      return days != null && days < 6;
-    }).length;
-    final collegeCount = activeTasks.where((t) => t.isCollegeTask).length;
-    final personalCount = activeTasks.where((t) => !t.isCollegeTask).length;
-    final teamCount = activeTasks.where((t) => t.isTeamTask).length;
-
-    final leftOverviewColumn = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (featuredTask != null) ...[
-          DesktopHeroFocusCard(
-            featuredTask: featuredTask,
-            onContinueTap: () => _openEditTask(featuredTask),
-          ),
-          const SizedBox(height: 24),
-        ],
-        DesktopOngoingTasksSection(
-          tasks: filteredTasks.take(5).toList(),
-          totalPendingCount: totalPendingCount,
-          collegeCount: collegeCount,
-          personalCount: personalCount,
-          teamCount: teamCount,
-          selectedCategory: _selectedCategory,
-          onCategorySelected: (cat) {
-            setState(() => _selectedCategory = cat);
-          },
-          onSeeAllTap: () => _onTabSelected(1),
-          onTaskTap: _openEditTask,
-          onTaskToggleComplete: _handleTaskCompleted,
-          onClearFilterTap: () {
+    return _wrapWithPersonalTaskSlideDrawer(
+      DesktopHomeThreePaneView(
+        key: const ValueKey('desktop_home_three_pane_view'),
+        activeTasks: activeTasks,
+        completedTasks: completedTasks,
+        searchQuery: _desktopSearchQuery,
+        selectedCategory: _selectedCategory,
+        selectedTags: _selectedTagFilters,
+        fallbackSchedule: _schedules.first,
+        onCategorySelected: _onCategorySelected,
+        onSelectedTagsChanged: (tags) {
+          setState(() => _selectedTagFilters = tags);
+        },
+        onAddTaskTap: _openCreateTask,
+        onEditTask: _openEditTask,
+        canEditTask: _canEditHomeTask,
+        onToggleComplete: _handleTaskCompleted,
+        onScheduleSeeAllTap: () => _onTabSelected(3),
+        onSmartPriorityTap: () => _onTabSelected(5),
+        onOpenTeamDashboard: (item) {
+          final itemTeamId = item.teamId?.trim().toLowerCase() ?? '';
+          final itemTeamName = item.teamName?.trim().toLowerCase() ?? '';
+          final matchedByIdentity = TeamRepository().teams.where((t) {
+            if (itemTeamId.isNotEmpty &&
+                (t.id.trim().toLowerCase() == itemTeamId ||
+                    (t.inviteCode?.trim().toLowerCase() == itemTeamId))) {
+              return true;
+            }
+            return itemTeamName.isNotEmpty &&
+                t.name.trim().toLowerCase() == itemTeamName;
+          }).firstOrNull;
+          final team = matchedByIdentity ??
+              TeamRepository().resolveTeamForTask(
+                teamName: item.effectiveTeamName,
+                course: item.course,
+                subtitle: item.subtitle,
+                title: item.title,
+              );
+          if (team != null) {
             setState(() {
-              _selectedCategory = 'All';
+              _currentTab = 2;
+              _selectedTeam = team;
               _desktopSearchQuery = '';
             });
-          },
-        ),
-      ],
+          } else {
+            _onTabSelected(2);
+          }
+        },
+        onClearFilterTap: () {
+          setState(() {
+            _selectedCategory = 'All';
+            _selectedTagFilters = const [];
+            _desktopSearchQuery = '';
+          });
+        },
+      ),
     );
-
-    final statsPanel = DesktopStatsPanel(
-      fallbackSchedule: _schedules.first,
-      avgProgressPercent: avgProgress,
-      pendingCount: totalPendingCount,
-      completedCount: completedCount,
-      urgentDeadlineCount: urgentCount,
-      collegeTaskCount: collegeCount,
-      personalTaskCount: personalCount,
-      onScheduleSeeAllTap: () => _onTabSelected(3),
-      onEditSchedule: _openEditSchedule,
-      onDeleteSchedule: _deleteSchedule,
-      onToggleScheduleAlert: _toggleScheduleAlert,
-      onSmartPriorityTap: () => _onTabSelected(5),
-    );
-
-    final dashboardOverviewContent = LayoutBuilder(
-      builder: (context, constraints) {
-        final sideBySide = constraints.maxWidth >= 900.0;
-        final statsWidth = constraints.maxWidth >= 1120 ? 350.0 : 310.0;
-
-        return SingleChildScrollView(
-          key: const ValueKey('desktop_homepage_scroll'),
-          padding: EdgeInsets.fromLTRB(
-            context.rSpacing(28),
-            context.rSpacing(22),
-            context.rSpacing(28),
-            context.rSpacing(28),
-          ),
-          child: sideBySide
-              ? Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: leftOverviewColumn),
-                    const SizedBox(width: 24),
-                    SizedBox(width: statsWidth, child: statsPanel),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    leftOverviewColumn,
-                    const SizedBox(height: 24),
-                    statsPanel,
-                  ],
-                ),
-        );
-      },
-    );
-
-    return _wrapWithPersonalTaskSlideDrawer(dashboardOverviewContent);
   }
 }

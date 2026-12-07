@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/impal_liquid_toggle.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../models/user_profile_model.dart';
 
@@ -710,13 +711,10 @@ class _DesktopAlertSettingsModalState extends State<DesktopAlertSettingsModal> {
             ),
           ),
           const SizedBox(width: 8),
-          Switch(
+          ImpalLiquidToggle(
             key: const ValueKey('desktop_alert_master_switch'),
             value: current.enabled,
-            activeThumbColor: Colors.white,
-            activeTrackColor: AppColors.statusCompleted,
-            inactiveThumbColor: Colors.white70,
-            inactiveTrackColor: const Color(0xFF434A59),
+            activeColor: AppColors.statusCompleted,
             onChanged: (val) => setState(() => current.enabled = val),
           ),
         ],

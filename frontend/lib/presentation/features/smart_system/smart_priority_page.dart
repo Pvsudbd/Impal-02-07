@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
+import '../../common_widgets/icon_expand_search_toolbar.dart';
+import '../../common_widgets/impal_bottom_nav_bar.dart';
+import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
-import '../notifikasi/widgets/notification_bell_button.dart';
-import '../profile/profile_page.dart';
-import 'detail_card_smart_priority.dart';
+import '../dashboard/home_page.dart';
+import '../dashboard/widgets/home_header.dart';
+import '../dashboard/widgets/home_parallax_scroll.dart';
+import '../task/models/task_repository.dart';
+import '../task/widgets/task_filter_bar.dart';
+import '../team/models/team_repository.dart';
+import '../team/models/team_task_repository.dart';
 import 'models/course_rubric_repository.dart';
 import 'models/smart_priority_model.dart';
 import 'models/smart_priority_repository.dart';
 import 'widgets/course_rubric_manager_panel.dart';
-import 'widgets/smart_engine_status_card.dart';
+import 'widgets/smart_priority_overview_summary.dart';
 import 'widgets/smart_priority_task_card.dart';
 
 typedef AiSmartPriority = SmartPriorityPage;
@@ -18,12 +25,16 @@ class SmartPriorityPage extends StatefulWidget {
   final String userName;
   final VoidCallback? onBack;
   final int initialTab;
+  final bool isEmbedded;
+  final ScrollController? scrollController;
 
   const SmartPriorityPage({
     super.key,
     this.userName = 'Yoga Perkasa Didik',
     this.onBack,
     this.initialTab = 0,
+    this.isEmbedded = false,
+    this.scrollController,
   });
 
   @override
@@ -32,20 +43,44 @@ class SmartPriorityPage extends StatefulWidget {
 
 class _SmartPriorityPageState extends State<SmartPriorityPage> {
   final SmartPriorityRepository _repo = SmartPriorityRepository.instance;
+  final CourseRubricRepository _rubricRepo = CourseRubricRepository();
+  ScrollController? _internalScrollController;
+  ScrollController get _scrollController =>
+      widget.scrollController ?? (_internalScrollController ??= ScrollController());
+  final FocusNode _searchFocusNode = FocusNode();
+  final TextEditingController _searchController = TextEditingController();
+
   SmartPriorityLevel? _selectedFilter;
   late int _activeTab;
+  String? _expandedItemId;
+  String _searchQuery = '';
+  bool _isSearchExpanded = false;
 
   @override
   void initState() {
     super.initState();
     _activeTab = widget.initialTab.clamp(0, 1);
-    CourseRubricRepository().init();
+    _rubricRepo.init();
     _repo.addListener(_onRepoChanged);
+    _rubricRepo.addListener(_onRepoChanged);
+    TaskRepository().fetchTasksFromApi();
+    TeamTaskRepository().resolveCurrentUserId().then((id) {
+      _repo.setCurrentUserId(id);
+    });
+    TeamRepository().fetchTeamsFromApi().then((_) {
+      if (TeamRepository().teams.isNotEmpty) {
+        TeamTaskRepository().syncTeamsTasksIfNeeded(TeamRepository().teams);
+      }
+    });
   }
 
   @override
   void dispose() {
     _repo.removeListener(_onRepoChanged);
+    _rubricRepo.removeListener(_onRepoChanged);
+    _internalScrollController?.dispose();
+    _searchFocusNode.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -86,340 +121,273 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
       );
       return;
     }
-    DetailCardSmartPriority.show(context, item: item);
+    setState(() {
+      _expandedItemId = _expandedItemId == item.id ? null : item.id;
+    });
+  }
+
+  List<SmartPriorityModel> _applySearch(List<SmartPriorityModel> items) {
+    if (_searchQuery.trim().isEmpty) return items;
+    return items
+        .where(
+          (item) => IconExpandSearchToolbar.matchesQuery(
+            query: _searchQuery,
+            title: item.title,
+            leadingField: item.categoryTag,
+            prefixTags: [item.level.name],
+            substringFields: [item.timeLeftText, item.courseWeightText],
+          ),
+        )
+        .toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    final filteredItems = _repo.getFiltered(_selectedFilter);
-    final initials = widget.userName.length >= 2
-        ? widget.userName.substring(0, 2).toUpperCase()
-        : 'YP';
+    final filteredItems = _applySearch(_repo.getFiltered(_selectedFilter));
+    final highCount = _repo.getCount(SmartPriorityLevel.high);
+    final mediumCount = _repo.getCount(SmartPriorityLevel.medium);
+    final lowCount = _repo.getCount(SmartPriorityLevel.low);
 
-    final filterOptions = [
-      (null, 'All Priorities', _repo.getCount(null)),
-      (SmartPriorityLevel.high, 'High', _repo.getCount(SmartPriorityLevel.high)),
-      (
-        SmartPriorityLevel.medium,
-        'Medium',
-        _repo.getCount(SmartPriorityLevel.medium)
+    final pageBody = ImpalGooDropRefresh(
+      onRefresh: () async {
+        await Future.wait([
+          _rubricRepo.fetchCoursesFromApi(force: true),
+          TaskRepository().fetchTasksFromApi(force: true),
+        ]);
+        if (mounted) {
+          setState(() {});
+        }
+      },
+      child: HomeParallaxScroll(
+        scrollViewKey: const ValueKey('smart_priority_scroll'),
+        controller: _scrollController,
+        parallaxLayerKey:
+            const ValueKey('smart_priority_overview_parallax_layer'),
+        foregroundSheetKey: const ValueKey('smart_priority_foreground_sheet'),
+        foregroundPadding: const EdgeInsets.fromLTRB(20, 7.5, 20, 0),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: ClampingScrollPhysics(),
+        ),
+        header: HomeHeader(
+          userName: widget.userName,
+          subtitle: 'AI Smart Priority',
+          showBackButton: !widget.isEmbedded,
+          onBack: widget.onBack,
+        ),
+        scheduleSection: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SmartPriorityOverviewSummary(
+                isEngineActive: _repo.isEngineActive,
+                onToggleEngine: _toggleEngine,
+                highCount: highCount,
+                mediumCount: mediumCount,
+                lowCount: lowCount,
+                isHighSelected:
+                    _activeTab == 0 && _selectedFilter == SmartPriorityLevel.high,
+                isMediumSelected: _activeTab == 0 &&
+                    _selectedFilter == SmartPriorityLevel.medium,
+                isLowSelected:
+                    _activeTab == 0 && _selectedFilter == SmartPriorityLevel.low,
+                onHighTap: () => setState(() {
+                  _activeTab = 0;
+                  _selectedFilter = _selectedFilter == SmartPriorityLevel.high
+                      ? null
+                      : SmartPriorityLevel.high;
+                }),
+                onMediumTap: () => setState(() {
+                  _activeTab = 0;
+                  _selectedFilter = _selectedFilter == SmartPriorityLevel.medium
+                      ? null
+                      : SmartPriorityLevel.medium;
+                }),
+                onLowTap: () => setState(() {
+                  _activeTab = 0;
+                  _selectedFilter = _selectedFilter == SmartPriorityLevel.low
+                      ? null
+                      : SmartPriorityLevel.low;
+                }),
+              ),
+              const SizedBox(
+                height: SmartPriorityOverviewSummary.filterBarSpacing,
+              ),
+              TaskFilterBar(
+                filters: const ['Priority Ranking', 'Course Rubrics'],
+                itemKeys: const [
+                  ValueKey('smart_tab_ranking'),
+                  ValueKey('smart_tab_rubrics'),
+                ],
+                selectedFilter:
+                    _activeTab == 0 ? 'Priority Ranking' : 'Course Rubrics',
+                onFilterSelected: (f) {
+                  final nextTab = f == 'Course Rubrics' ? 1 : 0;
+                  if (nextTab == _activeTab) return;
+                  setState(() {
+                    _activeTab = nextTab;
+                    _expandedItemId = null;
+                  });
+                  if (_scrollController.hasClients) {
+                    _scrollController.jumpTo(0);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+        ongoingSlivers: [
+          SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) => IconExpandSearchToolbar(
+                    maxWidth: constraints.maxWidth,
+                    height: 36,
+                    collapsedSize: 36,
+                    expandedHeight: 40,
+                    isExpanded: _isSearchExpanded,
+                    focusNode: _searchFocusNode,
+                    controller: _searchController,
+                    hintText: _activeTab == 0
+                        ? 'Search ranked tasks...'
+                        : 'Search course rubrics...',
+                    expandButtonKey: const ValueKey('smart_search_expand_btn'),
+                    expandedBoxKey:
+                        const ValueKey('smart_toolbar_search_expanded'),
+                    textFieldKey: const ValueKey('smart_search_bar'),
+                    clearButtonKey: const ValueKey('smart_search_clear_btn'),
+                    collapseButtonKey:
+                        const ValueKey('smart_search_collapse_btn'),
+                    onExpand: () => setState(() => _isSearchExpanded = true),
+                    onCollapse: () {
+                      _searchFocusNode.unfocus();
+                      _searchController.clear();
+                      setState(() {
+                        _searchQuery = '';
+                        _isSearchExpanded = false;
+                      });
+                    },
+                    onQueryChanged: (q) => setState(() => _searchQuery = q),
+                    leadingToolbar: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 26),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _activeTab == 0 ? 'Priority Ranking' : 'Course Rubrics',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.textWhite,
+                            fontSize: context.rFont(18, min: 16, max: 20),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                            height: 1.25,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 5.5),
+                if (_activeTab == 1)
+                  KeyedSubtree(
+                    key: const ValueKey('smart_rubrics_tab_branch'),
+                    child: CourseRubricManagerPanel(
+                      showHeaderBar: false,
+                      showAddCourseButton: false,
+                      searchQuery: _searchQuery,
+                    ),
+                  )
+                else ...[
+                  const SizedBox(height: 6),
+                  if (filteredItems.isEmpty)
+                    KeyedSubtree(
+                      key: const ValueKey('smart_ranking_tab_branch'),
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: context.rSpacing(36),
+                        ),
+                        child: Center(
+                          child: Text(
+                            _searchQuery.trim().isNotEmpty
+                                ? 'No tasks match "$_searchQuery".'
+                                : 'No tasks in this priority category.',
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: context.rFont(13, min: 11.5, max: 15),
+                              fontFamily: 'Inter',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ],
+            ),
+          ),
+          if (_activeTab == 0 && filteredItems.isNotEmpty)
+            SliverList.builder(
+              key: const ValueKey('smart_ranking_tab_branch'),
+              itemCount: filteredItems.length,
+              itemBuilder: (context, i) => SmartPriorityTaskCard(
+                key: ValueKey(filteredItems[i].id),
+                item: filteredItems[i],
+                isExpanded: _expandedItemId == filteredItems[i].id,
+                showExpandChevron: true,
+                isLast: i == filteredItems.length - 1,
+                onTap: () => _onTaskCardTap(filteredItems[i]),
+              ),
+            ),
+          SliverToBoxAdapter(
+            child: KeyboardBottomSpacer(
+              minHeight:
+                  context.rSpacing(132) + MediaQuery.paddingOf(context).bottom,
+              extraInsetPadding: context.rSpacing(24),
+            ),
+          ),
+        ],
       ),
-      (SmartPriorityLevel.low, 'Low', _repo.getCount(SmartPriorityLevel.low)),
-    ];
+    );
+
+    if (widget.isEmbedded) {
+      return ColoredBox(
+        color: AppColors.bgPrimary,
+        child: pageBody,
+      );
+    }
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: AppColors.bgPrimary,
       body: SafeArea(
-        child: Column(
+        bottom: false,
+        child: Stack(
           children: [
-            // Top Navigation Header
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.rSpacing(16),
-                vertical: context.rSpacing(12),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  // Back button
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: widget.onBack ?? () => Navigator.of(context).maybePop(),
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: AppColors.bgCard,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.borderSubtle,
-                            width: 1,
-                          ),
-                        ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                        ),
+            pageBody,
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ImpalBottomNavBar(
+                currentTab: 4,
+                userName: widget.userName,
+                onTabSelected: (index) {
+                  Navigator.of(context).pushAndRemoveUntil(
+                    MaterialPageRoute(
+                      builder: (_) => HomePage(
+                        userName: widget.userName,
+                        initialTab: index,
                       ),
                     ),
-                  ),
-                  SizedBox(width: context.rSpacing(12)),
-
-                  // Title & Subtitle
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'AI Smart Priority',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: context.rFont(19, min: 17, max: 22),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        SizedBox(height: context.rSpacing(2)),
-                        Text(
-                          'Mamdani Fuzzy Logic Inference',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.primaryAccent,
-                            fontSize: context.rFont(11.5, min: 10, max: 13),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  SizedBox(width: context.rSpacing(8)),
-
-                  // Notification Bell Button (placed to the left of profile avatar)
-                  const NotificationBellButton(size: 40, iconSize: 19),
-                  SizedBox(width: context.rSpacing(8)),
-
-                  // User Avatar (tapping opens ProfilePage)
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(999),
-                      onTap: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => ProfilePage(userName: widget.userName),
-                          ),
-                        );
-                      },
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.bgCard,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: AppColors.borderSubtle,
-                            width: 1,
-                          ),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          initials,
-                          style: const TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: 13,
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Top Mode Switcher (Priority Ranking | Course Rubrics)
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.rSpacing(16),
-                vertical: context.rSpacing(4),
-              ),
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: AppColors.bgCard,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.borderSubtle),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: InkWell(
-                        key: const ValueKey('smart_tab_ranking'),
-                        onTap: () => setState(() => _activeTab = 0),
-                        borderRadius: BorderRadius.circular(9),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          height: 40,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: _activeTab == 0
-                                ? AppColors.primary
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: Text(
-                            'Priority Ranking',
-                            style: TextStyle(
-                              color: _activeTab == 0
-                                  ? Colors.white
-                                  : AppColors.textMuted,
-                              fontSize: context.rFont(12.5, min: 11, max: 14),
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: InkWell(
-                        key: const ValueKey('smart_tab_rubrics'),
-                        onTap: () => setState(() => _activeTab = 1),
-                        borderRadius: BorderRadius.circular(9),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          height: 40,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: _activeTab == 1
-                                ? AppColors.primary
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                          ),
-                          child: Text(
-                            'Course Rubrics',
-                            style: TextStyle(
-                              color: _activeTab == 1
-                                  ? Colors.white
-                                  : AppColors.textMuted,
-                              fontSize: context.rFont(12.5, min: 11, max: 14),
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SizedBox(height: context.rSpacing(10)),
-
-            // Main Scrollable Area
-            Expanded(
-              child: _activeTab == 1
-                  ? ListView(
-                      physics: const BouncingScrollPhysics(),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: context.rSpacing(16),
-                      ),
-                      children: [
-                        const CourseRubricManagerPanel(),
-                        SizedBox(height: context.rSpacing(24)),
-                      ],
-                    )
-                  : ListView(
-                      physics: const BouncingScrollPhysics(),
-                      padding: EdgeInsets.symmetric(
-                        horizontal: context.rSpacing(16),
-                      ),
-                      children: [
-                  // Engine Status Card (Tap to toggle Active/Inactive)
-                  SmartEngineStatusCard(
-                    isActive: _repo.isEngineActive,
-                    onTap: _toggleEngine,
-                  ),
-                  SizedBox(height: context.rSpacing(16)),
-
-                  // Filter Chips Bar
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    child: Row(
-                      children: filterOptions.map((opt) {
-                        final level = opt.$1;
-                        final label = opt.$2;
-                        final count = opt.$3;
-                        final isSelected = _selectedFilter == level;
-
-                        return Padding(
-                          padding: EdgeInsets.only(right: context.rSpacing(8)),
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(999),
-                              onTap: () {
-                                setState(() => _selectedFilter = level);
-                              },
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 200),
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: context.rSpacing(13),
-                                  vertical: context.rSpacing(7),
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? AppColors.primary
-                                      : AppColors.bgCard,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? AppColors.primary
-                                        : AppColors.borderSubtle,
-                                    width: 1,
-                                  ),
-                                ),
-                                child: Text(
-                                  '$label ($count)',
-                                  style: TextStyle(
-                                    color: isSelected
-                                        ? Colors.white
-                                        : AppColors.textMuted,
-                                    fontSize:
-                                        context.rFont(12, min: 10.5, max: 13.5),
-                                    fontFamily: 'Inter',
-                                    fontWeight: isSelected
-                                        ? FontWeight.w700
-                                        : FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                  ),
-                  SizedBox(height: context.rSpacing(16)),
-
-                  // Ranked Task Cards List
-                  if (filteredItems.isEmpty)
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        vertical: context.rSpacing(36),
-                      ),
-                      child: Center(
-                        child: Text(
-                          'No tasks in this priority category.',
-                          style: TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: context.rFont(13, min: 11.5, max: 15),
-                            fontFamily: 'Inter',
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    ...filteredItems.map(
-                      (item) => SmartPriorityTaskCard(
-                        key: ValueKey(item.id),
-                        item: item,
-                        onTap: () => _onTaskCardTap(item),
-                      ),
-                    ),
-
-                  SizedBox(height: context.rSpacing(24)),
-                ],
+                    (route) => false,
+                  );
+                },
+                onSmartPriorityTap: () {},
               ),
             ),
           ],

@@ -3,7 +3,10 @@ import 'package:intl/intl.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/form_additional_details_section.dart';
+import '../../create_task.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
+import '../../../../common_widgets/impal_dropdown_field.dart';
 import '../../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../../profile/models/user_profile_model.dart';
@@ -11,9 +14,7 @@ import '../../../schedule/pop_up_konfirmasi_delete.dart';
 import '../../../smart_system/models/course_rubric_model.dart';
 import '../../../smart_system/models/course_rubric_repository.dart';
 import '../../models/tag_repository.dart';
-import '../../models/task_item_model.dart';
 import '../../models/task_repository.dart';
-import '../course_grade_weight_chips.dart';
 import '../task_tag_picker.dart';
 
 /// Centered Desktop Pop-Up Modal for Creating and Editing Personal / College Tasks.
@@ -52,8 +53,9 @@ class DesktopPersonalTaskModal extends StatefulWidget {
   }) {
     return showDialog<TaskItemModel>(
       context: context,
+      barrierDismissible: true,
       barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => DesktopPersonalTaskModal(
+      builder: (dialogContext) => DesktopPersonalTaskModal(
         task: task,
         userInitials: userInitials,
         onTaskCreated: onTaskCreated,
@@ -71,20 +73,21 @@ class DesktopPersonalTaskModal extends StatefulWidget {
 class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
-  late final TextEditingController _courseController;
   late final TextEditingController _notesController;
 
   late bool _isCollegeTask;
-  late DateTime _selectedDate;
-  late TimeOfDay _selectedTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _selectedTime;
   late TaskPriorityLevel _selectedPriority;
   late bool _isAutomaticWeight;
   late bool _isAlertEnabled;
   String? _selectedCourseId;
+  String _selectedCourseLabel = '';
   String? _selectedComponentId;
   int? _customWeightPercent;
   List<String> _selectedTagLabels = [];
   final CourseRubricRepository _rubricRepo = CourseRubricRepository();
+  bool _showAdditionalDetails = false;
   bool _isSubmitting = false;
 
   bool get _isEditing => widget.task != null;
@@ -99,63 +102,94 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     if (existing != null) {
       _isCollegeTask = existing.isCollegeTask;
       _titleController = TextEditingController(text: existing.title);
-      _courseController = TextEditingController(text: existing.course);
       _notesController = TextEditingController(text: existing.notes);
       _selectedDate = existing.deadlineDate;
       _selectedTime = _parseTimeOfDay(existing.formattedDeadline);
       _selectedPriority = existing.priority;
       _isAutomaticWeight = existing.isAutomaticWeight;
       _isAlertEnabled = existing.isAlertEnabled;
+      final courseLower = existing.course.trim().toLowerCase();
+      final shortCourseLower =
+          (courseLower.length > 20 ? courseLower.substring(0, 20) : courseLower)
+              .trim();
       _selectedTagLabels = existing.tags
-          .where((t) =>
-              t.label.trim().toLowerCase() != 'task' &&
-              !t.label.contains('%'))
+          .where((t) {
+            final lower = t.label.trim().toLowerCase();
+            return lower != 'task' &&
+                lower != 'college' &&
+                !t.label.contains('%') &&
+                (courseLower.isEmpty ||
+                    (lower != courseLower && lower != shortCourseLower));
+          })
           .map((t) => t.label)
           .toList();
       final matched = _rubricRepo.getCourseById(existing.rubricCourseId) ??
           _rubricRepo.findCourseByTextOrId(existing.course);
-      _selectedCourseId = matched?.id;
-      _selectedComponentId = existing.rubricComponentId ??
-          (matched != null && matched.components.isNotEmpty
-              ? matched.components.first.id
-              : null);
-      if (existing.rubricComponentId == null &&
+      final resolvedCourse = matched;
+      _selectedCourseId = resolvedCourse?.id;
+      _selectedCourseLabel =
+          resolvedCourse?.displayLabel ?? existing.course.trim();
+      final resolvedComp = _rubricRepo.resolveComponentForTask(
+        resolvedCourse,
+        componentId: existing.rubricComponentId,
+        componentName: existing.rubricComponentName,
+        gradeWeightPercent: existing.gradeWeightPercent,
+        tagLabels: existing.tags.map((t) => t.label),
+      );
+      _selectedComponentId = resolvedComp?.id;
+      if (_selectedComponentId == null &&
           existing.gradeWeightPercent != null) {
         _customWeightPercent = existing.gradeWeightPercent;
       }
     } else {
       _isCollegeTask = true;
       _titleController = TextEditingController();
-      final defaultCourse = _rubricRepo.courses.isNotEmpty
-          ? _rubricRepo.courses.first
-          : null;
-      _courseController = TextEditingController(
-        text: defaultCourse?.displayLabel ??
-            'SSIF-04-REG • Software Testing & Implementation',
-      );
-      _selectedCourseId = defaultCourse?.id;
-      _selectedComponentId =
-          (defaultCourse != null && defaultCourse.components.isNotEmpty)
-              ? defaultCourse.components.first.id
-              : null;
+      _selectedCourseId = null;
+      _selectedCourseLabel = '';
+      _selectedComponentId = null;
       _notesController = TextEditingController();
-      final now = DateTime.now();
-      _selectedDate = DateTime(now.year, now.month, now.day);
-      _selectedTime = const TimeOfDay(hour: 23, minute: 59);
+      _selectedDate = null;
+      _selectedTime = null;
       _selectedPriority = TaskPriorityLevel.high;
       _isAutomaticWeight = true;
       _isAlertEnabled = true;
     }
+    _showAdditionalDetails =
+        _notesController.text.trim().isNotEmpty || _selectedTagLabels.isNotEmpty;
     _titleController.addListener(_onTitleChanged);
   }
 
   void _onRubricsChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      if (_selectedCourseId == null && _rubricRepo.courses.isNotEmpty) {
+        final existing = widget.task;
+        final resolved = existing != null
+            ? (_rubricRepo.getCourseById(existing.rubricCourseId) ??
+                _rubricRepo.findCourseByTextOrId(_selectedCourseLabel))
+            : null;
+        if (resolved != null) {
+          _selectedCourseId = resolved.id;
+          _selectedCourseLabel = resolved.displayLabel;
+          if (existing != null && _selectedComponentId == null) {
+            _selectedComponentId = _rubricRepo
+                .resolveComponentForTask(
+                  resolved,
+                  componentId: existing.rubricComponentId,
+                  componentName: existing.rubricComponentName,
+                  gradeWeightPercent: existing.gradeWeightPercent,
+                  tagLabels: existing.tags.map((t) => t.label),
+                )
+                ?.id;
+          }
+        }
+      }
+    });
   }
 
   CourseRubricModel? get _activeRubricCourse =>
       _rubricRepo.getCourseById(_selectedCourseId) ??
-      _rubricRepo.findCourseByTextOrId(_courseController.text);
+      _rubricRepo.findCourseByTextOrId(_selectedCourseLabel);
 
   void _onTitleChanged() {
     if (mounted) setState(() {});
@@ -166,7 +200,6 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     _rubricRepo.removeListener(_onRubricsChanged);
     _titleController.removeListener(_onTitleChanged);
     _titleController.dispose();
-    _courseController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -215,7 +248,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   Future<void> _pickDate() async {
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate ?? DateTime.now(),
       firstDate: DateTime(2024),
       lastDate: DateTime(2035),
       title: 'Select Submission Date',
@@ -228,7 +261,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   Future<void> _pickTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _selectedTime,
+      initialTime: _selectedTime ?? const TimeOfDay(hour: 23, minute: 59),
       title: 'Select Submission Time',
     );
     if (picked != null && mounted) {
@@ -257,69 +290,86 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   Future<void> _handleSubmit() async {
     if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedDate == null || _selectedTime == null) {
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a submission date and time.',
+      );
+      return;
+    }
 
     setState(() => _isSubmitting = true);
     await Future.delayed(const Duration(milliseconds: 300));
     if (!mounted) return;
 
+    final selectedDate = _selectedDate!;
+    final selectedTime = _selectedTime!;
+    final activeCourse = _activeRubricCourse;
     final title = _titleController.text.trim();
-    final course = _isCollegeTask ? _courseController.text.trim() : '';
+    final course = _isCollegeTask
+        ? (activeCourse?.displayLabel ?? _selectedCourseLabel.trim())
+        : '';
     final notes = _notesController.text.trim();
     final fullDeadline = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      _selectedTime.hour,
-      _selectedTime.minute,
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
     );
-    final formattedDeadline = _formatDeadline(_selectedDate, _selectedTime);
+    final formattedDeadline = _formatDeadline(selectedDate, selectedTime);
 
-    final activeCourse = _activeRubricCourse;
     final selectedComp = _rubricRepo.findComponent(
       activeCourse?.id,
       _selectedComponentId,
     );
-    final resolvedWeight = _isAutomaticWeight
-        ? (_customWeightPercent ?? (_isCollegeTask ? selectedComp?.weightPercent : 30))
+    final canUseAutomatic = _isCollegeTask &&
+        (_activeRubricCourse != null || _selectedCourseLabel.trim().isNotEmpty);
+    final effectiveAutomatic = canUseAutomatic && _isAutomaticWeight;
+    final resolvedWeight = effectiveAutomatic
+        ? (_customWeightPercent ?? selectedComp?.weightPercent)
         : null;
     final customTags = TaskTagRepository().toTaskTagModels(_selectedTagLabels);
+    final resolvedCourse = _isCollegeTask ? course : '';
     final mergedTags = <TaskTagModel>[
-      if (_isCollegeTask && selectedComp != null)
+      if (_isCollegeTask && resolvedCourse.isNotEmpty)
+        TaskTagModel(
+          label: resolvedCourse.length > 20
+              ? resolvedCourse.substring(0, 20)
+              : resolvedCourse,
+          backgroundColor: const Color(0xFF786FA6),
+          textColor: Colors.white,
+        )
+      else if (_isCollegeTask)
+        const TaskTagModel(
+          label: 'College',
+          backgroundColor: Color(0xFF786FA6),
+          textColor: Colors.white,
+        ),
+      if (effectiveAutomatic && _isCollegeTask && selectedComp != null)
         TaskTagModel(
           label:
               '${selectedComp.name} (${resolvedWeight ?? selectedComp.weightPercent}%)',
-          backgroundColor: _selectedPriority.badgeBg,
-          textColor: Colors.white,
-        ),
-      if (!_isCollegeTask && resolvedWeight != null)
-        TaskTagModel(
-          label: 'Weight: $resolvedWeight%',
-          backgroundColor: _selectedPriority.badgeBg,
+          backgroundColor: const Color(0xFF5B93FF),
           textColor: Colors.white,
         ),
       ...customTags,
-      if (!(_isCollegeTask && selectedComp != null) &&
-          !(!_isCollegeTask && resolvedWeight != null) &&
-          customTags.isEmpty)
-        TaskTagModel(
-          label: 'Task',
-          backgroundColor: _selectedPriority.badgeBg,
-          textColor: Colors.white,
-        ),
     ];
 
     try {
+      final computedDue = TaskItemModel.computeDueBadge(fullDeadline);
       if (_isEditing) {
         final updated = widget.task!.copyWith(
           title: title,
-          course: course.isNotEmpty
-              ? course
-              : (_isCollegeTask ? widget.task!.course : ''),
+          course: _isCollegeTask ? course : '',
           notes: notes,
           deadlineDate: fullDeadline,
           formattedDeadline: formattedDeadline,
           priority: _selectedPriority,
-          isAutomaticWeight: _isAutomaticWeight,
+          durationBadge: computedDue.label,
+          durationBadgeColor: computedDue.bgColor,
+          isAutomaticWeight: effectiveAutomatic,
           isCollegeTask: _isCollegeTask,
           isAlertEnabled: _isAlertEnabled,
           rubricCourseId: _isCollegeTask ? activeCourse?.id : null,
@@ -344,15 +394,15 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
       final newTask = TaskItemModel(
         id: '',
         title: title,
-        course: _isCollegeTask
-            ? (course.isNotEmpty ? course : 'General Course')
-            : '',
+        course: _isCollegeTask ? course : '',
         notes: notes,
         deadlineDate: fullDeadline,
         formattedDeadline: formattedDeadline,
         priority: _selectedPriority,
-        durationBadge: _selectedPriority == TaskPriorityLevel.high ? '12h' : '24h',
-        isAutomaticWeight: _isAutomaticWeight,
+        durationBadge: computedDue.label,
+        durationBadgeColor: computedDue.bgColor,
+        durationTextColor: computedDue.textColor,
+        isAutomaticWeight: effectiveAutomatic,
         isCollegeTask: _isCollegeTask,
         isAlertEnabled: _isAlertEnabled,
         rubricCourseId: _isCollegeTask ? activeCourse?.id : null,
@@ -388,6 +438,10 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
               : 'Could not connect to database. Make sure backend server is running.',
         );
       }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
@@ -420,8 +474,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     }
   }
 
-  Color get _controlSurfaceColor =>
-      widget.embeddedPanel ? AppColors.bgCard : AppColors.bgPrimary;
+  Color get _controlSurfaceColor => AppColors.bgCard;
 
   @override
   Widget build(BuildContext context) {
@@ -431,25 +484,26 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         : const Duration(milliseconds: 220);
 
     final size = MediaQuery.sizeOf(context);
-    final maxHeight = size.height * 0.9;
+    final maxHeight = size.height * 0.88;
+    final fixedDialogHeight = 620.0.clamp(440.0, maxHeight);
 
     final formShellColumn = Column(
-      mainAxisSize: widget.embeddedPanel ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisSize: MainAxisSize.max,
       children: [
         Padding(
           padding: EdgeInsets.fromLTRB(
             24,
-            widget.embeddedPanel ? 20 : 24,
+            widget.embeddedPanel ? 20 : 22,
             24,
-            widget.embeddedPanel ? 16 : 0,
+            widget.embeddedPanel ? 16 : 6,
           ),
           child: _buildHeaderRow(context),
         ),
         if (widget.embeddedPanel)
           const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
-        Flexible(
-          fit: widget.embeddedPanel ? FlexFit.tight : FlexFit.loose,
+        Expanded(
           child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
             child: Form(
               key: _formKey,
@@ -466,14 +520,37 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
                   SizedBox(height: context.rSpacing(14)),
                   _buildTaskGradeWeightSection(context, duration),
                   SizedBox(height: context.rSpacing(14)),
-                  TaskTagSelectorSection(
-                    selectedTags: _selectedTagLabels,
-                    darkSurface: !widget.embeddedPanel,
-                    onTagsChanged: (next) =>
-                        setState(() => _selectedTagLabels = next),
+                  FormAdditionalDetailsSection(
+                    toggleKey: const ValueKey(
+                      'desktop_task_additional_details_toggle',
+                    ),
+                    isExpanded: _showAdditionalDetails,
+                    onToggle: () => setState(
+                      () => _showAdditionalDetails = !_showAdditionalDetails,
+                    ),
+                    summaryParts: [
+                      if (_selectedTagLabels.isNotEmpty)
+                        '${_selectedTagLabels.length} tag${_selectedTagLabels.length > 1 ? 's' : ''}',
+                      if (_notesController.text.trim().isNotEmpty) 'Notes',
+                    ],
+                    titleFontSize: context.rFont(13, min: 11.5, max: 14.5),
+                    subtitleFontSize: context.rFont(11, min: 10, max: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(height: context.rSpacing(12)),
+                        TaskTagSelectorSection(
+                          selectedTags: _selectedTagLabels,
+                          darkSurface: false,
+                          onTagsChanged: (next) =>
+                              setState(() => _selectedTagLabels = next),
+                        ),
+                        SizedBox(height: context.rSpacing(14)),
+                        _buildNotesField(context),
+                      ],
+                    ),
                   ),
-                  SizedBox(height: context.rSpacing(14)),
-                  _buildNotesField(context),
                 ],
               ),
             ),
@@ -513,16 +590,21 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
       elevation: 0,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
       child: UnfocusOnTap(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxWidth: 520,
-            maxHeight: maxHeight,
-          ),
+        child: SizedBox(
+          width: 500,
+          height: fixedDialogHeight,
           child: Container(
             decoration: BoxDecoration(
-              color: AppColors.bgCard,
+              color: AppColors.bgPrimary,
               borderRadius: BorderRadius.circular(24),
               border: Border.all(color: AppColors.borderSubtle, width: 1),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  blurRadius: 36,
+                  offset: const Offset(0, 18),
+                ),
+              ],
             ),
             clipBehavior: Clip.antiAlias,
             child: formShellColumn,
@@ -658,7 +740,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
                 child: _buildCategoryTab(
                   context,
                   tabKey: const ValueKey('desktop_task_category_college'),
-                  label: 'College Task',
+                  label: 'College',
                   icon: Icons.school_rounded,
                   isSelected: _isCollegeTask,
                   duration: duration,
@@ -762,7 +844,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         _buildTextField(
           fieldKey: const ValueKey('desktop_task_title_input'),
           controller: _titleController,
-          hintText: 'IMPAL Architecture Analysis',
+          hintText: 'Enter task title...',
           maxLength: 80,
           validator: (value) {
             if (value == null || value.trim().isEmpty) {
@@ -776,6 +858,43 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   }
 
   Widget _buildCourseSection(BuildContext context, Duration duration) {
+    final activeCourse = _activeRubricCourse;
+    final hasLegacyCourse =
+        activeCourse == null && _selectedCourseLabel.trim().isNotEmpty;
+    final dropdownValue =
+        activeCourse?.id ?? (hasLegacyCourse ? '__legacy__' : null);
+    final courseItems = <DropdownMenuItem<String>>[
+      if (hasLegacyCourse)
+        DropdownMenuItem<String>(
+          value: '__legacy__',
+          child: Text(
+            _selectedCourseLabel.trim(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      for (final courseItem in _rubricRepo.courses)
+        DropdownMenuItem<String>(
+          value: courseItem.id,
+          child: Text(
+            courseItem.courseCode.isNotEmpty
+                ? '${courseItem.courseCode} • ${courseItem.courseName}'
+                : courseItem.courseName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+      if (_selectedCourseId != null || hasLegacyCourse)
+        const DropdownMenuItem<String>(
+          value: '',
+          child: Text(
+            'Select Course (None)',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+    ];
+
     return AnimatedCrossFade(
       duration: duration,
       crossFadeState: _isCollegeTask
@@ -787,66 +906,55 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         children: [
           _buildLabel(context, 'Course'),
           const SizedBox(height: 6),
-          if (_rubricRepo.courses.isNotEmpty) ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: _rubricRepo.courses.map((courseItem) {
-                final isSelected = _activeRubricCourse?.id == courseItem.id;
-                return InkWell(
-                  key: ValueKey('desktop_task_course_${courseItem.id}'),
-                  onTap: () {
-                    setState(() {
-                      _selectedCourseId = courseItem.id;
-                      _courseController.text = courseItem.displayLabel;
-                      _customWeightPercent = null;
-                      _selectedComponentId = courseItem.components.isNotEmpty
-                          ? courseItem.components.first.id
-                          : null;
-                    });
-                  },
-                  borderRadius: BorderRadius.circular(999),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? AppColors.primary.withValues(alpha: 0.2)
-                          : _controlSurfaceColor,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.borderSubtle,
-                      ),
-                    ),
-                    child: Text(
-                      courseItem.courseCode.isNotEmpty
-                          ? '${courseItem.courseCode} • ${courseItem.courseName}'
-                          : courseItem.courseName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: isSelected ? Colors.white : AppColors.textMuted,
-                        fontSize: context.rFont(11, min: 10, max: 12.5),
-                        fontWeight:
-                            isSelected ? FontWeight.w700 : FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
+          if (courseItems.isNotEmpty)
+            ImpalDropdownField<String>(
+              key: const ValueKey('desktop_task_course_dropdown'),
+              value: dropdownValue,
+              hintText: 'Select Course (None)',
+              headerColor: _controlSurfaceColor,
+              items: courseItems,
+              onChanged: (selectedId) {
+                if (selectedId == '__legacy__') return;
+                if (selectedId == null || selectedId.isEmpty) {
+                  setState(() {
+                    _selectedCourseId = null;
+                    _selectedCourseLabel = '';
+                    _customWeightPercent = null;
+                    _selectedComponentId = null;
+                  });
+                  return;
+                }
+                final matched = _rubricRepo.getCourseById(selectedId);
+                if (matched == null) return;
+                setState(() {
+                  _selectedCourseId = matched.id;
+                  _selectedCourseLabel = matched.displayLabel;
+                  _customWeightPercent = null;
+                  _selectedComponentId = null;
+                });
+              },
+            )
+          else
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
+              decoration: BoxDecoration(
+                color: _controlSurfaceColor,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.borderSubtle),
+              ),
+              child: Text(
+                'No courses available yet. Add a course in Smart Priority.',
+                style: TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: context.rFont(12, min: 11, max: 13.5),
+                  fontFamily: 'Inter',
+                ),
+              ),
             ),
-            const SizedBox(height: 8),
-          ],
-          _buildTextField(
-            fieldKey: const ValueKey('desktop_task_course_input'),
-            controller: _courseController,
-            hintText: 'SSIF-04-REG • Software Testing & Implementation',
-            maxLength: 80,
-          ),
           SizedBox(height: context.rSpacing(14)),
         ],
       ),
@@ -855,10 +963,12 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   }
 
   Widget _buildDeadlineSection(BuildContext context) {
-    final dateText = DateFormat('EEE dd MMM yyyy').format(_selectedDate);
-    final h = _selectedTime.hour.toString().padLeft(2, '0');
-    final m = _selectedTime.minute.toString().padLeft(2, '0');
-    final timeText = '$h:$m WIB';
+    final dateText = _selectedDate != null
+        ? DateFormat('EEE dd MMM yyyy').format(_selectedDate!)
+        : 'Select date...';
+    final timeText = _selectedTime != null
+        ? '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')} WIB'
+        : 'Select time...';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -948,6 +1058,10 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
   }
 
   Widget _buildTaskGradeWeightSection(BuildContext context, Duration duration) {
+    final canUseAutomatic = _isCollegeTask &&
+        (_activeRubricCourse != null || _selectedCourseLabel.trim().isNotEmpty);
+    final effectiveAutomatic = canUseAutomatic && _isAutomaticWeight;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -960,58 +1074,58 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
             const SizedBox(width: 8),
             InkWell(
               key: const ValueKey('desktop_task_automatic_toggle'),
-              onTap: () =>
-                  setState(() => _isAutomaticWeight = !_isAutomaticWeight),
-              borderRadius: BorderRadius.circular(999),
+              onTap: canUseAutomatic
+                  ? () =>
+                      setState(() => _isAutomaticWeight = !_isAutomaticWeight)
+                  : null,
+              borderRadius: BorderRadius.circular(8),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      'Automatic',
-                      style: TextStyle(
-                        color: _isAutomaticWeight
-                            ? Colors.white
-                            : AppColors.textMuted,
-                        fontSize: context.rFont(12, min: 11, max: 13),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
                     AnimatedContainer(
                       duration: duration,
                       curve: Curves.easeInOut,
-                      width: 40,
-                      height: 22,
-                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      width: 18,
+                      height: 18,
                       decoration: BoxDecoration(
-                        color: _isAutomaticWeight
-                            ? AppColors.primary
-                            : _controlSurfaceColor,
-                        borderRadius: BorderRadius.circular(999),
-                        border: _isAutomaticWeight
+                        color: !canUseAutomatic
+                            ? _controlSurfaceColor.withValues(alpha: 0.45)
+                            : (effectiveAutomatic
+                                ? AppColors.primary
+                                : _controlSurfaceColor),
+                        borderRadius: BorderRadius.circular(5),
+                        border: effectiveAutomatic
                             ? null
                             : Border.all(
-                                color: AppColors.borderSubtle,
-                                width: 1,
+                                color: !canUseAutomatic
+                                    ? AppColors.borderSubtle
+                                        .withValues(alpha: 0.45)
+                                    : AppColors.borderSubtle,
+                                width: 1.4,
                               ),
                       ),
-                      child: AnimatedAlign(
-                        duration: duration,
-                        curve: Curves.easeInOut,
-                        alignment: _isAutomaticWeight
-                            ? Alignment.centerRight
-                            : Alignment.centerLeft,
-                        child: Container(
-                          width: 16,
-                          height: 16,
-                          decoration: const BoxDecoration(
-                            color: Colors.white,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
+                      child: effectiveAutomatic
+                          ? const Icon(
+                              Icons.check_rounded,
+                              size: 13,
+                              color: Colors.white,
+                            )
+                          : null,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Automatic',
+                      style: TextStyle(
+                        color: !canUseAutomatic
+                            ? AppColors.textMuted.withValues(alpha: 0.45)
+                            : (effectiveAutomatic
+                                ? Colors.white
+                                : AppColors.textMuted),
+                        fontSize: context.rFont(12, min: 11, max: 13),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -1022,29 +1136,84 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         ),
         AnimatedCrossFade(
           duration: duration,
-          crossFadeState: _isAutomaticWeight
+          crossFadeState: effectiveAutomatic
               ? CrossFadeState.showFirst
               : CrossFadeState.showSecond,
           firstChild: _isCollegeTask
-              ? RubricAssessmentSelector(
-                  components: _activeRubricCourse?.components ?? const [],
-                  selectedComponentId: _selectedComponentId,
-                  customWeightPercent: _customWeightPercent,
-                  onComponentSelected: (comp) => setState(() {
-                    _selectedComponentId = comp?.id;
-                  }),
-                  onCustomWeightChanged: (w) => setState(() {
-                    _customWeightPercent = w;
-                  }),
+              ? Builder(
+                  builder: (context) {
+                    final components =
+                        _activeRubricCourse?.components ?? const [];
+                    if (components.isEmpty) {
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Container(
+                          height: 48,
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          alignment: Alignment.centerLeft,
+                          decoration: BoxDecoration(
+                            color: _controlSurfaceColor,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.borderSubtle),
+                          ),
+                          child: Text(
+                            'No rubric components for this course yet.',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: AppColors.textMuted,
+                              fontSize: context.rFont(12, min: 11, max: 13.5),
+                              fontFamily: 'Inter',
+                            ),
+                          ),
+                        ),
+                      );
+                    }
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: SizedBox(
+                        height: 48,
+                        child: ImpalDropdownField<String>(
+                          key: const ValueKey('desktop_task_grade_weight_rubric'),
+                          value:
+                              components.any((c) => c.id == _selectedComponentId)
+                                  ? _selectedComponentId
+                                  : null,
+                          hintText: 'Select assessment component',
+                          headerColor: _controlSurfaceColor,
+                          items: components
+                              .map(
+                                (comp) => DropdownMenuItem<String>(
+                                  value: comp.id,
+                                  child: Text(
+                                    '${comp.name} (${comp.weightPercent}%)',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) {
+                            if (val == null) return;
+                            final matched = components
+                                .where((c) => c.id == val)
+                                .firstOrNull;
+                            if (matched != null) {
+                              setState(() {
+                                _selectedComponentId = matched.id;
+                                _customWeightPercent = null;
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                    );
+                  },
                 )
-              : PersonalTaskWeightSelector(
-                  selectedWeight: _customWeightPercent,
-                  onWeightChanged: (w) => setState(() {
-                    _customWeightPercent = w;
-                  }),
-                ),
+              : const SizedBox.shrink(),
           secondChild: Padding(
-            padding: const EdgeInsets.only(top: 10),
+            padding: const EdgeInsets.only(top: 8),
             child: Row(
               children: [
                 Expanded(
@@ -1101,7 +1270,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         child: AnimatedContainer(
           duration: duration,
           curve: Curves.easeInOut,
-          height: 38,
+          height: 48,
           decoration: BoxDecoration(
             color: isSelected ? AppColors.primary : _controlSurfaceColor,
             borderRadius: BorderRadius.circular(8),
@@ -1134,8 +1303,9 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
         _buildTextField(
           fieldKey: const ValueKey('desktop_task_notes_input'),
           controller: _notesController,
-          hintText: 'Add assignment details or links here...',
-          maxLines: 3,
+          hintText: 'Add assignment details or links...',
+          minLines: 2,
+          maxLines: 4,
           maxLength: 500,
         ),
       ],
@@ -1146,12 +1316,75 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     final submitLabel = _isEditing ? 'Save Changes' : 'Create Task';
     final showDelete =
         _isEditing && widget.task != null && !widget.task!.isTeamTask;
+    const buttonHeight = 44.0;
+    const buttonRadius = 10.0;
+    const buttonFontSize = 13.5;
 
-    return Row(
-      children: [
-        if (showDelete) ...[
-          SizedBox(
-            height: 42,
+    final submitButton = SizedBox(
+      height: buttonHeight,
+      child: ElevatedButton(
+        key: const ValueKey('submit_task_button'),
+        onPressed: _isSubmitting ? null : _handleSubmit,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.primary,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: AppColors.primary.withValues(
+            alpha: 0.6,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(buttonRadius),
+          ),
+        ),
+        child: _isSubmitting
+            ? Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      submitLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: buttonFontSize,
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Text(
+                submitLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: buttonFontSize,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+      ),
+    );
+
+    final deleteButton = showDelete
+        ? SizedBox(
+            height: buttonHeight,
             child: OutlinedButton(
               key: const ValueKey('desktop_task_delete_btn'),
               onPressed: _isSubmitting ? null : _handleDelete,
@@ -1159,7 +1392,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
                 side: const BorderSide(color: AppColors.primary, width: 1),
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(buttonRadius),
                 ),
               ),
               child: const Text(
@@ -1172,71 +1405,16 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
                 ),
               ),
             ),
-          ),
+          )
+        : null;
+
+    return Row(
+      children: [
+        if (deleteButton != null) ...[
+          deleteButton,
           const SizedBox(width: 10),
         ],
-        Expanded(
-          child: SizedBox(
-            height: 42,
-            child: ElevatedButton(
-              key: const ValueKey('submit_task_button'),
-              onPressed: _isSubmitting ? null : _handleSubmit,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: AppColors.primary.withValues(
-                  alpha: 0.6,
-                ),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: _isSubmitting
-                  ? Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              Colors.white,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            submitLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  : Text(
-                      submitLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-            ),
-          ),
-        ),
+        Expanded(child: submitButton),
       ],
     );
   }
@@ -1259,6 +1437,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     required Key fieldKey,
     required TextEditingController controller,
     required String hintText,
+    int? minLines,
     int maxLines = 1,
     int? maxLength,
     String? Function(String?)? validator,
@@ -1266,6 +1445,7 @@ class _DesktopPersonalTaskModalState extends State<DesktopPersonalTaskModal> {
     return TextFormField(
       key: fieldKey,
       controller: controller,
+      minLines: minLines,
       maxLines: maxLines,
       maxLength: maxLength,
       buildCounter: maxLength != null

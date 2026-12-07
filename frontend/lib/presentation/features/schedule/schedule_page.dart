@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
+import '../../../core/widgets/task_swipe_reveal_action.dart';
+import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
+import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/impal_schedule_card.dart';
-import '../../common_widgets/impal_search_bar.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../dashboard/home_page.dart';
+import '../dashboard/widgets/home_parallax_scroll.dart';
 import '../profile/models/user_profile_model.dart';
+import '../team/models/team_repository.dart';
 import '../team/models/team_task_repository.dart';
 import 'models/schedule_model.dart';
 import 'models/schedule_repository.dart';
@@ -16,6 +20,7 @@ import 'widgets/desktop/desktop_schedule_modal.dart';
 import 'widgets/schedule_empty_state.dart';
 import 'widgets/schedule_filter_bar.dart';
 import 'widgets/schedule_header.dart';
+import 'widgets/schedule_overview_summary.dart';
 
 /// Aliases for backwards compatibility
 typedef JadwalKuliah = SchedulePage;
@@ -27,6 +32,8 @@ class SchedulePage extends StatefulWidget {
   final bool isStandalone;
   final bool? showBackButton;
   final VoidCallback? onBackToHome;
+  final String? initialFocusScheduleId;
+  final String? initialFocusTitle;
 
   const SchedulePage({
     super.key,
@@ -34,6 +41,8 @@ class SchedulePage extends StatefulWidget {
     this.isStandalone = true,
     this.showBackButton,
     this.onBackToHome,
+    this.initialFocusScheduleId,
+    this.initialFocusTitle,
   });
 
   @override
@@ -64,7 +73,7 @@ class _SchedulePageState extends State<SchedulePage> {
     final effectiveShowBack =
         widget.showBackButton ?? (widget.isStandalone && canPop);
 
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobile = screenWidth < 600;
 
     final content = Stack(
@@ -73,6 +82,8 @@ class _SchedulePageState extends State<SchedulePage> {
           userName: widget.userName,
           showBackButton: effectiveShowBack,
           onBack: effectiveShowBack ? () => Navigator.of(context).maybePop() : null,
+          initialFocusScheduleId: widget.initialFocusScheduleId,
+          initialFocusTitle: widget.initialFocusTitle,
         ),
         Positioned(
           left: 0,
@@ -80,6 +91,7 @@ class _SchedulePageState extends State<SchedulePage> {
           bottom: 0,
           child: ImpalBottomNavBar(
             currentTab: _currentTab,
+            userName: widget.userName,
             onTabSelected: _onTabSelected,
           ),
         ),
@@ -87,12 +99,10 @@ class _SchedulePageState extends State<SchedulePage> {
     );
 
     final wrappedContent = PopScope(
-      canPop: !canPop,
+      canPop: canPop,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        if (canPop) {
-          Navigator.of(context).maybePop();
-        } else if (_currentTab != 0) {
+        if (!canPop && _currentTab != 0) {
           _onTabSelected(0);
         }
       },
@@ -101,12 +111,14 @@ class _SchedulePageState extends State<SchedulePage> {
 
     if (isMobile) {
       return Scaffold(
+        resizeToAvoidBottomInset: false,
         backgroundColor: AppColors.bgPrimary,
         body: SafeArea(top: true, bottom: false, child: wrappedContent),
       );
     }
 
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: const Color(0xFF1E222B),
       body: SafeArea(
         child: Center(
@@ -163,12 +175,18 @@ class ScheduleContentView extends StatefulWidget {
   final String userName;
   final bool showBackButton;
   final VoidCallback? onBack;
+  final String? initialFocusScheduleId;
+  final String? initialFocusTitle;
+  final ScrollController? scrollController;
 
   const ScheduleContentView({
     super.key,
     this.userName = 'Jarvis',
     this.showBackButton = false,
     this.onBack,
+    this.initialFocusScheduleId,
+    this.initialFocusTitle,
+    this.scrollController,
   });
 
   @override
@@ -191,11 +209,36 @@ class _ScheduleDateGroup {
 
 class _ScheduleContentViewState extends State<ScheduleContentView> {
   final ScheduleRepository _repo = ScheduleRepository();
-  final ScrollController _scrollController = ScrollController();
-  final GlobalKey _todayTargetKey = GlobalKey();
+  ScrollController? _internalScrollController;
+  ScrollController get _scrollController =>
+      widget.scrollController ?? (_internalScrollController ??= ScrollController());
+  final FocusNode _searchFocusNode = FocusNode();
+  final TextEditingController _searchController = TextEditingController();
+  final GlobalKey _focusScheduleKey = GlobalKey();
+  bool _didScrollToFocus = false;
   String _selectedFilter = 'All';
+
+  bool _isFocusSchedule(ScheduleModel s) {
+    final targetId = widget.initialFocusScheduleId?.trim();
+    if (targetId != null && targetId.isNotEmpty && s.id == targetId) {
+      return true;
+    }
+    final targetTitle = widget.initialFocusTitle?.trim().toLowerCase();
+    if (targetTitle != null && targetTitle.isNotEmpty) {
+      final st = s.title.trim().toLowerCase();
+      final sc = (s.course ?? '').trim().toLowerCase();
+      if (st == targetTitle ||
+          st.contains(targetTitle) ||
+          targetTitle.contains(st) ||
+          (sc.isNotEmpty && targetTitle.contains(sc))) {
+        return true;
+      }
+    }
+    return false;
+  }
+  String? _selectedCategory;
   String _searchQuery = '';
-  bool _didInitialScroll = false;
+  bool _isSearchExpanded = false;
 
   @override
   void initState() {
@@ -206,39 +249,27 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
 
   @override
   void dispose() {
-    _scrollController.dispose();
+    _internalScrollController?.dispose();
+    _searchFocusNode.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
-  void _scrollToTodayOrOngoing() {
-    if (!mounted || !_scrollController.hasClients) return;
-    final ctx = _todayTargetKey.currentContext;
-    if (ctx != null) {
-      Scrollable.ensureVisible(
-        ctx,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
+  ScheduleModel _resolveMasterSchedule(ScheduleModel item) {
+    for (final s in _repo.schedulesNotifier.value) {
+      if (s.id == item.id) return s;
     }
-  }
-
-  void _openAddSchedule() {
-    if (context.isDesktop) {
-      DesktopScheduleModal.show(context);
-      return;
-    }
-    Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => const ScheduleFormPage()),
-    );
+    return item;
   }
 
   void _openEditSchedule(ScheduleModel item) async {
+    final master = _resolveMasterSchedule(item);
     if (context.isDesktop) {
-      await DesktopScheduleModal.show(context, schedule: item);
+      await DesktopScheduleModal.show(context, schedule: master);
       return;
     }
     await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => ScheduleFormPage(schedule: item)),
+      MaterialPageRoute(builder: (_) => ScheduleFormPage(schedule: master)),
     );
   }
 
@@ -252,15 +283,26 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           : 'Are you sure you want to delete this schedule? This action cannot be undone.',
     );
     if (confirmed == true) {
-      await _repo.deleteSchedule(item.id, teamName: item.teamName);
-      if (mounted) {
-        if (isMeeting) {
-          PopUpPemberitahuan.meetingDeleted(context);
-        } else {
-          PopUpPemberitahuan.scheduleDeleted(context);
-        }
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
+      final error = await _repo.deleteSchedule(
+        item.id,
+        teamName: item.teamName,
+      );
+      if (!mounted) return;
+      if (error != null) {
+        PopUpPemberitahuan.error(
+          context,
+          title: 'Delete Failed',
+          message: error,
+        );
+        return;
+      }
+      if (isMeeting) {
+        PopUpPemberitahuan.meetingDeleted(context);
+      } else {
+        PopUpPemberitahuan.scheduleDeleted(context);
+      }
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             duration: const Duration(seconds: 4),
             backgroundColor: const Color(0xFF323846),
@@ -279,50 +321,98 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
             ),
           ),
         );
-      }
     }
   }
 
-  List<ScheduleModel> _filterSchedules(List<ScheduleModel> list) {
+  String _classifyScheduleType(ScheduleModel s) {
+    final typeStr = s.type.toLowerCase();
+    if (typeStr.contains('lecture') || typeStr.contains('class')) {
+      return 'lecture';
+    }
+    if (typeStr.contains('external')) {
+      return 'external';
+    }
+    return 'meeting';
+  }
+
+  DateTime _nextWeeklyDate(DateTime anchorDate, DateTime fromDay) {
+    final anchor = DateTime(anchorDate.year, anchorDate.month, anchorDate.day);
+    if (!anchor.isBefore(fromDay)) return anchor;
+    final diffDays = fromDay.difference(anchor).inDays;
+    final weeks = (diffDays + 6) ~/ 7;
+    return anchor.add(Duration(days: weeks * 7));
+  }
+
+  List<ScheduleModel> _scopeSchedulesByTab(List<ScheduleModel> list) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
-    List<ScheduleModel> filtered;
-    if (_selectedFilter == 'Today') {
-      filtered = list.where((s) {
+    if (_selectedFilter == 'Weekly') {
+      final weekly = <ScheduleModel>[];
+      for (final s in list) {
+        if (!s.repeat) continue;
+        final nextDate = _nextWeeklyDate(s.date, today);
+        weekly.add(s.copyWith(date: nextDate));
+      }
+      return weekly;
+    }
+
+    if (_selectedFilter == 'Past') {
+      return list.where((s) {
+        if (s.repeat) return false;
         final d = DateTime(s.date.year, s.date.month, s.date.day);
-        return d.isAtSameMomentAs(today);
+        return d.isBefore(today);
       }).toList();
-    } else if (_selectedFilter == 'Week') {
-      final endOfWeek = today.add(const Duration(days: 7));
-      filtered = list.where((s) {
-        final d = DateTime(s.date.year, s.date.month, s.date.day);
-        return !d.isBefore(today) && d.isBefore(endOfWeek);
-      }).toList();
-    } else if (_selectedFilter == 'Month') {
-      filtered = list.where((s) {
-        return s.date.month == now.month && s.date.year == now.year;
-      }).toList();
-    } else {
-      filtered = list;
+    }
+
+    // 'All': Today at top + upcoming dates ascending.
+    // Non-repeating past schedules live in 'Past'; repeating schedules project
+    // across the current & next 3 weeks so they stay visible on Today/upcoming.
+    final active = <ScheduleModel>[];
+    for (final s in list) {
+      final d = DateTime(s.date.year, s.date.month, s.date.day);
+      if (s.repeat) {
+        final nextDate = _nextWeeklyDate(d, today);
+        for (int w = 0; w < 4; w++) {
+          active.add(s.copyWith(date: nextDate.add(Duration(days: w * 7))));
+        }
+      } else if (!d.isBefore(today)) {
+        active.add(s);
+      }
+    }
+    return active;
+  }
+
+  List<ScheduleModel> _filterSchedules(List<ScheduleModel> timeScopedList) {
+    var filtered = timeScopedList;
+
+    if (_selectedCategory != null) {
+      filtered = filtered
+          .where((s) => _classifyScheduleType(s) == _selectedCategory)
+          .toList();
     }
 
     if (_searchQuery.trim().isNotEmpty) {
-      final q = _searchQuery.trim().toLowerCase();
-      filtered = filtered.where((s) {
-        final titleMatch = s.title.toLowerCase().contains(q);
-        final courseMatch = s.course?.toLowerCase().contains(q) ?? false;
-        final locationMatch = s.location?.toLowerCase().contains(q) ?? false;
-        final notesMatch = s.notes?.toLowerCase().contains(q) ?? false;
-        final teamMatch = s.teamName?.toLowerCase().contains(q) ?? false;
-        return titleMatch || courseMatch || locationMatch || notesMatch || teamMatch;
-      }).toList();
+      filtered = filtered
+          .where(
+            (s) => IconExpandSearchToolbar.matchesQuery(
+              query: _searchQuery,
+              title: s.title,
+              leadingField: s.course,
+              prefixTags: [if (s.location != null) s.location!],
+              substringFields: [s.location, s.teamName],
+            ),
+          )
+          .toList();
     }
 
     return filtered;
   }
 
-  List<_ScheduleDateGroup> _groupByDate(List<ScheduleModel> list) {
+  List<_ScheduleDateGroup> _groupByDate(
+    List<ScheduleModel> list, {
+    bool descendingDates = false,
+  }) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = today.subtract(const Duration(days: 1));
@@ -340,7 +430,8 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
       dateMap[d]!.add(item);
     }
 
-    final sortedDates = dateMap.keys.toList()..sort((a, b) => a.compareTo(b));
+    final sortedDates = dateMap.keys.toList()
+      ..sort((a, b) => descendingDates ? b.compareTo(a) : a.compareTo(b));
 
     final groups = <_ScheduleDateGroup>[];
     for (final d in sortedDates) {
@@ -349,8 +440,8 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
       items.sort((a, b) {
         int statusWeight(String s) {
           final st = s.toLowerCase();
-          if (st == 'overdue' || st == 'completed') return 0;
-          if (st == 'ongoing') return 1;
+          if (st == 'ongoing') return 0;
+          if (st == 'upcoming') return 1;
           return 2;
         }
 
@@ -400,207 +491,295 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           mergedById.putIfAbsent(m.id, () => m);
         }
         final allSchedules = mergedById.values.toList();
-        final filteredList = _filterSchedules(allSchedules);
-        final groups = _groupByDate(filteredList);
-
-        String? todayOngoingId;
-        bool hasTodayGroup = false;
-        for (final group in groups) {
-          if (group.isToday) {
-            hasTodayGroup = true;
-            for (final item in group.items) {
-              if (item.status.toLowerCase() == 'ongoing') {
-                todayOngoingId = item.id;
-                break;
-              }
-            }
-            break;
+        final timeScopedList = _scopeSchedulesByTab(allSchedules);
+        int lectureCount = 0;
+        int meetingCount = 0;
+        int externalCount = 0;
+        for (final s in timeScopedList) {
+          switch (_classifyScheduleType(s)) {
+            case 'lecture':
+              lectureCount++;
+              break;
+            case 'external':
+              externalCount++;
+              break;
+            default:
+              meetingCount++;
+              break;
           }
         }
+        final filteredList = _filterSchedules(timeScopedList);
+        final groups = _groupByDate(
+          filteredList,
+          descendingDates: _selectedFilter == 'Past',
+        );
 
-        if (!_didInitialScroll) {
-          _didInitialScroll = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            _scrollToTodayOrOngoing();
-          });
-        }
-
-        return CustomScrollView(
-          controller: _scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
-              sliver: SliverList(
-                delegate: SliverChildListDelegate([
-                  // 1. Unified Schedule Header
-                  ScheduleHeader(
-                    userName: widget.userName,
-                    subtitle: 'Schedule',
-                    showBackButton: widget.showBackButton,
-                    onBack: widget.onBack,
+        return ImpalGooDropRefresh(
+          onRefresh: () async {
+            await Future.wait([
+              ScheduleRepository().fetchSchedulesFromApi(force: true),
+              TeamRepository().fetchTeamsFromApi(force: true).then((_) async {
+                await TeamTaskRepository().syncTeamsTasksIfNeeded(
+                  TeamRepository().teams,
+                  force: true,
+                );
+              }),
+            ]);
+            if (mounted) {
+              setState(() {});
+            }
+          },
+          child: HomeParallaxScroll(
+            scrollViewKey: const ValueKey('schedule_page_scroll'),
+            parallaxLayerKey: const ValueKey('schedule_overview_parallax_layer'),
+            foregroundSheetKey: const ValueKey('schedule_list_foreground_sheet'),
+            foregroundPadding: const EdgeInsets.fromLTRB(20, 7.5, 20, 0),
+            physics: const AlwaysScrollableScrollPhysics(),
+            controller: _scrollController,
+            header: ScheduleHeader(
+              userName: widget.userName,
+              subtitle: 'Schedule',
+              showBackButton: widget.showBackButton,
+              onBack: widget.onBack,
+            ),
+            scheduleSection: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ScheduleOverviewSummary(
+                    lectureCount: lectureCount,
+                    meetingCount: meetingCount,
+                    externalCount: externalCount,
+                    selectedCategory: _selectedCategory,
+                    onCategorySelected: (cat) =>
+                        setState(() => _selectedCategory = cat),
                   ),
-                  const SizedBox(height: 16),
-
-                  // 2. Segmented Filter Pill Bar (All, Today, Week, Month)
+                  const SizedBox(
+                    height: ScheduleOverviewSummary.filterBarSpacing,
+                  ),
                   ScheduleFilterBar(
                     selectedFilter: _selectedFilter,
                     onFilterChanged: (f) {
                       setState(() => _selectedFilter = f);
                     },
                   ),
-                  const SizedBox(height: 14),
-
-                  // Quick Search Bar
-                  ImpalSearchBar(
-                    key: const ValueKey('schedule_search_bar'),
-                    hintText: 'Search schedule by title, course, location...',
-                    initialValue: _searchQuery,
-                    onChanged: (q) => setState(() => _searchQuery = q),
-                    onClear: () => setState(() => _searchQuery = ''),
-                  ),
-                  const SizedBox(height: 14),
-
-                  // 3. "Add Schedule" Action Button
-                  _buildAddScheduleButton(),
-                  const SizedBox(height: 16),
-
-                  // 5. Schedule Items List / Empty State
-                  if (groups.isEmpty)
-                    if (_searchQuery.trim().isNotEmpty)
-                      _buildSearchEmptyState()
-                    else
-                      const ScheduleEmptyState()
-                  else
-                    ...groups.asMap().entries.map((indexedEntry) {
-                      final index = indexedEntry.key;
-                      final group = indexedEntry.value;
-                      final shouldAttachHeaderKey =
-                          group.isToday && todayOngoingId == null && hasTodayGroup;
-                      return _buildScheduleGroup(
-                        group,
-                        isFirstGroup: index == 0,
-                        todayOngoingId: todayOngoingId,
-                        attachTodayHeaderKey: shouldAttachHeaderKey,
-                      );
-                    }),
-                ]),
+                ],
               ),
             ),
-          ],
+            ongoingSlivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    LayoutBuilder(
+                      builder: (context, constraints) => IconExpandSearchToolbar(
+                        maxWidth: constraints.maxWidth,
+                        height: 36,
+                        collapsedSize: 36,
+                        expandedHeight: 40,
+                        isExpanded: _isSearchExpanded,
+                        focusNode: _searchFocusNode,
+                        controller: _searchController,
+                        hintText: 'Search schedule by title, course, location...',
+                        expandButtonKey:
+                            const ValueKey('schedule_search_expand_btn'),
+                        expandedBoxKey:
+                            const ValueKey('schedule_toolbar_search_expanded'),
+                        textFieldKey: const ValueKey('schedule_search_bar'),
+                        clearButtonKey:
+                            const ValueKey('schedule_search_clear_btn'),
+                        collapseButtonKey:
+                            const ValueKey('schedule_search_collapse_btn'),
+                        onExpand: () => setState(() => _isSearchExpanded = true),
+                        onCollapse: () {
+                          _searchFocusNode.unfocus();
+                          _searchController.clear();
+                          setState(() {
+                            _searchQuery = '';
+                            _isSearchExpanded = false;
+                          });
+                        },
+                        onQueryChanged: (q) => setState(() => _searchQuery = q),
+                        leadingToolbar: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 26),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Schedule',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.textWhite,
+                                fontSize: context.rFont(18, min: 16, max: 20),
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
+                                height: 1.25,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 5.5),
+                    if (groups.isEmpty)
+                      if (_searchQuery.trim().isNotEmpty)
+                        _buildSearchEmptyState()
+                      else
+                        const ScheduleEmptyState(),
+                  ],
+                ),
+              ),
+              if (groups.isNotEmpty)
+                ..._buildVirtualizedScheduleSliver(groups),
+              SliverToBoxAdapter(
+                child: KeyboardBottomSpacer(minHeight: context.rSpacing(116)),
+              ),
+            ],
+          ),
         );
       },
     );
   }
 
-  Widget _buildAddScheduleButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 48,
-      child: ElevatedButton.icon(
-        key: const ValueKey('add_schedule_button'),
-        onPressed: _openAddSchedule,
-        icon: const Icon(Icons.add_rounded, color: Colors.white, size: 20),
-        label: const Text(
-          'Add Schedule',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 14.5,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.15,
-          ),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-      ),
-    );
-  }
+  List<Widget> _buildVirtualizedScheduleSliver(List<_ScheduleDateGroup> groups) {
+    final rows = <({
+      _ScheduleDateGroup? headerGroup,
+      bool isFirstGroup,
+      ScheduleModel? item,
+      bool isLastInGroup,
+    })>[];
+    for (int g = 0; g < groups.length; g++) {
+      final group = groups[g];
+      rows.add((
+        headerGroup: group,
+        isFirstGroup: g == 0,
+        item: null,
+        isLastInGroup: false,
+      ));
+      for (int i = 0; i < group.items.length; i++) {
+        rows.add((
+          headerGroup: null,
+          isFirstGroup: false,
+          item: group.items[i],
+          isLastInGroup: i == group.items.length - 1,
+        ));
+      }
+    }
 
-  Widget _buildScheduleGroup(
-    _ScheduleDateGroup group, {
-    bool isFirstGroup = false,
-    String? todayOngoingId,
-    bool attachTodayHeaderKey = false,
-  }) {
-    return Column(
-      key: attachTodayHeaderKey ? _todayTargetKey : null,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(top: isFirstGroup ? 4 : 14, bottom: 8),
-          child: Row(
-            children: [
-              if (group.isToday) ...[
-                Container(
-                  width: 8,
-                  height: 8,
-                  margin: const EdgeInsets.only(right: 6),
-                  decoration: const BoxDecoration(
-                    color: AppColors.primary,
-                    shape: BoxShape.circle,
+    return [
+      SliverList.builder(
+        itemCount: rows.length,
+        itemBuilder: (context, index) {
+          final row = rows[index];
+          if (row.headerGroup != null) {
+            final group = row.headerGroup!;
+            return Padding(
+              padding: EdgeInsets.only(top: row.isFirstGroup ? 4 : 14, bottom: 8),
+              child: Row(
+                children: [
+                  Text(
+                    group.header,
+                    style: TextStyle(
+                      color: group.isToday ? Colors.white : AppColors.textMuted,
+                      fontSize: 13.5,
+                      fontFamily: 'Inter',
+                      fontWeight: group.isToday ? FontWeight.w700 : FontWeight.w600,
+                      letterSpacing: 0.2,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
-              ],
-              Text(
-                group.header,
-                style: TextStyle(
-                  color: group.isToday ? Colors.white : AppColors.textMuted,
-                  fontSize: 13.5,
-                  fontFamily: 'Inter',
-                  fontWeight: group.isToday ? FontWeight.w700 : FontWeight.w600,
-                  letterSpacing: 0.2,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+                ],
               ),
-            ],
-          ),
-        ),
-        for (int i = 0; i < group.items.length; i++)
-          ImpalScheduleCard(
-            schedule: group.items[i],
-            isLast: i == group.items.length - 1,
-            targetKey: (group.items[i].id == todayOngoingId) ? _todayTargetKey : null,
-            onEdit: () => _openEditSchedule(group.items[i]),
-            onDelete: () => _deleteSchedule(group.items[i]),
-            onToggleAlert: () {
-              final item = group.items[i];
-              final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
-              ScheduleRepository().updateSchedule(updated);
-              final typeStr = item.type.toLowerCase();
-              final isClass = typeStr.contains('lecture') || typeStr.contains('class');
-              final isExternal = typeStr.contains('external');
-              final categoryConfig = isClass
-                  ? UserProfileRepository().profile.lectureScheduleAlerts
-                  : (isExternal
-                      ? UserProfileRepository().profile.externalScheduleAlerts
-                      : UserProfileRepository().profile.teamMeetingAlerts);
-              final categoryName = isClass
-                  ? 'Lecture Schedule'
-                  : (isExternal ? 'External Schedule' : 'Team Meeting');
-              PopUpPemberitahuan.show(
-                context,
-                title: updated.isAlertEnabled ? '$categoryName Alert Active' : '$categoryName Alert Muted',
-                message: updated.isAlertEnabled
-                    ? 'Alerts active for this schedule (Following Profile: ${categoryConfig.summary}).'
-                    : 'Alerts muted for this schedule.',
-                icon: updated.isAlertEnabled
-                    ? Icons.notifications_active_rounded
-                    : Icons.notifications_off_outlined,
-                iconBgColor: updated.isAlertEnabled
-                    ? PopUpPemberitahuan.positiveColor
-                    : PopUpPemberitahuan.neutralColor,
-              );
-            },
-          ),
-      ],
-    );
+            );
+          }
+
+          final scheduleItem = row.item!;
+          final isFocus = _isFocusSchedule(scheduleItem);
+          if (isFocus && !_didScrollToFocus) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted || _didScrollToFocus) return;
+              final ctx = _focusScheduleKey.currentContext;
+              if (ctx != null && _scrollController.hasClients) {
+                _didScrollToFocus = true;
+                final box = ctx.findRenderObject() as RenderBox?;
+                if (box != null) {
+                  final pos = box.localToGlobal(Offset.zero);
+                  final target = (_scrollController.offset + pos.dy - 140.0).clamp(
+                    0.0,
+                    _scrollController.position.maxScrollExtent,
+                  );
+                  _scrollController.animateTo(
+                    target,
+                    duration: const Duration(milliseconds: 350),
+                    curve: Curves.easeOutCubic,
+                  );
+                }
+              }
+            });
+          }
+
+          return Padding(
+            key: isFocus ? _focusScheduleKey : null,
+            padding: EdgeInsets.only(bottom: row.isLastInGroup ? 0 : 10),
+            child: TaskSwipeRevealAction(
+              key: ValueKey('schedule_swipe_${scheduleItem.id}'),
+              taskTitle: scheduleItem.title,
+              enabled: true,
+              immediateDoneAction: true,
+              margin: EdgeInsets.zero,
+              onEdit: () => _openEditSchedule(scheduleItem),
+              onDone: () => _deleteSchedule(_resolveMasterSchedule(scheduleItem)),
+              doneLabel: 'Delete',
+              doneIcon: Icons.delete_outline_rounded,
+              doneBackgroundColor: Color.alphaBlend(
+                const Color(0xFFFA6144).withValues(alpha: 0.18),
+                const Color(0xFF232833),
+              ),
+              doneForegroundColor: const Color(0xFFFA6144),
+              borderRadius: 12.0,
+              child: ImpalScheduleCard(
+                schedule: scheduleItem,
+                isLast: true,
+                disableCardTap: true,
+                onToggleAlert: () {
+                  final item = _resolveMasterSchedule(scheduleItem);
+                  final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
+                  ScheduleRepository().updateSchedule(updated);
+                  final typeStr = item.type.toLowerCase();
+                  final isClass = typeStr.contains('lecture') || typeStr.contains('class');
+                  final isExternal = typeStr.contains('external');
+                  final categoryConfig = isClass
+                      ? UserProfileRepository().profile.lectureScheduleAlerts
+                      : (isExternal
+                          ? UserProfileRepository().profile.externalScheduleAlerts
+                          : UserProfileRepository().profile.teamMeetingAlerts);
+                  final categoryName = isClass
+                      ? 'Lecture Schedule'
+                      : (isExternal ? 'External Schedule' : 'Team Meeting');
+                  PopUpPemberitahuan.show(
+                    context,
+                    title: updated.isAlertEnabled ? '$categoryName Alert Active' : '$categoryName Alert Muted',
+                    message: updated.isAlertEnabled
+                        ? 'Alerts active for this schedule (Following Profile: ${categoryConfig.summary}).'
+                        : 'Alerts muted for this schedule.',
+                    icon: updated.isAlertEnabled
+                        ? Icons.notifications_active_rounded
+                        : Icons.notifications_off_outlined,
+                    iconBgColor: updated.isAlertEnabled
+                        ? PopUpPemberitahuan.positiveColor
+                        : PopUpPemberitahuan.neutralColor,
+                  );
+                },
+              ),
+            ),
+          );
+        },
+      ),
+    ];
   }
 
   Widget _buildSearchEmptyState() {
@@ -651,7 +830,10 @@ class _ScheduleContentViewState extends State<ScheduleContentView> {
           ),
           const SizedBox(height: 14),
           OutlinedButton.icon(
-            onPressed: () => setState(() => _searchQuery = ''),
+            onPressed: () {
+              _searchController.clear();
+              setState(() => _searchQuery = '');
+            },
             icon: const Icon(Icons.clear_rounded, size: 16),
             label: const Text('Clear Search'),
             style: OutlinedButton.styleFrom(

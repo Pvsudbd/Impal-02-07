@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../task/models/tag_repository.dart';
 import '../../task/models/task_item_model.dart';
+import 'team_member_model.dart';
 
 /// Priority level for team tasks
 enum TaskPriority {
@@ -34,6 +37,7 @@ class TeamTaskModel {
   final DateTime? deadline;
   final String? dueBadge;
   final bool isAlertEnabled;
+  final bool isFuzzyAuto;
   final String? rubricComponentId;
   final String? rubricComponentName;
   final int? gradeWeightPercent;
@@ -53,27 +57,18 @@ class TeamTaskModel {
     this.deadline,
     this.dueBadge,
     this.isAlertEnabled = true,
+    this.isFuzzyAuto = true,
     this.rubricComponentId,
     this.rubricComponentName,
     this.gradeWeightPercent,
     this.tags = const [],
   });
 
-  /// Remaining time until deadline badge (e.g. '12h', '18h', '2d').
+  /// Remaining time until deadline badge (e.g. '5h', '18h', '2d', 'Overdue').
   String get effectiveDueBadge {
-    if (dueBadge != null && dueBadge!.trim().isNotEmpty) {
-      return dueBadge!.trim();
-    }
     if (deadline != null) {
       final now = DateTime.now();
-      final target = DateTime(
-        deadline!.year,
-        deadline!.month,
-        deadline!.day,
-        23,
-        59,
-      );
-      final difference = target.difference(now);
+      final difference = deadline!.difference(now);
       if (difference.isNegative) {
         return 'Overdue';
       }
@@ -83,7 +78,11 @@ class TeamTaskModel {
       if (difference.inHours > 0) {
         return '${difference.inHours}h';
       }
-      return '<1h';
+      final mins = difference.inMinutes;
+      return '${mins > 0 ? mins : 1}m';
+    }
+    if (dueBadge != null && dueBadge!.trim().isNotEmpty) {
+      return dueBadge!.trim();
     }
     switch (priority) {
       case TaskPriority.high:
@@ -129,9 +128,11 @@ class TeamTaskModel {
     DateTime? deadline,
     String? dueBadge,
     bool? isAlertEnabled,
+    bool? isFuzzyAuto,
     String? rubricComponentId,
     String? rubricComponentName,
     int? gradeWeightPercent,
+    bool clearRubric = false,
     List<TaskTagModel>? tags,
   }) {
     return TeamTaskModel(
@@ -148,9 +149,13 @@ class TeamTaskModel {
       deadline: deadline ?? this.deadline,
       dueBadge: dueBadge ?? this.dueBadge,
       isAlertEnabled: isAlertEnabled ?? this.isAlertEnabled,
-      rubricComponentId: rubricComponentId ?? this.rubricComponentId,
-      rubricComponentName: rubricComponentName ?? this.rubricComponentName,
-      gradeWeightPercent: gradeWeightPercent ?? this.gradeWeightPercent,
+      isFuzzyAuto: isFuzzyAuto ?? this.isFuzzyAuto,
+      rubricComponentId:
+          clearRubric ? null : (rubricComponentId ?? this.rubricComponentId),
+      rubricComponentName:
+          clearRubric ? null : (rubricComponentName ?? this.rubricComponentName),
+      gradeWeightPercent:
+          clearRubric ? null : (gradeWeightPercent ?? this.gradeWeightPercent),
       tags: tags ?? this.tags,
     );
   }
@@ -178,11 +183,62 @@ class TeamTaskModel {
             ? rawAssignedTo
             : (rawIdAssignedTo ?? ''));
 
-    final rawTags = map['tags'];
+    const tagColors = [
+      Color(0xFF778BEB),
+      Color(0xFF63CDDA),
+      Color(0xFFF3A683),
+      Color(0xFF786FA6),
+      Color(0xFFE77F67),
+    ];
+    var rawTags = map['tags'];
+    if (rawTags is String && rawTags.trim().startsWith('[')) {
+      try {
+        rawTags = jsonDecode(rawTags);
+      } catch (_) {}
+    }
     final parsedTags = <TaskTagModel>[];
     if (rawTags is List) {
       for (final item in rawTags) {
-        if (item is Map) {
+        if (item is String) {
+          var label = item.trim();
+          if (label.isEmpty) continue;
+          if (label.startsWith('{') && label.contains('label:')) {
+            final labelMatch = RegExp(r'label:\s*([^,}]+)').firstMatch(label);
+            final bgMatch = RegExp(r'background_color:\s*(\d+)').firstMatch(label);
+            final fgMatch = RegExp(r'text_color:\s*(\d+)').firstMatch(label);
+            final parsedLabel = labelMatch?.group(1)?.trim() ?? '';
+            if (parsedLabel.isNotEmpty) {
+              final bgInt = int.tryParse(bgMatch?.group(1) ?? '');
+              final fgInt = int.tryParse(fgMatch?.group(1) ?? '');
+              final matched = TaskTagRepository().findByLabel(parsedLabel);
+              parsedTags.add(
+                TaskTagModel(
+                  label: parsedLabel,
+                  backgroundColor: bgInt != null
+                      ? Color(bgInt)
+                      : (matched?.backgroundColor ?? const Color(0xFF778BEB)),
+                  textColor: fgInt != null
+                      ? Color(fgInt)
+                      : (matched?.textColor ?? const Color(0xFF1E296B)),
+                ),
+              );
+              continue;
+            }
+          }
+          final matched = TaskTagRepository().findByLabel(label);
+          if (matched != null) {
+            parsedTags.add(matched.toTaskTagModel());
+          } else {
+            final color = tagColors[label.hashCode.abs() % tagColors.length];
+            parsedTags.add(
+              TaskTagModel(
+                label: label,
+                backgroundColor: color.withValues(alpha: 0.22),
+                textColor: color,
+              ),
+            );
+          }
+        } else if (item is Map) {
           final label = (item['label'] ?? '').toString().trim();
           if (label.isEmpty) continue;
           parsedTags.add(
@@ -196,13 +252,27 @@ class TeamTaskModel {
       }
     }
 
+    final rawGradeWeight =
+        double.tryParse((map['gradeWeight'] ?? map['grade_weight'] ?? '').toString());
+    int? parsedWeightPercent;
+    if (rawGradeWeight != null && rawGradeWeight > 0) {
+      parsedWeightPercent = rawGradeWeight <= 1.0
+          ? (rawGradeWeight * 100).round()
+          : rawGradeWeight.round();
+    }
+
+    final rawFuzzy = map['isFuzzyAuto'] ?? map['is_fuzzy_auto'];
+    final parsedFuzzyAuto = rawFuzzy == null
+        ? (parsedWeightPercent != null && parsedWeightPercent > 0)
+        : (rawFuzzy == true || rawFuzzy == 1 || rawFuzzy == 'true');
+
     return TeamTaskModel(
       id: (map['id_group_task'] ?? '').toString(),
       title: (map['task_title'] ?? map['title'] ?? '').toString(),
       priority: priority,
       assignedTo: assignedName,
       assignedMemberId: rawIdAssignedTo,
-      assigneeColor: const Color(0xFF786FA6),
+      assigneeColor: TeamMemberModel.distinctColorFor(assignedName),
       timeRange: deadline != null
           ? '${deadline.hour.toString().padLeft(2, '0')}:${deadline.minute.toString().padLeft(2, '0')} WIB'
           : '--:-- WIB',
@@ -210,6 +280,8 @@ class TeamTaskModel {
       description: map['description']?.toString(),
       deadline: deadline,
       isAlertEnabled: true,
+      isFuzzyAuto: parsedFuzzyAuto,
+      gradeWeightPercent: parsedWeightPercent,
       tags: parsedTags,
     );
   }
@@ -222,6 +294,7 @@ class TeamTaskModel {
       'description': description ?? '',
       'deadline': deadline?.toIso8601String() ?? DateTime.now().toIso8601String(),
       'grade_weight': gradeWeightPercent != null ? gradeWeightPercent! / 100.0 : 0.0,
+      'is_fuzzy_auto': isFuzzyAuto,
       'priority': priority.name.toUpperCase(),
       'is_completed': isDone ? 1 : 0,
       if (assignedMemberId != null && assignedMemberId!.trim().isNotEmpty)
@@ -229,11 +302,13 @@ class TeamTaskModel {
       if (assignedTo.trim().isNotEmpty)
         'assigned_to': assignedTo.trim(),
       'tags': tags
-          .map((t) => {
-                'label': t.label,
-                'background_color': t.backgroundColor.toARGB32(),
-                'text_color': t.textColor.toARGB32(),
-              })
+          .map(
+            (t) => {
+              'label': t.label,
+              'background_color': t.backgroundColor.toARGB32(),
+              'text_color': t.textColor.toARGB32(),
+            },
+          )
           .toList(),
     };
   }

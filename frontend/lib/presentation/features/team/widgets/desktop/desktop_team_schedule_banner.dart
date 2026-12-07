@@ -75,12 +75,7 @@ class DesktopTeamScheduleBanner extends StatelessWidget {
     return m.id == 'sch_3' && m.title.trim() == 'MEETING IMPAL';
   }
 
-  bool _isJoinableCard(ScheduleModel m) {
-    if (_isOngoingCard(m)) return true;
-    final url = m.meetingUrl?.trim() ?? '';
-    final loc = m.location?.toLowerCase() ?? '';
-    return url.isNotEmpty || loc.contains('discord') || loc.contains('meet');
-  }
+  bool _isJoinableCard(ScheduleModel m) => m.hasMeetingUrl;
 
   String _formatCardTime(ScheduleModel m) {
     if (m.id == 'sch_3' && m.title.trim() == 'MEETING IMPAL') {
@@ -301,9 +296,6 @@ class DesktopTeamScheduleBanner extends StatelessWidget {
             : 'Online Meeting';
     final timeText = _formatCardTime(schedule);
 
-    final editKey = isPrimaryCard
-        ? const ValueKey('desktop_team_edit_meeting_btn')
-        : ValueKey('desktop_team_edit_meeting_${schedule.id}');
     final deleteKey = isPrimaryCard
         ? const ValueKey('desktop_team_delete_meeting_btn')
         : ValueKey('desktop_team_delete_meeting_${schedule.id}');
@@ -319,7 +311,14 @@ class DesktopTeamScheduleBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
       ),
       clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onEditMeetingTap != null
+              ? () => onEditMeetingTap!(schedule)
+              : null,
+          borderRadius: BorderRadius.circular(12),
+          child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -483,25 +482,6 @@ class DesktopTeamScheduleBanner extends StatelessWidget {
                             ),
                           ),
                         ],
-                        if (onEditMeetingTap != null) ...[
-                          const SizedBox(width: 6),
-                          Tooltip(
-                            message: 'Edit Meeting',
-                            child: InkWell(
-                              key: editKey,
-                              onTap: () => onEditMeetingTap!(schedule),
-                              borderRadius: BorderRadius.circular(4),
-                              child: const Padding(
-                                padding: EdgeInsets.all(2),
-                                child: Icon(
-                                  Icons.edit_outlined,
-                                  size: 15,
-                                  color: AppColors.textMuted,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
                         if (onDeleteMeetingTap != null) ...[
                           const SizedBox(width: 4),
                           Tooltip(
@@ -528,6 +508,8 @@ class DesktopTeamScheduleBanner extends StatelessWidget {
               ),
             ),
           ],
+        ),
+          ),
         ),
       ),
     );

@@ -14,6 +14,9 @@ class PersonalSchedule extends Agenda {
     required super.endTime,
     required super.agendaType,
     super.location = '',
+    super.meetingUrl,
+    super.isAlertEnabled = true,
+    super.hasAlertColumn = true,
     required this.date,
     required this.category,
     this.notes,
@@ -57,7 +60,7 @@ class PersonalSchedule extends Agenda {
 
     return PersonalSchedule(
       agendaId: row['id_agenda']?.toString() ?? '',
-      idUser: (row['id_user'] ?? row['id_student'])?.toString(),
+      idUser: row['id_user']?.toString(),
       title: row['title']?.toString() ?? '',
       startTime: parseTime(row['start_time']),
       endTime: parseTime(row['end_time']),
@@ -65,6 +68,9 @@ class PersonalSchedule extends Agenda {
       date: parseDate(row['date']),
       category: row['category']?.toString() ?? 'Personal',
       location: row['location']?.toString() ?? '',
+      meetingUrl: row['meeting_url']?.toString(),
+      isAlertEnabled: Agenda.parseAlertFlag(row['is_alert_enabled']),
+      hasAlertColumn: row.containsKey('is_alert_enabled'),
       notes: row['notes']?.toString(),
     );
   }
@@ -94,6 +100,10 @@ class PersonalSchedule extends Agenda {
         locLower.contains('meet.google') ||
         locLower.contains('zoom.us') ||
         locLower.contains('discord');
+    final effectiveMeetingUrl =
+        (meetingUrl != null && meetingUrl!.trim().isNotEmpty)
+            ? meetingUrl
+            : (isMeetingUrl ? locTrimmed : null);
 
     return {
       'id': agendaId,
@@ -110,7 +120,12 @@ class PersonalSchedule extends Agenda {
       'date': fmtDate(date),
       'category': category,
       'location': location,
-      if (isMeetingUrl) 'meetingUrl': locTrimmed,
+      'meetingUrl': effectiveMeetingUrl,
+      'meeting_url': effectiveMeetingUrl,
+      if (hasAlertColumn) ...{
+        'isAlertEnabled': isAlertEnabled,
+        'is_alert_enabled': isAlertEnabled,
+      },
       'notes': notes,
       'repeat': false,
     };
@@ -122,8 +137,12 @@ class PersonalSchedule extends Agenda {
 
   // Database operations
   static Future<List<PersonalSchedule>> findByUser(String idUser) async {
-    const sql = '''
-      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type,
+    final hasAlertCol = await Agenda.supportsAlertColumn();
+    final selectCols = hasAlertCol
+        ? 'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url, a.is_alert_enabled,'
+        : 'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,';
+    final sql = '''
+      SELECT $selectCols
              ps.date, ps.category, ps.location, ps.notes
       FROM agenda a
       JOIN personal_schedule ps ON a.id_agenda = ps.id_agenda
@@ -131,25 +150,24 @@ class PersonalSchedule extends Agenda {
       ORDER BY ps.date ASC, a.start_time ASC
     ''';
 
-    try {
-      final results = await Database.query(sql, {'idUser': idUser});
-      return results.rows.map((r) => PersonalSchedule.fromRow(r.assoc())).toList();
-    } catch (e) {
-      if (e.toString().contains('id_user')) {
-        final fallbackSql = sql.replaceAll('a.id_user', 'a.id_student');
-        final results = await Database.query(fallbackSql, {'idUser': idUser});
-        return results.rows.map((r) => PersonalSchedule.fromRow(r.assoc())).toList();
-      }
-      rethrow;
-    }
+    final results = await Database.query(sql, {'idUser': idUser});
+    return results.rows.map((r) => PersonalSchedule.fromRow(r.assoc())).toList();
   }
 
   // Backwards compatible alias
-  static Future<List<PersonalSchedule>> findByStudent(String idStudent) => findByUser(idStudent);
+  static Future<List<PersonalSchedule>> findByStudent(String idStudent) =>
+      findByUser(idStudent);
 
-  static Future<PersonalSchedule?> findById(String idAgenda, String idUser) async {
-    const sql = '''
-      SELECT a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type,
+  static Future<PersonalSchedule?> findById(
+    String idAgenda,
+    String idUser,
+  ) async {
+    final hasAlertCol = await Agenda.supportsAlertColumn();
+    final selectCols = hasAlertCol
+        ? 'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url, a.is_alert_enabled,'
+        : 'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,';
+    final sql = '''
+      SELECT $selectCols
              ps.date, ps.category, ps.location, ps.notes
       FROM agenda a
       JOIN personal_schedule ps ON a.id_agenda = ps.id_agenda
@@ -157,19 +175,12 @@ class PersonalSchedule extends Agenda {
       LIMIT 1
     ''';
 
-    try {
-      final results = await Database.query(sql, {'idAgenda': idAgenda, 'idUser': idUser});
-      if (results.rows.isEmpty) return null;
-      return PersonalSchedule.fromRow(results.rows.first.assoc());
-    } catch (e) {
-      if (e.toString().contains('id_user')) {
-        final fallbackSql = sql.replaceAll('a.id_user', 'a.id_student');
-        final results = await Database.query(fallbackSql, {'idAgenda': idAgenda, 'idUser': idUser});
-        if (results.rows.isEmpty) return null;
-        return PersonalSchedule.fromRow(results.rows.first.assoc());
-      }
-      rethrow;
-    }
+    final results = await Database.query(sql, {
+      'idAgenda': idAgenda,
+      'idUser': idUser,
+    });
+    if (results.rows.isEmpty) return null;
+    return PersonalSchedule.fromRow(results.rows.first.assoc());
   }
 
   static Future<void> create({
@@ -182,59 +193,76 @@ class PersonalSchedule extends Agenda {
     required String date,
     required String category,
     String? location,
+    String? meetingUrl,
+    bool isAlertEnabled = true,
     String? notes,
   }) async {
-    final userId = idUser;
+    final safeTitle = title.trim().length > 150
+        ? title.trim().substring(0, 150)
+        : title.trim();
+    final safeCategory = category.trim().length > 50
+        ? category.trim().substring(0, 50)
+        : category.trim();
+    final rawLocation = (location ?? '').trim();
+    final safeLocation = rawLocation.length > 100
+        ? rawLocation.substring(0, 100)
+        : rawLocation;
+    final rawMeetingUrl = (meetingUrl ?? '').trim();
+    final safeMeetingUrl = rawMeetingUrl.isEmpty
+        ? null
+        : (rawMeetingUrl.length > 255
+            ? rawMeetingUrl.substring(0, 255)
+            : rawMeetingUrl);
 
-    // 1. Insert ke tabel superclass agenda (prioritaskan id_student untuk skema PostgreSQL saat ini)
-    try {
-      await Database.query(
-        '''
-        INSERT INTO agenda (id_agenda, id_student, title, start_time, end_time, agenda_type)
-        VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'PERSONAL')
-        ''',
-        {
-          'idAgenda': idAgenda,
-          'idUser': userId,
-          'title': title,
-          'startTime': startTime,
-          'endTime': endTime,
-        },
-      );
-    } catch (e) {
-      if (e.toString().contains('id_student')) {
-        await Database.query(
+    await Database.transaction((tx) async {
+      final hasAlertCol = await Agenda.supportsAlertColumn(tx: tx);
+      if (hasAlertCol) {
+        await tx.query(
           '''
-          INSERT INTO agenda (id_agenda, id_user, title, start_time, end_time, agenda_type)
-          VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'PERSONAL')
+          INSERT INTO agenda (id_agenda, id_user, title, start_time, end_time, agenda_type, meeting_url, is_alert_enabled, created_at, updated_at)
+          VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'PERSONAL', :meetingUrl, :isAlertEnabled, NOW(), NOW())
           ''',
           {
             'idAgenda': idAgenda,
-            'idUser': userId,
-            'title': title,
+            'idUser': idUser,
+            'title': safeTitle,
             'startTime': startTime,
             'endTime': endTime,
+            'meetingUrl': safeMeetingUrl,
+            'isAlertEnabled': isAlertEnabled,
           },
         );
       } else {
-        rethrow;
+        await tx.query(
+          '''
+          INSERT INTO agenda (id_agenda, id_user, title, start_time, end_time, agenda_type, meeting_url, created_at, updated_at)
+          VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'PERSONAL', :meetingUrl, NOW(), NOW())
+          ''',
+          {
+            'idAgenda': idAgenda,
+            'idUser': idUser,
+            'title': safeTitle,
+            'startTime': startTime,
+            'endTime': endTime,
+            'meetingUrl': safeMeetingUrl,
+          },
+        );
       }
-    }
 
-    // 2. Insert ke tabel subclass personal_schedule
-    await Database.query(
-      '''
-      INSERT INTO personal_schedule (id_agenda, date, category, location, notes)
-      VALUES (:idAgenda, :date::date, :category, :location, :notes)
-      ''',
-      {
-        'idAgenda': idAgenda,
-        'date': date,
-        'category': category,
-        'location': location ?? '',
-        'notes': notes ?? '',
-      },
-    );
+      await tx.query(
+        '''
+        INSERT INTO personal_schedule (id_agenda, date, category, location, notes)
+        VALUES (:idAgenda, :date::date, :category, :location, :notes)
+        ''',
+        {
+          'idAgenda': idAgenda,
+          'date': date,
+          'category': safeCategory,
+          'location': safeLocation,
+          'notes': notes ?? '',
+        },
+      );
+    });
   }
 
   static Future<void> update({
@@ -247,110 +275,123 @@ class PersonalSchedule extends Agenda {
     String? date,
     String? category,
     String? location,
+    String? meetingUrl,
+    bool clearMeetingUrl = false,
+    bool? isAlertEnabled,
     String? notes,
   }) async {
-    final userId = idUser;
-
-    // 🛡️ BOLA / IDOR Protection: Verifikasi kepemilikan agenda sebelum update
-    final existing = await findById(idAgenda, userId);
+    // BOLA / IDOR Protection: verify ownership before update
+    final existing = await findById(idAgenda, idUser);
     if (existing == null) {
       throw Exception('Jadwal personal tidak ditemukan atau bukan milik Anda.');
     }
 
-    final agendaUpdates = <String>[];
-    final agendaParams = <String, dynamic>{
-      'idAgenda': idAgenda,
-      'idUser': userId,
-    };
+    final safeTitle = title != null
+        ? (title.trim().length > 150 ? title.trim().substring(0, 150) : title.trim())
+        : null;
+    final safeCategory = category != null
+        ? (category.trim().length > 50 ? category.trim().substring(0, 50) : category.trim())
+        : null;
+    final safeLocation = location != null
+        ? (location.trim().length > 100 ? location.trim().substring(0, 100) : location.trim())
+        : null;
 
-    if (title != null) {
-      agendaUpdates.add('title = :title');
-      agendaParams['title'] = title;
-    }
-    if (startTime != null) {
-      agendaUpdates.add('start_time = :startTime::time');
-      agendaParams['startTime'] = startTime;
-    }
-    if (endTime != null) {
-      agendaUpdates.add('end_time = :endTime::time');
-      agendaParams['endTime'] = endTime;
-    }
+    await Database.transaction((tx) async {
+      final agendaUpdates = <String>[];
+      final agendaParams = <String, dynamic>{
+        'idAgenda': idAgenda,
+        'idUser': idUser,
+      };
 
-    if (agendaUpdates.isNotEmpty) {
-      try {
-        await Database.query(
-          'UPDATE agenda SET ${agendaUpdates.join(', ')} WHERE id_agenda = :idAgenda AND id_user = :idUser',
+      if (safeTitle != null) {
+        agendaUpdates.add('title = :title');
+        agendaParams['title'] = safeTitle;
+      }
+      if (startTime != null) {
+        agendaUpdates.add('start_time = :startTime::time');
+        agendaParams['startTime'] = startTime;
+      }
+      if (endTime != null) {
+        agendaUpdates.add('end_time = :endTime::time');
+        agendaParams['endTime'] = endTime;
+      }
+      if ((clearMeetingUrl || meetingUrl != null) &&
+          await Agenda.supportsMeetingUrlColumn(tx: tx)) {
+        if (clearMeetingUrl) {
+          agendaUpdates.add('meeting_url = NULL');
+        } else if (meetingUrl != null) {
+          final trimmedUrl = meetingUrl.trim();
+          if (trimmedUrl.isEmpty) {
+            agendaUpdates.add('meeting_url = NULL');
+          } else {
+            agendaUpdates.add('meeting_url = :meetingUrl');
+            agendaParams['meetingUrl'] = trimmedUrl.length > 255
+                ? trimmedUrl.substring(0, 255)
+                : trimmedUrl;
+          }
+        }
+      }
+      if (isAlertEnabled != null && await Agenda.supportsAlertColumn(tx: tx)) {
+        agendaUpdates.add('is_alert_enabled = :isAlertEnabled');
+        agendaParams['isAlertEnabled'] = isAlertEnabled;
+      }
+
+      if (agendaUpdates.isNotEmpty) {
+        agendaUpdates.add('updated_at = NOW()');
+        await tx.query(
+          'UPDATE agenda SET ${agendaUpdates.join(', ')} '
+          'WHERE id_agenda = :idAgenda AND id_user = :idUser',
           agendaParams,
         );
-      } catch (e) {
-        if (e.toString().contains('id_user')) {
-          await Database.query(
-            'UPDATE agenda SET ${agendaUpdates.join(', ')} WHERE id_agenda = :idAgenda AND id_student = :idUser',
-            agendaParams,
-          );
-        } else {
-          rethrow;
-        }
       }
-    }
 
-    final psUpdates = <String>[];
-    final psParams = <String, dynamic>{
-      'idAgenda': idAgenda,
-      'idUser': userId,
-    };
+      final psUpdates = <String>[];
+      final psParams = <String, dynamic>{'idAgenda': idAgenda};
 
-    if (date != null) {
-      psUpdates.add('date = :date::date');
-      psParams['date'] = date;
-    }
-    if (category != null) {
-      psUpdates.add('category = :category');
-      psParams['category'] = category;
-    }
-    if (location != null) {
-      psUpdates.add('location = :location');
-      psParams['location'] = location;
-    }
-    if (notes != null) {
-      psUpdates.add('notes = :notes');
-      psParams['notes'] = notes;
-    }
+      if (date != null) {
+        psUpdates.add('date = :date::date');
+        psParams['date'] = date;
+      }
+      if (safeCategory != null) {
+        psUpdates.add('category = :category');
+        psParams['category'] = safeCategory;
+      }
+      if (safeLocation != null) {
+        psUpdates.add('location = :location');
+        psParams['location'] = safeLocation;
+      }
+      if (notes != null) {
+        psUpdates.add('notes = :notes');
+        psParams['notes'] = notes;
+      }
 
-    if (psUpdates.isNotEmpty) {
-      try {
-        await Database.query(
-          'UPDATE personal_schedule SET ${psUpdates.join(', ')} WHERE id_agenda = :idAgenda AND id_agenda IN (SELECT id_agenda FROM agenda WHERE id_user = :idUser)',
+      if (psUpdates.isNotEmpty) {
+        await tx.query(
+          'UPDATE personal_schedule SET ${psUpdates.join(', ')} '
+          'WHERE id_agenda = :idAgenda',
           psParams,
         );
-      } catch (e) {
-        if (e.toString().contains('id_user')) {
-          await Database.query(
-            'UPDATE personal_schedule SET ${psUpdates.join(', ')} WHERE id_agenda = :idAgenda AND id_agenda IN (SELECT id_agenda FROM agenda WHERE id_student = :idUser)',
-            psParams,
-          );
-        } else {
-          rethrow;
-        }
       }
-    }
+    });
   }
 
   static Future<void> delete(String idAgenda, String idUser) async {
-    try {
-      await Database.query(
+    await Database.transaction((tx) async {
+      final owned = await tx.query(
+        'SELECT id_agenda FROM agenda WHERE id_agenda = :idAgenda AND id_user = :idUser LIMIT 1',
+        {'idAgenda': idAgenda, 'idUser': idUser},
+      );
+      if (owned.rows.isEmpty) return;
+
+      // Delete child first because legacy live DB tables lack ON DELETE CASCADE FK
+      await tx.query(
+        'DELETE FROM personal_schedule WHERE id_agenda = :idAgenda',
+        {'idAgenda': idAgenda},
+      );
+      await tx.query(
         'DELETE FROM agenda WHERE id_agenda = :idAgenda AND id_user = :idUser',
         {'idAgenda': idAgenda, 'idUser': idUser},
       );
-    } catch (e) {
-      if (e.toString().contains('id_user')) {
-        await Database.query(
-          'DELETE FROM agenda WHERE id_agenda = :idAgenda AND id_student = :idUser',
-          {'idAgenda': idAgenda, 'idUser': idUser},
-        );
-      } else {
-        rethrow;
-      }
-    }
+    });
   }
 }

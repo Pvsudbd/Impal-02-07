@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
+import '../../pop_up_create_meeting.dart';
+import '../../../../common_widgets/impal_liquid_toggle.dart';
 import '../../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../../profile/models/user_profile_model.dart';
@@ -36,6 +39,7 @@ class DesktopTeamMeetingModal extends StatefulWidget {
   final ValueChanged<ScheduleModel>? onCreated;
   final ValueChanged<ScheduleModel>? onUpdated;
   final VoidCallback? onClose;
+  final bool canDelete;
 
   const DesktopTeamMeetingModal({
     super.key,
@@ -53,6 +57,7 @@ class DesktopTeamMeetingModal extends StatefulWidget {
     this.onCreated,
     this.onUpdated,
     this.onClose,
+    this.canDelete = true,
   });
 
   static Future<ScheduleModel?> show(
@@ -68,10 +73,12 @@ class DesktopTeamMeetingModal extends StatefulWidget {
     bool showTeamMeetingOption = true,
     ValueChanged<ScheduleModel>? onCreated,
   }) {
-    return showDialog<ScheduleModel>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => DesktopTeamMeetingModal(
+    return showDesktopMobileFormPopup<ScheduleModel>(
+      context,
+      width: 500.0,
+      height: 620.0,
+      maxHeightFactor: 0.88,
+      child: PopUpCreateMeeting(
         initialName: initialName,
         initialLocation: initialLocation,
         initialDescription: initialDescription,
@@ -93,17 +100,21 @@ class DesktopTeamMeetingModal extends StatefulWidget {
     String? teamName,
     bool showTeamMeetingOption = true,
     ValueChanged<ScheduleModel>? onUpdated,
+    bool canDelete = true,
   }) {
     final target = schedule ?? existingSchedule;
     assert(target != null, 'Either schedule or existingSchedule must be provided');
-    return showDialog<ScheduleModel>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => DesktopTeamMeetingModal(
+    return showDesktopMobileFormPopup<ScheduleModel>(
+      context,
+      width: 500.0,
+      height: 620.0,
+      maxHeightFactor: 0.88,
+      child: PopUpCreateMeeting(
         existingSchedule: target,
         teamName: teamName,
         showTeamMeetingOption: showTeamMeetingOption,
         onUpdated: onUpdated,
+        canDelete: canDelete,
       ),
     );
   }
@@ -126,6 +137,7 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
   late bool _repeatWeekly;
   late bool _isAlertEnabled;
   bool _isSubmitting = false;
+  bool _showAdditionalDetails = false;
 
   bool get isEdit => widget.existingSchedule != null;
 
@@ -162,11 +174,7 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
       );
     } else {
       _nameController = TextEditingController(text: widget.initialName);
-      _locationController = TextEditingController(
-        text: widget.initialLocation.isNotEmpty
-            ? widget.initialLocation
-            : 'Online / Google Meet',
-      );
+      _locationController = TextEditingController(text: widget.initialLocation);
       _meetingUrlController = TextEditingController();
       _descController = TextEditingController(text: widget.initialDescription);
       _selectedDate = widget.initialDate ?? DateTime.now();
@@ -184,6 +192,8 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
       _isTeamMeeting = widget.teamName != null && widget.teamName!.isNotEmpty;
       _teamController = TextEditingController(text: widget.teamName ?? '');
     }
+    _showAdditionalDetails = _meetingUrlController.text.trim().isNotEmpty ||
+        _descController.text.trim().isNotEmpty;
   }
 
   static TimeOfDay _parseTimeOfDay(String str) {
@@ -323,9 +333,18 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
                 : null);
 
     final scheduleDate = _selectedDate;
-    final meetingUrlVal = _meetingUrlController.text.trim().isNotEmpty
-        ? _meetingUrlController.text.trim()
-        : null;
+    final rawMeetingUrl = _meetingUrlController.text.trim();
+    if (!ScheduleModel.isValidMeetingUrl(rawMeetingUrl)) {
+      setState(() => _showAdditionalDetails = true);
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Invalid Meeting Link',
+        message:
+            'Please enter a valid meeting link starting with http:// or https://, or leave it empty.',
+      );
+      return;
+    }
+    final meetingUrlVal = ScheduleModel.normalizeMeetingUrl(rawMeetingUrl);
 
     final conflicts = _currentConflicts;
     if (conflicts.isNotEmpty) {
@@ -346,6 +365,7 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
         type: 'Meeting',
         location: location,
         meetingUrl: meetingUrlVal,
+        clearMeetingUrl: meetingUrlVal == null,
         notes: _descController.text.trim(),
         date: scheduleDate,
         timeStart: _formatTime(_startTime).replaceAll(' WIB', ''),
@@ -459,13 +479,12 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                _buildFieldLabel(context, 'Meeting Name'),
+                _buildFieldLabel(context, 'Meeting Title'),
                 const SizedBox(height: 8),
                 _buildTextField(
                   key: const ValueKey('create_meeting_name_input'),
                   controller: _nameController,
-                  hint: 'e.g. Weekly Standup Kelompok IMPAL',
-                  prefixIcon: Icons.groups_rounded,
+                  hint: 'Enter meeting title...',
                   maxLength: 80,
                 ),
                 if (widget.showTeamMeetingOption)
@@ -483,13 +502,12 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
                     onTeamChanged: () => setState(() {}),
                   ),
                 const SizedBox(height: 14),
-                _buildFieldLabel(context, 'Location'),
+                _buildFieldLabel(context, 'Location / Room'),
                 const SizedBox(height: 8),
                 _buildTextField(
                   key: const ValueKey('create_meeting_location_input'),
                   controller: _locationController,
-                  hint: 'e.g. Ruang Rapat / Google Meet / Discord',
-                  prefixIcon: Icons.location_on_rounded,
+                  hint: 'Enter location or room...',
                   maxLength: 80,
                 ),
                 const SizedBox(height: 14),
@@ -501,41 +519,55 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
                   _buildConflictWarningBanner(_currentConflicts),
                 ],
                 const SizedBox(height: 14),
-                _buildFieldLabel(context, 'Meeting Link / URL (Optional)'),
-                const SizedBox(height: 8),
-                _buildTextField(
-                  key: const ValueKey('create_meeting_url_input'),
-                  controller: _meetingUrlController,
-                  hint: 'https://meet.google.com/... or Zoom link',
-                  prefixIcon: Icons.videocam_outlined,
-                  maxLength: 250,
+                _buildAdditionalDetailsToggle(context),
+                AnimatedCrossFade(
+                  duration:
+                      (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                  crossFadeState: _showAdditionalDetails
+                      ? CrossFadeState.showFirst
+                      : CrossFadeState.showSecond,
+                  firstChild: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 12),
+                      _buildFieldLabel(
+                          context, 'Meeting Link / URL (Optional)'),
+                      const SizedBox(height: 8),
+                      _buildTextField(
+                        key: const ValueKey('create_meeting_url_input'),
+                        controller: _meetingUrlController,
+                        hint: 'Enter meeting link...',
+                        maxLength: 250,
+                      ),
+                      const SizedBox(height: 14),
+                      _buildFieldLabel(context, 'Notes (Optional)'),
+                      const SizedBox(height: 8),
+                      _buildTextField(
+                        key: const ValueKey('create_meeting_desc_input'),
+                        controller: _descController,
+                        hint: 'Add notes or reminders...',
+                        maxLines: 3,
+                        maxLength: 500,
+                      ),
+                    ],
+                  ),
+                  secondChild: const SizedBox(
+                    width: double.infinity,
+                    height: 0,
+                  ),
                 ),
-                const SizedBox(height: 14),
-                _buildFieldLabel(context, 'Description (Optional)'),
-                const SizedBox(height: 8),
-                _buildTextField(
-                  key: const ValueKey('create_meeting_desc_input'),
-                  controller: _descController,
-                  hint: 'Write meeting agenda, topics, or notes here...',
-                  prefixIcon: Icons.notes_rounded,
-                  maxLines: 3,
-                  maxLength: 500,
-                ),
-                if (!widget.embeddedPanel) ...[
-                  const SizedBox(height: 20),
-                  _buildFooterActions(context),
-                ],
               ],
             ),
           ),
         ),
-        if (widget.embeddedPanel) ...[
-          const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
-            child: _buildFooterActions(context),
-          ),
-        ],
+        const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
+          child: _buildFooterActions(context),
+        ),
       ],
     );
 
@@ -699,6 +731,92 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
     );
   }
 
+  Widget _buildAdditionalDetailsToggle(BuildContext context) {
+    final disableMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final hasUrl = _meetingUrlController.text.trim().isNotEmpty;
+    final hasNotes = _descController.text.trim().isNotEmpty;
+    final summaryParts = <String>[
+      if (hasUrl) 'Meeting Link',
+      if (hasNotes) 'Notes',
+    ];
+    final subtitle =
+        summaryParts.isEmpty ? 'Optional' : summaryParts.join(' • ');
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('create_meeting_additional_details_toggle'),
+        onTap: () =>
+            setState(() => _showAdditionalDetails = !_showAdditionalDetails),
+        borderRadius: BorderRadius.circular(10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.tune_rounded,
+                  size: 16,
+                  color: _showAdditionalDetails || summaryParts.isNotEmpty
+                      ? AppColors.primaryAccent
+                      : AppColors.textMuted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Text(
+                        'Additional Details',
+                        style: TextStyle(
+                          color: AppColors.textWhite,
+                          fontSize: context.rFont(13, min: 11.5, max: 14.5),
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: summaryParts.isNotEmpty
+                                ? AppColors.primaryAccent
+                                : AppColors.textMuted,
+                            fontSize: context.rFont(11, min: 10, max: 12),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AnimatedRotation(
+                  turns: _showAdditionalDetails ? 0.5 : 0.0,
+                  duration: disableMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: _showAdditionalDetails
+                        ? AppColors.primaryAccent
+                        : AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildFieldLabel(BuildContext context, String label) {
     return Text(
       label,
@@ -798,7 +916,7 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _buildFieldLabel(context, 'Date & Time'),
+        _buildFieldLabel(context, 'Date'),
         const SizedBox(height: 8),
         Material(
           color: _controlSurfaceColor,
@@ -846,39 +964,32 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
             ),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
+        _buildFieldLabel(context, 'Time Duration'),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildFieldLabel(context, 'Start Time'),
-                  const SizedBox(height: 8),
-                  _buildTimeTile(
-                    key: const ValueKey('create_meeting_time_picker_button'),
-                    icon: Icons.access_time_rounded,
-                    text: _formatTime(_startTime),
-                    onTap: _pickStartTime,
-                  ),
-                ],
+              child: _buildTimeTile(
+                key: const ValueKey('create_meeting_time_picker_button'),
+                icon: Icons.access_time_rounded,
+                text: _formatTime(_startTime),
+                onTap: _pickStartTime,
               ),
             ),
-            const SizedBox(width: 12),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                '-',
+                style: TextStyle(color: AppColors.textMuted, fontSize: 18),
+              ),
+            ),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildFieldLabel(context, 'End Time (Estimated)'),
-                  const SizedBox(height: 8),
-                  _buildTimeTile(
-                    key:
-                        const ValueKey('create_meeting_end_time_picker_button'),
-                    icon: Icons.timer_outlined,
-                    text: _formatTime(_endTime),
-                    onTap: _pickEndTime,
-                  ),
-                ],
+              child: _buildTimeTile(
+                key: const ValueKey('create_meeting_end_time_picker_button'),
+                icon: Icons.access_time_rounded,
+                text: _formatTime(_endTime),
+                onTap: _pickEndTime,
               ),
             ),
           ],
@@ -962,16 +1073,11 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
               ),
             ),
           ),
-          Transform.scale(
-            scale: 0.85,
-            child: Switch(
-              key: const ValueKey('create_meeting_repeat_weekly_switch'),
-              value: _repeatWeekly,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              activeThumbColor: AppColors.primary,
-              activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
-              onChanged: (val) => setState(() => _repeatWeekly = val),
-            ),
+          ImpalLiquidToggle(
+            key: const ValueKey('create_meeting_repeat_weekly_switch'),
+            value: _repeatWeekly,
+            activeColor: AppColors.primary,
+            onChanged: (val) => setState(() => _repeatWeekly = val),
           ),
         ],
       ),
@@ -1032,7 +1138,7 @@ class _DesktopTeamMeetingModalState extends State<DesktopTeamMeetingModal> {
 
     return Row(
       children: [
-        if (isEdit) ...[
+        if (isEdit && widget.canDelete) ...[
           SizedBox(
             height: 44,
             child: OutlinedButton(

@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import 'task_item_model.dart';
 
 /// Centralized repository managing tasks across the IMPAL application.
@@ -12,8 +12,12 @@ class TaskRepository with ChangeNotifier {
   factory TaskRepository() => _instance;
   TaskRepository._internal();
 
+  static const Duration _fetchTtl = Duration(seconds: 45);
+
   final List<TaskItemModel> _tasks = [];
   bool _initialized = false;
+  Future<void>? _inFlightFetch;
+  DateTime? _lastFetchedAt;
 
   List<TaskItemModel> get tasks => List.unmodifiable(_tasks);
 
@@ -26,6 +30,8 @@ class TaskRepository with ChangeNotifier {
   /// Resets tasks to default fixtures (useful for widget tests).
   void resetToDefaults() {
     _initialized = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     _tasks.clear();
     _tasks.addAll(TaskItemModel.defaultTasks);
     _initialized = true;
@@ -36,34 +42,56 @@ class TaskRepository with ChangeNotifier {
   void clear() {
     _tasks.clear();
     _initialized = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     notifyListeners();
   }
 
   Future<String?> _getToken() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
-      debugPrint('[TASK_REPO] _getToken: ${token != null && token.isNotEmpty ? "Token found (${token.length} chars)" : "NO TOKEN FOUND in SharedPreferences!"}');
-      return token;
+      return await AuthSessionCache.instance.getToken();
     } catch (e) {
-      debugPrint('[TASK_REPO] _getToken error: $e');
+      if (kDebugMode) debugPrint('[TASK_REPO] _getToken error: $e');
       return null;
     }
   }
 
   /// Synchronizes tasks from backend REST API (GET /api/task).
-  Future<void> fetchTasksFromApi() async {
+  Future<void> fetchTasksFromApi({bool force = false}) {
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _fetchTtl) {
+      return Future.value();
+    }
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    final future = _performFetchTasksFromApi().whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _performFetchTasksFromApi() async {
     final token = await _getToken();
     if (token == null || token.isEmpty) {
-      debugPrint('[TASK_REPO] fetchTasksFromApi: No token found, keeping local data.');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] fetchTasksFromApi: No token found, keeping local data.');
+      }
       return;
     }
 
     try {
-      debugPrint('[TASK_REPO] fetchTasksFromApi: Calling GET /api/task');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] fetchTasksFromApi: Calling GET /api/task');
+      }
       final res = await ApiClient.get('/api/task', token: token);
-      debugPrint('[TASK_REPO] fetchTasksFromApi response: status=${res['status']}, count=${res['count']}');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] fetchTasksFromApi response: status=${res['status']}, count=${res['count']}');
+      }
       if (res['status'] == 'success' && res['data'] is List) {
+        _lastFetchedAt = DateTime.now();
         final List<dynamic> raw = res['data'];
         final fetched = raw
             .map((item) => TaskItemModel.fromBackendJson(item as Map<String, dynamic>))
@@ -75,12 +103,22 @@ class TaskRepository with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      debugPrint('[TASK_REPO] fetchTasksFromApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] fetchTasksFromApi error: $e');
+      }
     }
   }
 
-  /// Adds a task to local memory.
+  /// Adds a task to local memory (deduplicated by non-empty ID).
   void addTask(TaskItemModel task) {
+    if (task.id.isNotEmpty) {
+      final existingIdx = _tasks.indexWhere((t) => t.id == task.id);
+      if (existingIdx != -1) {
+        _tasks[existingIdx] = task;
+        notifyListeners();
+        return;
+      }
+    }
     _tasks.insert(0, task);
     notifyListeners();
   }
@@ -90,19 +128,25 @@ class TaskRepository with ChangeNotifier {
   Future<TaskItemModel?> createTaskApi(TaskItemModel task) async {
     final token = await _getToken();
     if (token == null || token.isEmpty) {
-      debugPrint('[TASK_REPO] No auth token found! User must log in.');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] No auth token found! User must log in.');
+      }
       throw Exception('Session token not found. Please sign in again.');
     }
 
     try {
       final payload = task.toBackendJson();
-      debugPrint('[TASK_REPO] Sending POST /api/task with payload: $payload');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] Sending POST /api/task with payload: $payload');
+      }
       final res = await ApiClient.post(
         '/api/task',
         payload,
         token: token,
       );
-      debugPrint('[TASK_REPO] Response from /api/task: $res');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] Response from /api/task: $res');
+      }
 
       if (res['status'] == 'success' && res['data'] != null) {
         final created = TaskItemModel.fromBackendJson(res['data'] as Map<String, dynamic>);
@@ -111,11 +155,15 @@ class TaskRepository with ChangeNotifier {
         return created;
       } else {
         final msg = res['message']?.toString() ?? 'Server failed to save task';
-        debugPrint('[TASK_REPO] Server rejected task: $msg');
+        if (kDebugMode) {
+          debugPrint('[TASK_REPO] Server rejected task: $msg');
+        }
         throw Exception(msg);
       }
     } catch (e) {
-      debugPrint('[TASK_REPO] createTaskApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[TASK_REPO] createTaskApi error: $e');
+      }
       rethrow;
     }
   }
@@ -150,7 +198,9 @@ class TaskRepository with ChangeNotifier {
           throw Exception(res['message']?.toString() ?? 'Failed to update task');
         }
       } catch (e) {
-        debugPrint('[TASK_REPO] updateTaskApi error: $e');
+        if (kDebugMode) {
+          debugPrint('[TASK_REPO] updateTaskApi error: $e');
+        }
         rethrow;
       }
     }
@@ -183,7 +233,9 @@ class TaskRepository with ChangeNotifier {
           throw Exception(res['message']?.toString() ?? 'Failed to delete task');
         }
       } catch (e) {
-        debugPrint('[TASK_REPO] deleteTaskApi error: $e');
+        if (kDebugMode) {
+          debugPrint('[TASK_REPO] deleteTaskApi error: $e');
+        }
         rethrow;
       }
     }
@@ -206,7 +258,9 @@ class TaskRepository with ChangeNotifier {
         try {
           await ApiClient.put('/api/task/$id/toggle', {}, token: token);
         } catch (e) {
-          debugPrint('[TASK_REPO] toggleTaskCompletion error: $e');
+          if (kDebugMode) {
+            debugPrint('[TASK_REPO] toggleTaskCompletion error: $e');
+          }
         }
       }
     }

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/responsive_context.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/desktop_mobile_form_popup.dart';
+import '../../common_widgets/form_additional_details_section.dart';
 import '../../common_widgets/impal_date_picker_dialog.dart';
 import '../../common_widgets/impal_time_picker_dialog.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
@@ -62,11 +65,12 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   String _selectedType = 'Lecture';
   bool _isTeamMeeting = false;
   bool _isSubmitting = false;
-  late DateTime _selectedDate;
-  TimeOfDay _startTime = const TimeOfDay(hour: 9, minute: 30);
-  TimeOfDay _endTime = const TimeOfDay(hour: 11, minute: 30);
+  DateTime? _selectedDate;
+  TimeOfDay? _startTime;
+  TimeOfDay? _endTime;
   bool _repeatWeekly = true;
   bool _isAlertEnabled = true;
+  bool _showAdditionalDetails = false;
 
   @override
   void initState() {
@@ -89,6 +93,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
       _notesController.text = s.notes ?? '';
       _selectedDate = s.date;
       _repeatWeekly = s.repeat;
+      _isAlertEnabled = s.isAlertEnabled;
       _startTime = _parseTime(s.timeStart, const TimeOfDay(hour: 9, minute: 30));
       _endTime = _parseTime(s.timeEnd, const TimeOfDay(hour: 11, minute: 30));
       _isTeamMeeting = (s.teamName != null && s.teamName!.isNotEmpty) ||
@@ -103,14 +108,42 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
       } else {
         _selectedType = 'External';
       }
-      _selectedDate = widget.initialDate ?? DateTime.now();
+      _selectedDate = widget.initialDate;
       _repeatWeekly = _selectedType == 'Lecture';
-      _startTime = const TimeOfDay(hour: 9, minute: 30);
-      _endTime = const TimeOfDay(hour: 11, minute: 30);
+      _startTime = null;
+      _endTime = null;
       _isTeamMeeting = false;
       _teamController.text = '';
       _meetingUrlController.text = '';
     }
+    _showAdditionalDetails = _meetingUrlController.text.trim().isNotEmpty ||
+        _notesController.text.trim().isNotEmpty;
+    if (widget.isEdit) {
+      _initialFormSnapshot = _currentFormSnapshot();
+    }
+  }
+
+  String? _initialFormSnapshot;
+
+  String _currentFormSnapshot() {
+    final d = _selectedDate;
+    final dateStr = d == null ? '' : '${d.year}-${d.month}-${d.day}';
+    final sStr = _startTime == null ? '' : '${_startTime!.hour}:${_startTime!.minute}';
+    final eStr = _endTime == null ? '' : '${_endTime!.hour}:${_endTime!.minute}';
+    return [
+      _selectedType,
+      _titleController.text.trim(),
+      _locationController.text.trim(),
+      _meetingUrlController.text.trim(),
+      _notesController.text.trim(),
+      dateStr,
+      sStr,
+      eStr,
+      _repeatWeekly.toString(),
+      _isAlertEnabled.toString(),
+      _isTeamMeeting.toString(),
+      _teamController.text.trim(),
+    ].join('|');
   }
 
   TimeOfDay _parseTime(String str, TimeOfDay fallback) {
@@ -138,10 +171,13 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   }
 
   List<ScheduleModel> get _currentConflicts {
+    if (_selectedDate == null || _startTime == null || _endTime == null) {
+      return const [];
+    }
     return ScheduleRepository().findConflicts(
-      date: _selectedDate,
-      timeStart: _formatTime(_startTime),
-      timeEnd: _formatTime(_endTime),
+      date: _selectedDate!,
+      timeStart: _formatTime(_startTime!),
+      timeEnd: _formatTime(_endTime!),
       excludeId: widget.schedule?.id,
     );
   }
@@ -155,7 +191,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   Future<void> _selectDate() async {
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate ?? DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
       title: 'Select Date',
@@ -168,7 +204,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   Future<void> _selectStartTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _startTime,
+      initialTime: _startTime ?? const TimeOfDay(hour: 9, minute: 0),
       title: 'Select Start Time',
     );
     if (picked != null) {
@@ -179,7 +215,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
   Future<void> _selectEndTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _endTime,
+      initialTime: _endTime ?? (_startTime ?? const TimeOfDay(hour: 10, minute: 0)),
       title: 'Select End Time',
     );
     if (picked != null) {
@@ -199,12 +235,23 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
     );
     if (confirmed != true) return;
 
-    await ScheduleRepository().deleteSchedule(
+    final error = await ScheduleRepository().deleteSchedule(
       widget.schedule!.id,
       teamName: widget.schedule!.teamName,
     );
 
     if (mounted) {
+      if (error != null) {
+        PopUpPemberitahuan.show(
+          context,
+          title: 'Delete Failed',
+          message: error,
+          icon: Icons.error_outline_rounded,
+          iconBgColor: PopUpPemberitahuan.negativeColor,
+          duration: const Duration(milliseconds: 4200),
+        );
+        return;
+      }
       if (isMeeting) {
         PopUpPemberitahuan.meetingDeleted(context);
       } else {
@@ -216,18 +263,37 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
 
   Future<void> _submitForm() async {
     if (_isSubmitting) return;
+    if (widget.isEdit &&
+        _initialFormSnapshot != null &&
+        _currentFormSnapshot() == _initialFormSnapshot) {
+      Navigator.of(context).pop();
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
 
-    // Validasi: Jam selesai harus setelah jam mulai
-    final startMinutes = _startTime.hour * 60 + _startTime.minute;
-    final endMinutes = _endTime.hour * 60 + _endTime.minute;
-    if (endMinutes <= startMinutes) {
+    if (_selectedDate == null || _startTime == null || _endTime == null) {
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a date, start time, and end time.',
+      );
+      return;
+    }
+
+    final selectedDate = _selectedDate!;
+    final startTime = _startTime!;
+    final endTime = _endTime!;
+
+    final startMinutes = startTime.hour * 60 + startTime.minute;
+    final endMinutes = endTime.hour * 60 + endTime.minute;
+    if (startMinutes >= endMinutes) {
       PopUpPemberitahuan.show(
         context,
-        title: 'Invalid Schedule Time',
-        message: 'End time must be after start time (${_formatTime(_startTime)}).',
-        icon: Icons.access_time_filled_rounded,
+        title: 'Invalid Time Range',
+        message: 'Start time must be earlier than end time (${_formatTime(startTime)}).',
+        icon: Icons.error_outline_rounded,
         iconBgColor: PopUpPemberitahuan.negativeColor,
+        duration: const Duration(milliseconds: 4200),
       );
       return;
     }
@@ -272,9 +338,22 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
 
     if (!mounted) return;
 
-    final meetingUrlValue = _meetingUrlController.text.trim().isNotEmpty
-        ? _meetingUrlController.text.trim()
-        : null;
+    final rawMeetingUrl = _meetingUrlController.text.trim();
+    if (!ScheduleModel.isValidMeetingUrl(rawMeetingUrl)) {
+      setState(() {
+        _showAdditionalDetails = true;
+        _isSubmitting = false;
+      });
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Invalid Meeting Link',
+        message:
+            'Please enter a valid meeting link starting with http:// or https://, or leave it empty.',
+      );
+      return;
+    }
+
+    final meetingUrlValue = ScheduleModel.normalizeMeetingUrl(rawMeetingUrl);
 
     if (isEdit) {
       if (!conflictConfirmed) {
@@ -285,11 +364,11 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         }
       }
 
-      final scheduleDate = _selectedDate;
+      final scheduleDate = selectedDate;
       final autoStatus = ScheduleModel.calculateStatus(
         date: scheduleDate,
-        timeStart: _formatTime(_startTime),
-        timeEnd: _formatTime(_endTime),
+        timeStart: _formatTime(startTime),
+        timeEnd: _formatTime(endTime),
       );
 
       final updated = widget.schedule!.copyWith(
@@ -300,25 +379,39 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         teamName: teamNameValue,
         location: locationValue,
         meetingUrl: meetingUrlValue,
+        clearMeetingUrl: meetingUrlValue == null,
         date: scheduleDate,
-        timeStart: _formatTime(_startTime),
-        timeEnd: _formatTime(_endTime),
+        timeStart: _formatTime(startTime),
+        timeEnd: _formatTime(endTime),
         notes: _notesController.text.trim().isNotEmpty
             ? _notesController.text.trim()
             : null,
         repeat: _repeatWeekly,
+        isAlertEnabled: _isAlertEnabled,
       );
 
-      await ScheduleRepository().updateSchedule(updated);
+      final error = await ScheduleRepository().updateSchedule(updated);
 
-      if (mounted) {
-        if (isMeeting) {
-          PopUpPemberitahuan.meetingUpdated(context);
-        } else {
-          PopUpPemberitahuan.scheduleUpdated(context);
-        }
-        Navigator.of(context).pop(true);
+      if (!mounted) return;
+      if (error != null) {
+        setState(() => _isSubmitting = false);
+        PopUpPemberitahuan.show(
+          context,
+          title: 'Failed to Save Schedule',
+          message: error,
+          icon: Icons.error_outline_rounded,
+          iconBgColor: PopUpPemberitahuan.negativeColor,
+          duration: const Duration(milliseconds: 4200),
+        );
+        return;
       }
+
+      if (isMeeting) {
+        PopUpPemberitahuan.meetingUpdated(context);
+      } else {
+        PopUpPemberitahuan.scheduleUpdated(context);
+      }
+      Navigator.of(context).pop(true);
     } else {
       if (!conflictConfirmed) {
         final confirmed = await PopUpMakeSchedule.show(context);
@@ -328,7 +421,7 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         }
       }
 
-      final scheduleDate = _selectedDate;
+      final scheduleDate = selectedDate;
 
       final newSchedule = ScheduleModel(
         id: 'sch_${DateTime.now().millisecondsSinceEpoch}',
@@ -340,28 +433,41 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
         meetingUrl: meetingUrlValue,
         status: ScheduleModel.calculateStatus(
           date: scheduleDate,
-          timeStart: _formatTime(_startTime),
-          timeEnd: _formatTime(_endTime),
+          timeStart: _formatTime(startTime),
+          timeEnd: _formatTime(endTime),
         ),
         date: scheduleDate,
-        timeStart: _formatTime(_startTime),
-        timeEnd: _formatTime(_endTime),
+        timeStart: _formatTime(startTime),
+        timeEnd: _formatTime(endTime),
         notes: _notesController.text.trim().isNotEmpty
             ? _notesController.text.trim()
             : null,
         repeat: _repeatWeekly,
+        isAlertEnabled: _isAlertEnabled,
       );
 
-      await ScheduleRepository().addSchedule(newSchedule);
+      final error = await ScheduleRepository().addSchedule(newSchedule);
 
-      if (mounted) {
-        if (isMeeting) {
-          PopUpPemberitahuan.meetingCreated(context);
-        } else {
-          PopUpPemberitahuan.scheduleCreated(context);
-        }
-        Navigator.of(context).pop(true);
+      if (!mounted) return;
+      if (error != null) {
+        setState(() => _isSubmitting = false);
+        PopUpPemberitahuan.show(
+          context,
+          title: 'Failed to Save Schedule',
+          message: error,
+          icon: Icons.error_outline_rounded,
+          iconBgColor: PopUpPemberitahuan.negativeColor,
+          duration: const Duration(milliseconds: 4200),
+        );
+        return;
       }
+
+      if (isMeeting) {
+        PopUpPemberitahuan.meetingCreated(context);
+      } else {
+        PopUpPemberitahuan.scheduleCreated(context);
+      }
+      Navigator.of(context).pop(true);
     }
   }
 
@@ -373,78 +479,108 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
 
     return Scaffold(
       backgroundColor: AppColors.bgPrimary,
-      appBar: AppBar(
-        backgroundColor: AppColors.bgPrimary,
-        elevation: 0,
-        leading: Center(
-          child: Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: const Color(0xFF323846),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFF3B4150), width: 1.0),
-            ),
-            child: IconButton(
-              key: const ValueKey('close_create_meeting_button'),
-              padding: EdgeInsets.zero,
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 16),
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-          ),
-        ),
-        title: Text(
-          isEdit
-              ? (_selectedType == 'Meeting' ? 'Edit Meeting' : 'Edit Schedule')
-              : (_selectedType == 'Meeting' ? 'Create Meeting' : 'Add Schedule'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          if (isEdit) ...[
-            IconButton(
-              key: const ValueKey('delete_meeting_button'),
-              icon: const Icon(Icons.delete_outline_rounded, color: AppColors.primary),
-              tooltip: _selectedType == 'Meeting' ? 'Delete Meeting' : 'Delete Schedule',
-              onPressed: _deleteSchedule,
-            ),
-            const SizedBox(width: 8),
-          ],
-        ],
-      ),
       body: UnfocusOnTap(
         child: SafeArea(
+          top: true,
+          bottom: false,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 500),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                padding: EdgeInsets.fromLTRB(
+                  context.rSpacing(20),
+                  context.rSpacing(20),
+                  context.rSpacing(20),
+                  context.rSpacing(16),
+                ),
                 physics: const BouncingScrollPhysics(),
                 child: Form(
                   key: _formKey,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Scrollable Top Header (Left-aligned Title; Back on Mobile, Close [✕] on Desktop Pop-Up)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          if (!DesktopMobileFormPopupScope.isPopupContext(
+                              context)) ...[
+                            Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF323846),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: const Color(0xFF3B4150),
+                                  width: 1.0,
+                                ),
+                              ),
+                              child: IconButton(
+                                key: const ValueKey('close_create_meeting_button'),
+                                padding: EdgeInsets.zero,
+                                icon: const Icon(
+                                  Icons.arrow_back_ios_new_rounded,
+                                  color: Colors.white,
+                                  size: 16,
+                                ),
+                                onPressed: () =>
+                                    Navigator.of(context).maybePop(),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                          ],
+                          Expanded(
+                            child: Text(
+                              isEdit
+                                  ? (_selectedType == 'Meeting'
+                                      ? 'Edit Meeting'
+                                      : 'Edit Schedule')
+                                  : (_selectedType == 'Meeting'
+                                      ? 'Create Meeting'
+                                      : 'Add Schedule'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.textWhite,
+                                fontSize: context.rFont(20, min: 18, max: 24),
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          if (DesktopMobileFormPopupScope.isPopupContext(
+                              context)) ...[
+                            const SizedBox(width: 8),
+                            const DesktopPopupCloseButton(),
+                          ],
+                        ],
+                      ),
+                      SizedBox(height: context.rSpacing(24)),
                       // Header Row with Title & Alert Bell Toggle Button
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            isEdit
-                                ? (_selectedType == 'Meeting' ? 'Edit Meeting' : 'Edit Schedule')
-                                : (_selectedType == 'Meeting' ? 'Meeting Details' : 'Schedule Details'),
-                            style: const TextStyle(
-                              color: AppColors.textWhite,
-                              fontSize: 18,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
+                          Expanded(
+                            child: Text(
+                              isEdit
+                                  ? (_selectedType == 'Meeting'
+                                      ? 'Edit Meeting'
+                                      : 'Edit Schedule')
+                                  : (_selectedType == 'Meeting'
+                                      ? 'Meeting Details'
+                                      : 'Schedule Details'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textWhite,
+                                fontSize: 18,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           _buildAlertToggle(),
                         ],
                       ),
@@ -479,15 +615,10 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                         controller: _titleController,
                         maxLength: 80,
                         hint: isLecture
-                            ? 'e.g. SSIF-04-REG • Software Testing & Implementation'
+                            ? 'Enter course name...'
                             : (isMeeting
-                                ? 'e.g. Weekly Standup IMPAL Team'
-                                : 'e.g. IMPAL Team 7 Sync'),
-                        prefixIcon: isLecture
-                            ? Icons.school_outlined
-                            : (isMeeting
-                                ? Icons.groups_outlined
-                                : Icons.event_note_rounded),
+                                ? 'Enter meeting title...'
+                                : 'Enter schedule title...'),
                         validator: (val) {
                           if (val == null || val.trim().isEmpty) {
                             if (isLecture) return 'Please enter course name';
@@ -529,13 +660,8 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                       _buildTextField(
                         key: isMeeting ? const ValueKey('create_meeting_location_input') : null,
                         controller: _locationController,
-                        maxLength: 80,
-                        hint: isLecture
-                            ? 'e.g. KTT B-106 • SSIF-04-REG-GAB02'
-                            : (isMeeting
-                                ? 'e.g. Ruang Rapat / Google Meet / Zoom'
-                                : 'Location'),
-                        prefixIcon: Icons.location_on_rounded,
+                        maxLength: isLecture ? 50 : 100,
+                        hint: 'Enter location or room...',
                       ),
                       const SizedBox(height: 16),
 
@@ -557,93 +683,168 @@ class _ScheduleFormPageState extends State<ScheduleFormPage> {
                       ],
                       const SizedBox(height: 16),
 
-                      // Meeting URL (Optional)
-                      const Text(
-                        'Meeting Link / URL (Optional)',
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                      // Collapsible Additional Details (Meeting Link / URL & Notes)
+                      FormAdditionalDetailsSection(
+                        toggleKey:
+                            const ValueKey('schedule_additional_details_toggle'),
+                        isExpanded: _showAdditionalDetails,
+                        onToggle: () => setState(
+                          () => _showAdditionalDetails = !_showAdditionalDetails,
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      _buildTextField(
-                        key: const ValueKey('schedule_meeting_url_input'),
-                        controller: _meetingUrlController,
-                        maxLength: 250,
-                        hint: 'https://meet.google.com/... or Zoom link',
-                        prefixIcon: Icons.videocam_outlined,
+                        summaryParts: [
+                          if (_meetingUrlController.text.trim().isNotEmpty)
+                            'Meeting Link',
+                          if (_notesController.text.trim().isNotEmpty) 'Notes',
+                        ],
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(height: 12),
+                            // Meeting URL (Optional)
+                            const Text(
+                              'Meeting Link / URL (Optional)',
+                              style: TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            _buildTextField(
+                              key: const ValueKey('schedule_meeting_url_input'),
+                              controller: _meetingUrlController,
+                              maxLength: 250,
+                              hint: 'Enter meeting link...',
+                            ),
+                            const SizedBox(height: 16),
+
+                            // 6. Notes (Optional)
+                            const Text(
+                              'Notes (Optional)',
+                              style: TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            _buildTextField(
+                              key: isMeeting
+                                  ? const ValueKey('create_meeting_desc_input')
+                                  : null,
+                              controller: _notesController,
+                              maxLength: 500,
+                              hint: 'Add notes or reminders...',
+                              maxLines: 3,
+                            ),
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 16),
-
-                      // 6. Notes (Optional)
-                      const Text(
-                        'Notes (Optional)',
-                        style: TextStyle(
-                          color: AppColors.textMuted,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      _buildTextField(
-                        key: isMeeting ? const ValueKey('create_meeting_desc_input') : null,
-                        controller: _notesController,
-                        maxLength: 500,
-                        hint: 'Add reminders, assignment info, or topics...',
-                        maxLines: 3,
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Submit Button
-                      SizedBox(
-                        width: double.infinity,
-                        height: 48,
-                        child: ElevatedButton(
-                          key: isMeeting ? const ValueKey('create_meeting_submit_button') : null,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primary,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: _isSubmitting ? null : _submitForm,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (_isSubmitting) ...[
-                                const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.2,
-                                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                              ],
-                              Text(
-                                isEdit
-                                    ? 'Save Changes'
-                                    : (isMeeting ? 'Create Meeting' : 'Create Schedule'),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 14,
-                                  fontFamily: 'Inter',
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 0.15,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 24),
                     ],
                   ),
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+          decoration: const BoxDecoration(
+            color: AppColors.bgPrimary,
+            border: Border(
+              top: BorderSide(color: AppColors.borderSubtle, width: 0.8),
+            ),
+          ),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 500),
+              child: Row(
+                children: [
+                  if (isEdit) ...[
+                    SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: _isSubmitting ? null : _deleteSchedule,
+                        style: OutlinedButton.styleFrom(
+                          side: const BorderSide(
+                            color: AppColors.primary,
+                            width: 1,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text(
+                          'Delete',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 13,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: ElevatedButton(
+                        key: isMeeting
+                            ? const ValueKey('create_meeting_submit_button')
+                            : null,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _isSubmitting ? null : _submitForm,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (_isSubmitting) ...[
+                              const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                      Colors.white),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Text(
+                              isEdit
+                                  ? 'Save Changes'
+                                  : (isMeeting
+                                      ? 'Create Meeting'
+                                      : 'Create Schedule'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.15,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

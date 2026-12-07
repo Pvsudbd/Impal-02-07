@@ -20,15 +20,24 @@ enum TaskPriorityLevel {
   Color get badgeBg {
     switch (this) {
       case TaskPriorityLevel.high:
-        return const Color(0xFFFF7D65);
+        return const Color(0xFFFF5E4D);
       case TaskPriorityLevel.medium:
-        return const Color(0xFF786FA6);
+        return const Color(0xFFFBBF24);
       case TaskPriorityLevel.low:
-        return const Color(0xFF63CDDA);
+        return const Color(0xFF6EE7B7);
     }
   }
 
-  Color get badgeText => Colors.white;
+  Color get badgeText {
+    switch (this) {
+      case TaskPriorityLevel.high:
+        return Colors.white;
+      case TaskPriorityLevel.medium:
+        return const Color(0xFF1F2937);
+      case TaskPriorityLevel.low:
+        return const Color(0xFF064E3B);
+    }
+  }
 
   static TaskPriorityLevel fromString(String value) {
     final lower = value.trim().toLowerCase();
@@ -179,6 +188,37 @@ class TaskItemModel {
   }
 
   /// Formats a DateTime into standardized UI format (e.g. 'Sat 11 Oct 2026, 23: 59 WIB').
+  /// Computes remaining time badge and color from [deadline] vs [now].
+  static ({String label, Color bgColor, Color textColor}) computeDueBadge(
+    DateTime deadline, {
+    DateTime? now,
+  }) {
+    final ref = now ?? DateTime.now();
+    final diff = deadline.difference(ref);
+    if (diff.isNegative) {
+      return (
+        label: 'Overdue',
+        bgColor: const Color(0xFFFF7D65),
+        textColor: Colors.white,
+      );
+    }
+    final totalMinutes = diff.inMinutes;
+    final String label;
+    if (totalMinutes < 60) {
+      label = '${totalMinutes > 0 ? totalMinutes : 1}m';
+    } else if (diff.inHours < 24) {
+      label = '${diff.inHours}h';
+    } else {
+      label = '${diff.inDays}d';
+    }
+    final isUrgent = diff.inHours <= 12;
+    return (
+      label: label,
+      bgColor: isUrgent ? const Color(0xFFFF7D65) : const Color(0xFF5B93FF),
+      textColor: Colors.white,
+    );
+  }
+
   static String formatDeadlineDateTime(DateTime dt) {
     const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
     const months = [
@@ -191,6 +231,8 @@ class TaskItemModel {
     final m = dt.minute.toString().padLeft(2, '0');
     return '$dayName ${dt.day} $monthName ${dt.year}, $h: $m WIB';
   }
+
+  static final RegExp _gradeTagSuffixRegex = RegExp(r'\(\d+%\)$');
 
   /// Deserializes a backend JSON Map (from GET /api/task or POST /api/task) into TaskItemModel.
   factory TaskItemModel.fromBackendJson(Map<String, dynamic> json) {
@@ -209,31 +251,12 @@ class TaskItemModel {
     final isAutomaticWeight = json['is_fuzzy_auto'] != false && json['is_fuzzy_auto'] != 0;
     final priority = TaskPriorityLevel.fromString(json['priority']?.toString() ?? 'medium');
 
-    final now = DateTime.now();
-    final isPastDeadline = dt.isBefore(now);
-
-    String durationBadge;
-    Color durationBadgeColor;
-    if (isPastDeadline) {
-      durationBadge = 'Overdue';
-      durationBadgeColor = const Color(0xFFFF7D65);
-    } else {
-      final diffHours = dt.difference(now).inHours;
-      if (diffHours < 24) {
-        durationBadge = '${diffHours > 0 ? diffHours : 1}h';
-      } else {
-        final daysDiff = dt.difference(now).inDays;
-        durationBadge = '${daysDiff}d';
-      }
-      durationBadgeColor = const Color(0xFF5B93FF);
-    }
+    final computedDue = computeDueBadge(dt);
+    final isPastDeadline = computedDue.label == 'Overdue';
+    final durationBadge = computedDue.label;
+    final durationBadgeColor = computedDue.bgColor;
 
     final tags = <TaskTagModel>[
-      TaskTagModel(
-        label: isPastDeadline ? 'Overdue' : 'Task',
-        backgroundColor: isPastDeadline ? const Color(0xFFFF7D65) : priority.badgeBg,
-        textColor: Colors.white,
-      ),
       if (course.isNotEmpty)
         TaskTagModel(
           label: course.length > 20 ? course.substring(0, 20) : course,
@@ -250,11 +273,16 @@ class TaskItemModel {
           if (label.isEmpty) continue;
           final already = tags.any((t) => t.label.toLowerCase() == label.toLowerCase());
           if (!already) {
+            final isGradeTag = _gradeTagSuffixRegex.hasMatch(label);
             tags.add(
               TaskTagModel(
                 label: label,
-                backgroundColor: Color((item['background_color'] as num?)?.toInt() ?? 0xFF778BEB),
-                textColor: Color((item['text_color'] as num?)?.toInt() ?? 0xFF1E296B),
+                backgroundColor: isGradeTag
+                    ? const Color(0xFF5B93FF)
+                    : Color((item['background_color'] as num?)?.toInt() ?? 0xFF778BEB),
+                textColor: isGradeTag
+                    ? Colors.white
+                    : Color((item['text_color'] as num?)?.toInt() ?? 0xFF1E296B),
               ),
             );
           }
@@ -282,7 +310,8 @@ class TaskItemModel {
       notes: notes,
       isAutomaticWeight: isAutomaticWeight,
       isCompleted: isCompleted,
-      isCollegeTask: course.isNotEmpty,
+      isCollegeTask: course.isNotEmpty ||
+          tags.any((t) => t.label.trim().toLowerCase() == 'college'),
       centroidDefuzzification: centroidStr,
       centroidScale: 'scale(0-100)',
       warningNotice: '*This task is assigned to you',
@@ -293,22 +322,33 @@ class TaskItemModel {
 
   /// Serializes TaskItemModel into backend compatible JSON payload.
   Map<String, dynamic> toBackendJson() {
+    final trimmedCourse = course.trim();
+    final safeCourse = trimmedCourse.length > 100
+        ? trimmedCourse.substring(0, 100)
+        : trimmedCourse;
     return {
       'id_task': id,
       'task_title': title,
       'description': notes,
-      'course_code': course,
+      'course_code': safeCourse,
       'deadline': deadlineDate.toIso8601String(),
       'priority': priority.label.toUpperCase(),
       'is_fuzzy_auto': isAutomaticWeight,
       'is_completed': isCompleted,
       'grade_weight': (gradeWeightPercent != null ? gradeWeightPercent!.toDouble() : 0.0),
       'tags': tags
-          .map((t) => {
-                'label': t.label,
-                'background_color': t.backgroundColor.toARGB32(),
-                'text_color': t.textColor.toARGB32(),
-              })
+          .map((t) {
+            final trimmedLabel = t.label.trim();
+            final safeLabel = trimmedLabel.length > 32
+                ? trimmedLabel.substring(0, 32)
+                : trimmedLabel;
+            return {
+              'label': safeLabel,
+              'background_color': t.backgroundColor.toARGB32(),
+              'text_color': t.textColor.toARGB32(),
+            };
+          })
+          .where((m) => (m['label'] as String).isNotEmpty)
           .toList(),
     };
   }
@@ -378,11 +418,16 @@ class TaskItemModel {
     );
   }
 
-  /// Helper comparator to sort tasks by nearest deadline first.
+  /// Helper comparator to sort tasks by priority (High -> Medium -> Low)
+  /// and then by nearest deadline first.
   static int compareTaskDeadlines(TaskItemModel a, TaskItemModel b) {
+    final priorityCmp = a.priority.index.compareTo(b.priority.index);
+    if (priorityCmp != 0) return priorityCmp;
+
     int getHours(String badge, TaskPriorityLevel p) {
       final clean = badge.trim().toLowerCase();
       if (clean == 'overdue') return -1;
+      if (clean.endsWith('m')) return 0;
       if (clean.endsWith('h')) {
         return int.tryParse(clean.replaceAll('h', '')) ?? 24;
       }
@@ -409,7 +454,11 @@ class TaskItemModel {
     final dateCmp = a.deadlineDate.compareTo(b.deadlineDate);
     if (dateCmp != 0) return dateCmp;
 
-    return a.priority.index.compareTo(b.priority.index);
+    final titleCmp =
+        a.title.trim().toLowerCase().compareTo(b.title.trim().toLowerCase());
+    if (titleCmp != 0) return titleCmp;
+
+    return a.id.compareTo(b.id);
   }
 
   /// Default mock tasks reflecting the exact Figma design screenshots.

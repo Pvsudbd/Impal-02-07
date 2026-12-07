@@ -20,12 +20,14 @@ class DesktopMilestoneModal extends StatefulWidget {
   final String teamCode;
   final TeamMilestoneModel? existingMilestone;
   final VoidCallback? onMilestoneDeleted;
+  final bool canDelete;
 
   const DesktopMilestoneModal({
     super.key,
     required this.teamCode,
     this.existingMilestone,
     this.onMilestoneDeleted,
+    this.canDelete = true,
   });
 
   static Future<TeamMilestoneModel?> show(
@@ -33,6 +35,7 @@ class DesktopMilestoneModal extends StatefulWidget {
     required String teamCode,
     TeamMilestoneModel? existingMilestone,
     VoidCallback? onMilestoneDeleted,
+    bool canDelete = true,
   }) {
     return showDialog<TeamMilestoneModel>(
       context: context,
@@ -42,6 +45,7 @@ class DesktopMilestoneModal extends StatefulWidget {
         teamCode: teamCode,
         existingMilestone: existingMilestone,
         onMilestoneDeleted: onMilestoneDeleted,
+        canDelete: canDelete,
       ),
     );
   }
@@ -267,7 +271,7 @@ class _DesktopMilestoneModalState extends State<DesktopMilestoneModal> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _buildFieldLabel(context, 'Milestone Title *'),
+                            _buildFieldLabel(context, 'Milestone Title'),
                             SizedBox(height: context.rSpacing(6)),
                             TextFormField(
                               key: const ValueKey(
@@ -287,7 +291,7 @@ class _DesktopMilestoneModalState extends State<DesktopMilestoneModal> {
                               ),
                               decoration: _inputDecoration(
                                 context,
-                                'e.g. Responsi 1, Sprint 1, Tubes Tahap 1',
+                                'Enter milestones title...',
                               ),
                               validator: (v) {
                                 if (v == null || v.trim().isEmpty) {
@@ -297,9 +301,13 @@ class _DesktopMilestoneModalState extends State<DesktopMilestoneModal> {
                               },
                             ),
                             SizedBox(height: context.rSpacing(16)),
-                            _buildFieldLabel(context, 'General Deadline *'),
+                            _buildFieldLabel(context, 'General Deadline'),
                             SizedBox(height: context.rSpacing(6)),
                             _buildDeadlineRow(context),
+                            SizedBox(height: context.rSpacing(20)),
+                            _buildTaskSelectionHeader(context),
+                            SizedBox(height: context.rSpacing(8)),
+                            _buildTaskList(context, allTasks),
                             SizedBox(height: context.rSpacing(16)),
                             _buildFieldLabel(
                               context,
@@ -326,13 +334,9 @@ class _DesktopMilestoneModalState extends State<DesktopMilestoneModal> {
                               ),
                               decoration: _inputDecoration(
                                 context,
-                                'Brief summary of requirements for this milestone...',
+                                'Add notes or key objectives for this milestone...',
                               ),
                             ),
-                            SizedBox(height: context.rSpacing(20)),
-                            _buildTaskSelectionHeader(context),
-                            SizedBox(height: context.rSpacing(8)),
-                            _buildTaskList(context, allTasks),
                           ],
                         ),
                       ),
@@ -718,7 +722,7 @@ class _DesktopMilestoneModalState extends State<DesktopMilestoneModal> {
       ),
       child: Row(
         children: [
-          if (_isEditing) ...[
+          if (_isEditing && widget.canDelete) ...[
             SizedBox(
               height: 44,
               child: OutlinedButton(

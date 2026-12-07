@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/desktop_mobile_form_popup.dart';
+import '../../common_widgets/impal_dropdown_field.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../profile/models/user_profile_model.dart';
 import '../schedule/pop_up_konfirmasi_delete.dart';
@@ -13,7 +15,6 @@ import 'models/task_item_model.dart';
 import 'models/task_repository.dart';
 import 'widgets/course_grade_weight_chips.dart';
 import 'widgets/pop_up_overdue_task_dialog.dart';
-import 'widgets/desktop/desktop_personal_task_modal.dart';
 import 'widgets/task_category_selector.dart';
 import 'widgets/task_tag_picker.dart';
 
@@ -34,6 +35,7 @@ class CreateTaskPage extends StatefulWidget {
   final TaskItemModel? existingTask;
   final void Function(TaskItemModel task)? onTaskCreated;
   final void Function(TaskItemModel updatedTask)? onTaskUpdated;
+  final VoidCallback? onTaskDeleted;
   final VoidCallback? onBack;
   final String userInitials;
 
@@ -43,6 +45,7 @@ class CreateTaskPage extends StatefulWidget {
     this.existingTask,
     this.onTaskCreated,
     this.onTaskUpdated,
+    this.onTaskDeleted,
     this.onBack,
     this.userInitials = 'JS',
   });
@@ -56,21 +59,22 @@ class CreateTaskPage extends StatefulWidget {
 class _CreateTaskPageState extends State<CreateTaskPage> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
-  late final TextEditingController _courseController;
   late final TextEditingController _notesController;
 
   late bool _isCollegeTask;
-  late DateTime _selectedDate;
-  late TimeOfDay _selectedTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _selectedTime;
   late TaskPriorityLevel _selectedPriority;
   late bool _isAutomaticWeight;
   late bool _isAlertEnabled;
   String? _selectedCourseId;
+  String _selectedCourseLabel = '';
   String? _selectedComponentId;
   int? _customWeightPercent;
   List<String> _selectedTagLabels = [];
   final CourseRubricRepository _rubricRepo = CourseRubricRepository();
   bool _isSubmitting = false;
+  late bool _showAdditionalDetails;
 
   bool get _isEditing => widget.targetTask != null;
 
@@ -84,67 +88,126 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
     if (task != null) {
       _isCollegeTask = task.isCollegeTask;
       _titleController = TextEditingController(text: task.title);
-      _courseController = TextEditingController(text: task.course);
       _notesController = TextEditingController(text: task.notes);
       _selectedDate = task.deadlineDate;
       _selectedTime = _parseTimeOfDay(task.formattedDeadline);
       _selectedPriority = task.priority;
       _isAutomaticWeight = task.isAutomaticWeight;
       _isAlertEnabled = task.isAlertEnabled;
+      final courseLower = task.course.trim().toLowerCase();
+      final shortCourseLower =
+          (courseLower.length > 20 ? courseLower.substring(0, 20) : courseLower)
+              .trim();
       _selectedTagLabels = task.tags
-          .where((t) =>
-              t.label.trim().toLowerCase() != 'task' &&
-              !t.label.contains('%'))
+          .where((t) {
+            final lower = t.label.trim().toLowerCase();
+            return lower != 'task' &&
+                lower != 'college' &&
+                !t.label.contains('%') &&
+                (courseLower.isEmpty ||
+                    (lower != courseLower && lower != shortCourseLower));
+          })
           .map((t) => t.label)
           .toList();
       final matched = _rubricRepo.getCourseById(task.rubricCourseId) ??
           _rubricRepo.findCourseByTextOrId(task.course);
-      _selectedCourseId = matched?.id;
-      _selectedComponentId = task.rubricComponentId ??
-          (matched != null && matched.components.isNotEmpty
-              ? matched.components.first.id
-              : null);
-      if (task.rubricComponentId == null && task.gradeWeightPercent != null) {
+      final resolvedCourse = matched;
+      _selectedCourseId = resolvedCourse?.id;
+      _selectedCourseLabel = resolvedCourse?.displayLabel ?? task.course.trim();
+      final resolvedComp = _rubricRepo.resolveComponentForTask(
+        resolvedCourse,
+        componentId: task.rubricComponentId,
+        componentName: task.rubricComponentName,
+        gradeWeightPercent: task.gradeWeightPercent,
+        tagLabels: task.tags.map((t) => t.label),
+      );
+      _selectedComponentId = resolvedComp?.id;
+      if (_selectedComponentId == null && task.gradeWeightPercent != null) {
         _customWeightPercent = task.gradeWeightPercent;
       }
+      _showAdditionalDetails = _selectedTagLabels.isNotEmpty ||
+          _notesController.text.trim().isNotEmpty;
     } else {
       _isCollegeTask = true;
       _titleController = TextEditingController();
-      final defaultCourse = _rubricRepo.courses.isNotEmpty
-          ? _rubricRepo.courses.first
-          : null;
-      _courseController = TextEditingController(
-        text: defaultCourse?.displayLabel ??
-            'SSIF-04-REG • Software Testing & Implementation',
-      );
-      _selectedCourseId = defaultCourse?.id;
-      _selectedComponentId =
-          (defaultCourse != null && defaultCourse.components.isNotEmpty)
-              ? defaultCourse.components.first.id
-              : null;
+      _selectedCourseId = null;
+      _selectedCourseLabel = '';
+      _selectedComponentId = null;
       _notesController = TextEditingController();
-      final now = DateTime.now();
-      _selectedDate = DateTime(now.year, now.month, now.day);
-      _selectedTime = const TimeOfDay(hour: 23, minute: 59);
+      _selectedDate = null;
+      _selectedTime = null;
       _selectedPriority = TaskPriorityLevel.high;
       _isAutomaticWeight = true;
       _isAlertEnabled = true;
+      _showAdditionalDetails = false;
+    }
+    if (widget.targetTask != null) {
+      _initialFormSnapshot = _currentFormSnapshot();
     }
   }
 
+  String? _initialFormSnapshot;
+
+  String _currentFormSnapshot() {
+    final d = _selectedDate;
+    final dateStr = d == null ? '' : '${d.year}-${d.month}-${d.day}';
+    final tStr = _selectedTime == null
+        ? ''
+        : '${_selectedTime!.hour}:${_selectedTime!.minute}';
+    final sortedTags = List<String>.from(_selectedTagLabels)..sort();
+    return [
+      _isCollegeTask.toString(),
+      _titleController.text.trim(),
+      _notesController.text.trim(),
+      dateStr,
+      tStr,
+      _selectedPriority.name,
+      _isAutomaticWeight.toString(),
+      _isAlertEnabled.toString(),
+      _selectedCourseId ?? '',
+      _selectedCourseLabel.trim(),
+      _selectedComponentId ?? '',
+      (_customWeightPercent ?? '').toString(),
+      sortedTags.join(','),
+    ].join('|');
+  }
+
   void _onRubricsChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {
+      if (_selectedCourseId == null && _rubricRepo.courses.isNotEmpty) {
+        final target = widget.targetTask;
+        final resolved = target != null
+            ? (_rubricRepo.getCourseById(target.rubricCourseId) ??
+                _rubricRepo.findCourseByTextOrId(_selectedCourseLabel))
+            : null;
+        if (resolved != null) {
+          _selectedCourseId = resolved.id;
+          _selectedCourseLabel = resolved.displayLabel;
+          if (target != null && _selectedComponentId == null) {
+            _selectedComponentId = _rubricRepo
+                .resolveComponentForTask(
+                  resolved,
+                  componentId: target.rubricComponentId,
+                  componentName: target.rubricComponentName,
+                  gradeWeightPercent: target.gradeWeightPercent,
+                  tagLabels: target.tags.map((t) => t.label),
+                )
+                ?.id;
+          }
+        }
+      }
+    });
   }
 
   CourseRubricModel? get _activeRubricCourse =>
       _rubricRepo.getCourseById(_selectedCourseId) ??
-      _rubricRepo.findCourseByTextOrId(_courseController.text);
+      _rubricRepo.findCourseByTextOrId(_selectedCourseLabel);
 
   @override
   void dispose() {
     _rubricRepo.removeListener(_onRubricsChanged);
     _titleController.dispose();
-    _courseController.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -174,20 +237,38 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
 
   Future<void> _handleSubmit() async {
     if (_isSubmitting) return;
+    if (widget.targetTask != null &&
+        _initialFormSnapshot != null &&
+        _currentFormSnapshot() == _initialFormSnapshot) {
+      Navigator.of(context).pop();
+      return;
+    }
 
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
+    if (_selectedDate == null || _selectedTime == null) {
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a submission date and time.',
+      );
+      return;
+    }
+
+    final selectedDate = _selectedDate!;
+    final selectedTime = _selectedTime!;
+
     final fullDeadline = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      _selectedTime.hour,
-      _selectedTime.minute,
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
     );
     final isPastDeadline = fullDeadline.isBefore(DateTime.now());
-    final formattedDeadline = _formatDeadline(_selectedDate, _selectedTime);
+    final formattedDeadline = _formatDeadline(selectedDate, selectedTime);
 
     if (isPastDeadline) {
       final confirmed = await PopUpOverdueTaskDialog.show(
@@ -201,58 +282,62 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
 
     setState(() => _isSubmitting = true);
 
-    final title = _titleController.text.trim();
-    final course = _isCollegeTask ? _courseController.text.trim() : '';
-    final notes = _notesController.text.trim();
-
     final activeCourse = _activeRubricCourse;
+    final title = _titleController.text.trim();
+    final course = _isCollegeTask
+        ? (activeCourse?.displayLabel ?? _selectedCourseLabel.trim())
+        : '';
+    final notes = _notesController.text.trim();
     final selectedComp = _rubricRepo.findComponent(
       activeCourse?.id,
       _selectedComponentId,
     );
-    final resolvedWeight = _isAutomaticWeight
-        ? (_customWeightPercent ?? (_isCollegeTask ? selectedComp?.weightPercent : 30))
+    final canUseAutomatic = _isCollegeTask &&
+        (_activeRubricCourse != null || _selectedCourseLabel.trim().isNotEmpty);
+    final effectiveAutomatic = canUseAutomatic && _isAutomaticWeight;
+    final resolvedWeight = effectiveAutomatic
+        ? (_customWeightPercent ?? selectedComp?.weightPercent)
         : null;
     final customTags = TaskTagRepository().toTaskTagModels(_selectedTagLabels);
+    final resolvedCourse = _isCollegeTask ? course : '';
     final mergedTags = <TaskTagModel>[
-      if (_isCollegeTask && selectedComp != null)
+      if (_isCollegeTask && resolvedCourse.isNotEmpty)
+        TaskTagModel(
+          label: resolvedCourse.length > 20
+              ? resolvedCourse.substring(0, 20)
+              : resolvedCourse,
+          backgroundColor: const Color(0xFF786FA6),
+          textColor: Colors.white,
+        )
+      else if (_isCollegeTask)
+        const TaskTagModel(
+          label: 'College',
+          backgroundColor: Color(0xFF786FA6),
+          textColor: Colors.white,
+        ),
+      if (effectiveAutomatic && _isCollegeTask && selectedComp != null)
         TaskTagModel(
           label:
               '${selectedComp.name} (${resolvedWeight ?? selectedComp.weightPercent}%)',
-          backgroundColor: _selectedPriority.badgeBg,
-          textColor: Colors.white,
-        ),
-      if (!_isCollegeTask && resolvedWeight != null)
-        TaskTagModel(
-          label: 'Weight: $resolvedWeight%',
-          backgroundColor: _selectedPriority.badgeBg,
+          backgroundColor: const Color(0xFF5B93FF),
           textColor: Colors.white,
         ),
       ...customTags,
-      if (!(_isCollegeTask && selectedComp != null) &&
-          !(!_isCollegeTask && resolvedWeight != null) &&
-          customTags.isEmpty)
-        TaskTagModel(
-          label: isPastDeadline ? 'Overdue' : 'Task',
-          backgroundColor: isPastDeadline ? const Color(0xFFFF7D65) : _selectedPriority.badgeBg,
-          textColor: Colors.white,
-        ),
     ];
 
     try {
+      final computedDue = TaskItemModel.computeDueBadge(fullDeadline);
       if (_isEditing) {
         final updated = widget.targetTask!.copyWith(
           title: title,
-          course: course.isNotEmpty
-              ? course
-              : (_isCollegeTask ? widget.targetTask!.course : ''),
+          course: _isCollegeTask ? course : '',
           notes: notes,
           deadlineDate: fullDeadline,
           formattedDeadline: formattedDeadline,
           priority: _selectedPriority,
-          durationBadge: isPastDeadline ? 'Overdue' : widget.targetTask!.durationBadge,
-          durationBadgeColor: isPastDeadline ? const Color(0xFFFF7D65) : widget.targetTask!.durationBadgeColor,
-          isAutomaticWeight: isPastDeadline ? false : _isAutomaticWeight,
+          durationBadge: computedDue.label,
+          durationBadgeColor: computedDue.bgColor,
+          isAutomaticWeight: effectiveAutomatic,
           centroidDefuzzification: isPastDeadline ? 'N/A (Overdue)' : widget.targetTask!.centroidDefuzzification,
           isCollegeTask: _isCollegeTask,
           isAlertEnabled: _isAlertEnabled,
@@ -266,11 +351,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           tags: mergedTags,
         );
 
-        try {
-          await TaskRepository().updateTaskApi(updated);
-        } catch (_) {
-          TaskRepository().updateTask(updated);
-        }
+        await TaskRepository().updateTaskApi(updated);
         widget.onTaskUpdated?.call(updated);
         if (mounted) {
           PopUpPemberitahuan.taskUpdated(context, taskName: title);
@@ -280,21 +361,15 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
         final newTask = TaskItemModel(
           id: '',
           title: title,
-          course: _isCollegeTask
-              ? (course.isNotEmpty ? course : 'General Course')
-              : '',
+          course: _isCollegeTask ? course : '',
           notes: notes,
           deadlineDate: fullDeadline,
           formattedDeadline: formattedDeadline,
           priority: _selectedPriority,
-          durationBadge: isPastDeadline
-              ? 'Overdue'
-              : (_selectedPriority == TaskPriorityLevel.high ? '12h' : '24h'),
-          durationBadgeColor: isPastDeadline
-              ? const Color(0xFFFF7D65)
-              : const Color(0xFF5B93FF),
-          durationTextColor: Colors.white,
-          isAutomaticWeight: isPastDeadline ? false : _isAutomaticWeight,
+          durationBadge: computedDue.label,
+          durationBadgeColor: computedDue.bgColor,
+          durationTextColor: computedDue.textColor,
+          isAutomaticWeight: effectiveAutomatic,
           isCollegeTask: _isCollegeTask,
           isAlertEnabled: _isAlertEnabled,
           rubricCourseId: _isCollegeTask ? activeCourse?.id : null,
@@ -312,13 +387,8 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
           centroidScale: 'scale(0-100)',
         );
 
-        TaskItemModel finalTask = newTask;
-        try {
-          final created = await TaskRepository().createTaskApi(newTask);
-          if (created != null) finalTask = created;
-        } catch (_) {
-          TaskRepository().addTask(newTask);
-        }
+        final created = await TaskRepository().createTaskApi(newTask);
+        final finalTask = created ?? newTask;
         widget.onTaskCreated?.call(finalTask);
         if (mounted) {
           PopUpPemberitahuan.taskCreated(context, taskName: title);
@@ -345,33 +415,20 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (context.isDesktop) {
-      return Scaffold(
-        backgroundColor: AppColors.bgSecondary,
-        body: DesktopPersonalTaskModal(
-          task: widget.targetTask,
-          userInitials: widget.userInitials,
-          onTaskCreated: widget.onTaskCreated,
-          onTaskUpdated: widget.onTaskUpdated,
-          onClose: widget.onBack,
-        ),
-      );
-    }
-
     final disableMotion = MediaQuery.disableAnimationsOf(context);
 
     return UnfocusOnTap(
       child: Scaffold(
         backgroundColor: AppColors.bgPrimary,
         body: SafeArea(
-          bottom: true,
+          bottom: false,
           child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               context.rSpacing(20),
-              context.rSpacing(12),
               context.rSpacing(20),
-              context.rSpacing(32),
+              context.rSpacing(20),
+              context.rSpacing(24),
             ),
             child: Form(
               key: _formKey,
@@ -380,7 +437,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                 children: [
                   // Top Bar: Back & User Initials Avatar
                   _buildTopBar(context),
-                  SizedBox(height: context.rSpacing(18)),
+                  SizedBox(height: context.rSpacing(24)),
 
                   // Section Title & Alert Bell Toggle Button (Direct page layout without card)
                   Row(
@@ -419,7 +476,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                   const SizedBox(height: 6),
                   _buildTextField(
                     controller: _titleController,
-                    hintText: 'IMPAL Architecture Analysis',
+                    hintText: 'Enter task title...',
                     maxLength: 80,
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) {
@@ -438,83 +495,110 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                     crossFadeState: _isCollegeTask
                         ? CrossFadeState.showFirst
                         : CrossFadeState.showSecond,
-                    firstChild: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _buildFieldLabel(context, 'Course'),
-                        const SizedBox(height: 6),
-                        if (_rubricRepo.courses.isNotEmpty) ...[
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: _rubricRepo.courses.map((courseItem) {
-                              final isSelected =
-                                  _activeRubricCourse?.id == courseItem.id;
-                              return InkWell(
-                                key: ValueKey(
-                                    'task_course_chip_${courseItem.id}'),
-                                onTap: () {
+                    firstChild: Builder(
+                      builder: (context) {
+                        final activeCourse = _activeRubricCourse;
+                        final hasLegacyCourse = activeCourse == null &&
+                            _selectedCourseLabel.trim().isNotEmpty;
+                        final dropdownValue = activeCourse?.id ??
+                            (hasLegacyCourse ? '__legacy__' : null);
+                        final courseItems = <DropdownMenuItem<String>>[
+                          if (hasLegacyCourse)
+                            DropdownMenuItem<String>(
+                              value: '__legacy__',
+                              child: Text(
+                                _selectedCourseLabel.trim(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          for (final courseItem in _rubricRepo.courses)
+                            DropdownMenuItem<String>(
+                              value: courseItem.id,
+                              child: Text(
+                                courseItem.courseCode.isNotEmpty
+                                    ? '${courseItem.courseCode} • ${courseItem.courseName}'
+                                    : courseItem.courseName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          if (_selectedCourseId != null || hasLegacyCourse)
+                            const DropdownMenuItem<String>(
+                              value: '',
+                              child: Text(
+                                'Select Course (None)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ];
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _buildFieldLabel(context, 'Course'),
+                            const SizedBox(height: 6),
+                            if (courseItems.isNotEmpty)
+                              ImpalDropdownField<String>(
+                                key: const ValueKey(
+                                  'mobile_task_course_dropdown',
+                                ),
+                                value: dropdownValue,
+                                hintText: 'Select Course (None)',
+                                items: courseItems,
+                                onChanged: (selectedId) {
+                                  if (selectedId == '__legacy__') return;
+                                  if (selectedId == null ||
+                                      selectedId.isEmpty) {
+                                    setState(() {
+                                      _selectedCourseId = null;
+                                      _selectedCourseLabel = '';
+                                      _customWeightPercent = null;
+                                      _selectedComponentId = null;
+                                    });
+                                    return;
+                                  }
+                                  final matched =
+                                      _rubricRepo.getCourseById(selectedId);
+                                  if (matched == null) return;
                                   setState(() {
-                                    _selectedCourseId = courseItem.id;
-                                    _courseController.text =
-                                        courseItem.displayLabel;
+                                    _selectedCourseId = matched.id;
+                                    _selectedCourseLabel = matched.displayLabel;
                                     _customWeightPercent = null;
-                                    _selectedComponentId =
-                                        courseItem.components.isNotEmpty
-                                            ? courseItem.components.first.id
-                                            : null;
+                                    _selectedComponentId = null;
                                   });
                                 },
-                                borderRadius: BorderRadius.circular(999),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? AppColors.primary
-                                            .withValues(alpha: 0.2)
-                                        : AppColors.bgCard,
-                                    borderRadius: BorderRadius.circular(999),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? AppColors.primary
-                                          : AppColors.borderSubtle,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    courseItem.courseCode.isNotEmpty
-                                        ? '${courseItem.courseCode} • ${courseItem.courseName}'
-                                        : courseItem.courseName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: isSelected
-                                          ? Colors.white
-                                          : AppColors.textMuted,
-                                      fontSize: context.rFont(11,
-                                          min: 10, max: 12.5),
-                                      fontWeight: isSelected
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                    ),
+                              )
+                            else
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.bgCard,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: AppColors.borderSubtle,
                                   ),
                                 ),
-                              );
-                            }).toList(),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
-                        _buildTextField(
-                          controller: _courseController,
-                          hintText:
-                              'SSIF-04-REG • Software Testing & Implementa...',
-                          maxLength: 80,
-                        ),
-                        SizedBox(height: context.rSpacing(14)),
-                      ],
+                                child: Text(
+                                  'No courses available yet. Add a course in Smart Priority.',
+                                  style: TextStyle(
+                                    color: AppColors.textMuted,
+                                    fontSize:
+                                        context.rFont(12, min: 11, max: 13.5),
+                                    fontFamily: 'Inter',
+                                  ),
+                                ),
+                              ),
+                            SizedBox(height: context.rSpacing(14)),
+                          ],
+                        );
+                      },
                     ),
                     secondChild: const SizedBox(
                       width: double.infinity,
@@ -538,6 +622,9 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                     selectedPriority: _selectedPriority,
                     isAutomatic: _isAutomaticWeight,
                     isCollegeTask: _isCollegeTask,
+                    canUseAutomatic: _isCollegeTask &&
+                        (_activeRubricCourse != null ||
+                            _selectedCourseLabel.trim().isNotEmpty),
                     rubricComponents: _activeRubricCourse?.components ?? const [],
                     selectedComponentId: _selectedComponentId,
                     customWeightPercent: _customWeightPercent,
@@ -554,34 +641,69 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                   ),
                   SizedBox(height: context.rSpacing(14)),
 
-                  TaskTagSelectorSection(
-                    selectedTags: _selectedTagLabels,
-                    onTagsChanged: (next) =>
-                        setState(() => _selectedTagLabels = next),
-                  ),
-                  SizedBox(height: context.rSpacing(14)),
+                  // Collapsible Additional Details (Tags & Notes)
+                  _buildAdditionalDetailsToggle(context, disableMotion),
+                  AnimatedCrossFade(
+                    duration: disableMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    crossFadeState: _showAdditionalDetails
+                        ? CrossFadeState.showFirst
+                        : CrossFadeState.showSecond,
+                    firstChild: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(height: context.rSpacing(12)),
+                        TaskTagSelectorSection(
+                          selectedTags: _selectedTagLabels,
+                          onTagsChanged: (next) =>
+                              setState(() => _selectedTagLabels = next),
+                        ),
+                        SizedBox(height: context.rSpacing(14)),
 
-                  // Field 5: Notes & Instructions
-                  _buildFieldLabel(context, 'Notes & Instructions'),
-                  const SizedBox(height: 6),
-                  _buildTextField(
-                    controller: _notesController,
-                    hintText: 'Add assignment details or links here...',
-                    maxLines: 4,
-                    maxLength: 500,
+                        // Field 5: Notes & Instructions
+                        _buildFieldLabel(context, 'Notes & Instructions'),
+                        const SizedBox(height: 6),
+                        _buildTextField(
+                          controller: _notesController,
+                          hintText: 'Add assignment details or links...',
+                          minLines: 2,
+                          maxLines: 4,
+                          maxLength: 500,
+                        ),
+                      ],
+                    ),
+                    secondChild: const SizedBox(
+                      width: double.infinity,
+                      height: 0,
+                    ),
                   ),
-                  SizedBox(height: context.rSpacing(24)),
-
-                  // Submit Button with Loading State
-                  _buildSubmitButton(context),
-                  if (_isEditing &&
-                      widget.targetTask != null &&
-                      !widget.targetTask!.isTeamTask) ...[
-                    SizedBox(height: context.rSpacing(12)),
-                    _buildDeleteButton(context),
-                  ],
                 ],
               ),
+            ),
+          ),
+        ),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Container(
+            color: AppColors.bgPrimary,
+            padding: EdgeInsets.fromLTRB(
+              context.rSpacing(20),
+              context.rSpacing(10),
+              context.rSpacing(20),
+              context.rSpacing(14),
+            ),
+            child: Row(
+              children: [
+                if (_isEditing &&
+                    widget.targetTask != null &&
+                    !widget.targetTask!.isTeamTask) ...[
+                  _buildDeleteButton(context),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(child: _buildSubmitButton(context)),
+              ],
             ),
           ),
         ),
@@ -671,6 +793,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
   }
 
   Widget _buildTopBar(BuildContext context) {
+    final isDesktopPopup = DesktopMobileFormPopupScope.isPopupContext(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -678,26 +801,29 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
         Expanded(
           child: Row(
             children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF323846),
-                  borderRadius: BorderRadius.circular(10),
-                  border:
-                      Border.all(color: const Color(0xFF3B4150), width: 1.0),
-                ),
-                child: IconButton(
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    color: Colors.white,
-                    size: 16,
+              if (!isDesktopPopup) ...[
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF323846),
+                    borderRadius: BorderRadius.circular(10),
+                    border:
+                        Border.all(color: const Color(0xFF3B4150), width: 1.0),
                   ),
-                  onPressed: widget.onBack ?? () => Navigator.of(context).pop(),
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                    onPressed:
+                        widget.onBack ?? () => Navigator.of(context).pop(),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 12),
+                const SizedBox(width: 12),
+              ],
               Flexible(
                 child: Text(
                   _isEditing ? 'Edit Task' : 'Create Task',
@@ -714,30 +840,107 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
             ],
           ),
         ),
-        const SizedBox(width: 8),
-        Container(
-          width: context.rIcon(42),
-          height: context.rIcon(42),
-          decoration: BoxDecoration(
-            color: AppColors.bgCard,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: AppColors.borderSubtle,
-              width: 1,
+        if (isDesktopPopup) ...[
+          const SizedBox(width: 8),
+          DesktopPopupCloseButton(onClose: widget.onBack),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildAdditionalDetailsToggle(
+    BuildContext context,
+    bool disableMotion,
+  ) {
+    final int tagCount = _selectedTagLabels.length;
+    final bool hasNotes = _notesController.text.trim().isNotEmpty;
+    final summaryParts = <String>[
+      if (tagCount > 0) '$tagCount ${tagCount == 1 ? 'tag' : 'tags'}',
+      if (hasNotes) 'Notes',
+    ];
+    final String subtitle = summaryParts.isNotEmpty
+        ? summaryParts.join(' • ')
+        : 'Tags & Notes (Optional)';
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('task_form_additional_toggle'),
+        onTap: () =>
+            setState(() => _showAdditionalDetails = !_showAdditionalDetails),
+        borderRadius: BorderRadius.circular(8),
+        splashColor: Colors.transparent,
+        highlightColor: AppColors.bgCard.withValues(alpha: 0.35),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 2,
+              vertical: 10,
             ),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            widget.userInitials,
-            style: TextStyle(
-              color: AppColors.textMuted,
-              fontSize: context.rFont(14, min: 12, max: 16),
-              fontFamily: 'Inter',
-              fontWeight: FontWeight.w700,
+            child: Row(
+              children: [
+                Icon(
+                  Icons.tune_rounded,
+                  size: 16,
+                  color: _showAdditionalDetails || summaryParts.isNotEmpty
+                      ? AppColors.primaryAccent
+                      : AppColors.textMuted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Text(
+                        'Additional Details',
+                        style: TextStyle(
+                          color: AppColors.textWhite,
+                          fontSize: context.rFont(13, min: 11.5, max: 14.5),
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: summaryParts.isNotEmpty
+                                ? AppColors.primaryAccent
+                                : AppColors.textMuted,
+                            fontSize: context.rFont(11, min: 10, max: 12),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w500,
+                            fontFeatures: tagCount > 0
+                                ? const [FontFeature.tabularFigures()]
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AnimatedRotation(
+                  turns: _showAdditionalDetails ? 0.5 : 0.0,
+                  duration: disableMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: _showAdditionalDetails
+                        ? AppColors.primaryAccent
+                        : AppColors.textMuted,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 
@@ -756,12 +959,14 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
   Widget _buildTextField({
     required TextEditingController controller,
     required String hintText,
+    int minLines = 1,
     int maxLines = 1,
     int? maxLength,
     String? Function(String?)? validator,
   }) {
     return TextFormField(
       controller: controller,
+      minLines: minLines,
       maxLines: maxLines,
       maxLength: maxLength,
       buildCounter: maxLength != null
@@ -861,9 +1066,8 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
 
   Widget _buildDeleteButton(BuildContext context) {
     return SizedBox(
-      width: double.infinity,
       height: 48,
-      child: OutlinedButton.icon(
+      child: OutlinedButton(
         onPressed: () async {
           final confirmed = await PopUpKonfirmasiDelete.show(
             context,
@@ -879,6 +1083,7 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
                   context,
                   taskName: widget.targetTask!.title,
                 );
+                widget.onTaskDeleted?.call();
                 Navigator.of(context).pop();
               }
             } catch (e) {
@@ -892,24 +1097,20 @@ class _CreateTaskPageState extends State<CreateTaskPage> {
             }
           }
         },
-        icon: const Icon(
-          Icons.delete_outline_rounded,
-          color: Color(0xFFFF5E4D),
-          size: 18,
-        ),
-        label: const Text(
-          'Delete Task',
-          style: TextStyle(
-            color: Color(0xFFFF5E4D),
-            fontSize: 14,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-          ),
-        ),
         style: OutlinedButton.styleFrom(
           side: const BorderSide(color: Color(0xFFFF5E4D), width: 1),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        child: const Text(
+          'Delete',
+          style: TextStyle(
+            color: Color(0xFFFF5E4D),
+            fontSize: 13,
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),

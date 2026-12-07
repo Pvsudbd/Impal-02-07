@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_liquid_toggle.dart';
+import '../../../common_widgets/impal_section_header.dart';
 
 /// Card showing Intelligent System status:
 /// 1. AI Fuzzy Mamdani Min-Max (Centroid Defuzzification) [Active badge]
@@ -10,6 +12,10 @@ class ProfileFuzzyCard extends StatelessWidget {
   final bool isScoreExplainabilityActive;
   final ValueChanged<bool>? onToggleScoreExplainability;
   final VoidCallback? onFuzzyModelTap;
+  final Widget? sectionHeader;
+  final Key? fuzzyRowKey;
+  final Key? xaiRowKey;
+  final Key? xaiSwitchKey;
 
   const ProfileFuzzyCard({
     super.key,
@@ -17,6 +23,10 @@ class ProfileFuzzyCard extends StatelessWidget {
     this.isScoreExplainabilityActive = true,
     this.onToggleScoreExplainability,
     this.onFuzzyModelTap,
+    this.sectionHeader,
+    this.fuzzyRowKey,
+    this.xaiRowKey,
+    this.xaiSwitchKey,
   });
 
   @override
@@ -25,16 +35,8 @@ class ProfileFuzzyCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Section Header
-        Text(
-          'INTELLIGENT SYSTEM (AI FUZZY)',
-          style: TextStyle(
-            color: AppColors.textMuted,
-            fontSize: context.rFont(11.5, min: 10, max: 13),
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
-          ),
-        ),
+        sectionHeader ??
+            const ImpalSectionHeader(title: 'Intelligent System (AI Fuzzy)'),
         SizedBox(height: context.rSpacing(10)),
 
         // Card Container holding both items
@@ -61,6 +63,7 @@ class ProfileFuzzyCard extends StatelessWidget {
               Material(
                 color: Colors.transparent,
                 child: InkWell(
+                  key: fuzzyRowKey,
                   onTap: onFuzzyModelTap,
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
                   child: Padding(
@@ -166,6 +169,7 @@ class ProfileFuzzyCard extends StatelessWidget {
 
               // Row 2: Score Explainability (XAI)
               Padding(
+                key: xaiRowKey,
                 padding: EdgeInsets.symmetric(
                   horizontal: context.rSpacing(14),
                   vertical: context.rSpacing(10),
@@ -215,13 +219,11 @@ class ProfileFuzzyCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Switch(
+                    ImpalLiquidToggle(
+                      key: xaiSwitchKey,
                       value: isScoreExplainabilityActive,
+                      activeColor: const Color(0xFF10B981),
                       onChanged: onToggleScoreExplainability,
-                      activeTrackColor: const Color(0xFF10B981),
-                      activeThumbColor: Colors.white,
-                      inactiveTrackColor: const Color(0xFF333846),
-                      inactiveThumbColor: const Color(0xFF94A3B8),
                     ),
                   ],
                 ),

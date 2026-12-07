@@ -1,21 +1,21 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
+import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
+import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../schedule/models/schedule_model.dart';
 import '../schedule/models/schedule_repository.dart';
-import '../schedule/pop_up_konfirmasi_delete.dart';
 import '../schedule/schedule_page.dart';
 import '../dashboard/home_page.dart';
+import '../dashboard/widgets/home_parallax_scroll.dart';
 import '../task/task_page.dart';
 import 'dashboard_team_page.dart';
 import 'models/team_model.dart';
 import 'models/team_repository.dart';
 import 'models/team_task_repository.dart';
 import 'pop_up_create_meeting.dart';
-import 'pop_up_create_team.dart';
-import 'pop_up_join_team.dart';
 import 'widgets/team_card.dart';
 import 'widgets/team_header.dart';
 import 'widgets/team_schedule_section.dart';
@@ -51,7 +51,10 @@ class _TeamListPageState extends State<TeamListPage> {
   void initState() {
     super.initState();
     ScheduleRepository().init();
-    TeamRepository().fetchTeamsFromApi().then((_) {
+    TeamRepository().fetchTeamsFromApi().then((_) async {
+      await TeamRepository().preloadAllTeamMembers(
+        fallbackUserName: widget.userName,
+      );
       if (mounted) setState(() {});
     });
   }
@@ -62,7 +65,7 @@ class _TeamListPageState extends State<TeamListPage> {
       return HomePage(userName: widget.userName, initialTab: 2);
     }
 
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobile = screenWidth < 600;
 
     final content = Stack(
@@ -99,6 +102,7 @@ class _TeamListPageState extends State<TeamListPage> {
           bottom: 0,
           child: ImpalBottomNavBar(
             currentTab: _currentTab,
+            userName: widget.userName,
             onTabSelected: (index) {
               if (index == 0) {
                 Navigator.of(context).pushAndRemoveUntil(
@@ -165,6 +169,7 @@ class TeamListContentView extends StatefulWidget {
   final VoidCallback? onBack;
   final VoidCallback? onOpenSchedule;
   final ValueChanged<TeamModel>? onTeamSelected;
+  final ScrollController? scrollController;
 
   const TeamListContentView({
     super.key,
@@ -173,6 +178,7 @@ class TeamListContentView extends StatefulWidget {
     this.onBack,
     this.onOpenSchedule,
     this.onTeamSelected,
+    this.scrollController,
   });
 
   @override
@@ -180,13 +186,23 @@ class TeamListContentView extends StatefulWidget {
 }
 
 class _TeamListContentViewState extends State<TeamListContentView> {
+  String _searchQuery = '';
+  bool _isSearchExpanded = false;
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+
   @override
   void initState() {
     super.initState();
     ScheduleRepository().init();
     TeamRepository().teamsNotifier.addListener(_onTeamsChanged);
     TeamRepository().fetchTeamsFromApi().then((_) async {
-      await TeamTaskRepository().fetchAllJoinedTeamMeetings();
+      await Future.wait([
+        TeamTaskRepository().fetchAllJoinedTeamMeetings(),
+        TeamRepository().preloadAllTeamMembers(
+          fallbackUserName: widget.userName,
+        ),
+      ]);
       if (mounted) setState(() {});
     });
   }
@@ -195,8 +211,28 @@ class _TeamListContentViewState extends State<TeamListContentView> {
     if (mounted) setState(() {});
   }
 
+  void _toggleScheduleAlert(ScheduleModel item) {
+    final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
+    ScheduleRepository().updateSchedule(updated);
+    PopUpPemberitahuan.show(
+      context,
+      title: updated.isAlertEnabled ? 'Schedule Alert Active' : 'Schedule Alert Muted',
+      message: updated.isAlertEnabled
+          ? 'Reminders enabled for "${updated.title}".'
+          : 'Reminders muted for "${updated.title}".',
+      icon: updated.isAlertEnabled
+          ? Icons.notifications_active_rounded
+          : Icons.notifications_off_outlined,
+      iconBgColor: updated.isAlertEnabled
+          ? PopUpPemberitahuan.positiveColor
+          : PopUpPemberitahuan.neutralColor,
+    );
+  }
+
   @override
   void dispose() {
+    _searchController.dispose();
+    _searchFocusNode.dispose();
     TeamRepository().teamsNotifier.removeListener(_onTeamsChanged);
     super.dispose();
   }
@@ -218,234 +254,140 @@ class _TeamListContentViewState extends State<TeamListContentView> {
   }
 
   void _openEditSchedule(ScheduleModel schedule) async {
-    final result = await PopUpCreateMeeting.showEdit(
+    await PopUpCreateMeeting.showEdit(
       context,
       schedule: schedule,
     );
-    if (result != null && mounted) {
-      PopUpPemberitahuan.meetingUpdated(context);
-    }
-  }
-
-  void _deleteSchedule(ScheduleModel item) async {
-    final isMeeting = item.type.toLowerCase() == 'meeting';
-    final confirmed = await PopUpKonfirmasiDelete.show(
-      context,
-      title: isMeeting ? 'Delete Meeting?' : 'Delete Schedule?',
-      message: isMeeting
-          ? 'Are you sure you want to delete this meeting? This action cannot be undone.'
-          : 'Are you sure you want to delete this schedule? This action cannot be undone.',
-    );
-    if (confirmed == true) {
-      await ScheduleRepository().deleteSchedule(
-        item.id,
-        teamName: item.teamName,
-      );
-      if (mounted) {
-        if (isMeeting) {
-          PopUpPemberitahuan.meetingDeleted(context);
-        } else {
-          PopUpPemberitahuan.scheduleDeleted(context);
-        }
-      }
-    }
   }
 
   void _openAddTeamSchedule() async {
-    final result = await PopUpCreateMeeting.show(context);
-    if (result != null && mounted) {
-      PopUpPemberitahuan.meetingCreated(context);
-    }
+    await PopUpCreateMeeting.show(context);
   }
 
   List<TeamModel> get _teams => TeamRepository().teams;
 
-  void _showJoinTeamDialog() async {
-    final code = await PopUpJoinTeam.show(context);
-    if (!mounted || code == null || code.trim().isEmpty) return;
-
-    final trimmedCode = code.trim().toUpperCase();
-    final res = await TeamRepository().joinTeamApi(trimmedCode);
-
-    if (!mounted) return;
-
-    if (res['status'] == 'success') {
-      await TeamRepository().fetchTeamsFromApi();
-      if (!mounted) return;
-      setState(() {});
-      final teamName = res['data']?['group_name']?.toString();
-      PopUpPemberitahuan.teamJoined(
-        context,
-        teamName: teamName,
-        inviteCode: trimmedCode,
-      );
-    } else {
-      final errorMsg = res['message']?.toString() ?? 'Failed to join team.';
-      if (errorMsg.toLowerCase().contains('already a member') ||
-          errorMsg.toLowerCase().contains('already join')) {
-        PopUpPemberitahuan.teamWarning(
-          context,
-          title: 'Already Joined',
-          message: 'You have already joined this team.',
-        );
-      } else {
-        PopUpPemberitahuan.teamWarning(
-          context,
-          title: 'Join Team Failed',
-          message: errorMsg,
-        );
-      }
-    }
-  }
-
-  void _showCreateTeamDialog() async {
-    final result = await PopUpCreateTeam.show(context);
-    if (!mounted || result == null || result.name.trim().isEmpty) return;
-
-    final res = await TeamRepository().createTeamApi(
-      name: result.name,
-      description: result.description,
-      inviteCode: result.inviteCode,
-    );
-
-    if (!mounted) return;
-
-    if (res['status'] == 'success') {
-      setState(() {});
-      PopUpPemberitahuan.teamCreated(
-        context,
-        teamName: result.name,
-        inviteCode: res['data']?['invite_code']?.toString() ?? result.inviteCode,
-      );
-    } else {
-      final errorMsg = res['message']?.toString() ?? 'Failed to create team.';
-      PopUpPemberitahuan.teamWarning(
-        context,
-        title: 'Create Team Failed',
-        message: errorMsg,
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    return CustomScrollView(
-      key: const ValueKey('team_list_scroll_view'),
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
-          sliver: SliverList(
-            delegate: SliverChildListDelegate([
-              TeamHeader(
-                userName: widget.userName,
-                subtitle: 'Team List',
-                showBackButton: widget.showBackButton,
-                onBack: widget.onBack,
-              ),
-              const SizedBox(height: 16),
-              TeamScheduleSection(
-                isDashboard: false,
-                onActionTap: _openSchedulePage,
-                onAddScheduleTap: _openAddTeamSchedule,
-                onEditSchedule: _openEditSchedule,
-                onDeleteSchedule: _deleteSchedule,
-              ),
-              const SizedBox(height: 16),
-              _buildTeamsSection(),
-            ]),
-          ),
+    return ImpalGooDropRefresh(
+      onRefresh: () async {
+        await Future.wait([
+          TeamRepository().fetchTeamsFromApi(force: true).then((_) async {
+            await TeamTaskRepository().syncTeamsTasksIfNeeded(
+              TeamRepository().teams,
+              force: true,
+            );
+          }),
+          ScheduleRepository().fetchSchedulesFromApi(force: true),
+        ]);
+        if (mounted) {
+          setState(() {});
+        }
+      },
+      child: HomeParallaxScroll(
+        scrollViewKey: const ValueKey('team_list_scroll_view'),
+        parallaxLayerKey: const ValueKey('team_schedule_parallax_layer'),
+        foregroundSheetKey: const ValueKey('team_list_foreground_sheet'),
+        foregroundPadding: const EdgeInsets.fromLTRB(20, 7.5, 20, 0),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: ClampingScrollPhysics(),
         ),
-      ],
+        controller: widget.scrollController,
+        header: TeamHeader(
+          userName: widget.userName,
+          subtitle: 'Team List',
+          showBackButton: widget.showBackButton,
+          onBack: widget.onBack,
+        ),
+        scheduleSection: TeamScheduleSection(
+          isDashboard: false,
+          horizontalPadding: 20.0,
+          onActionTap: _openSchedulePage,
+          onAddScheduleTap: _openAddTeamSchedule,
+          onEditSchedule: _openEditSchedule,
+          onToggleAlert: _toggleScheduleAlert,
+        ),
+        ongoingSlivers: _buildTeamSlivers(),
+      ),
     );
   }
 
-  Widget _buildTeamsSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            const Text(
-              'Team',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.2,
+  List<Widget> _buildTeamSlivers() {
+    final filteredTeams = _searchQuery.trim().isEmpty
+        ? _teams
+        : _teams
+            .where(
+              (team) => IconExpandSearchToolbar.matchesQuery(
+                query: _searchQuery,
+                title: team.name,
+                leadingField: team.membersLabel,
+                substringFields: [
+                  if (team.inviteCode != null) team.inviteCode!,
+                  if (team.description != null) team.description!,
+                ],
               ),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Join Team Button
-                InkWell(
-                  key: const ValueKey('team_list_join_team_button'),
-                  onTap: _showJoinTeamDialog,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF323846),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.login_rounded,
-                          color: Color(0xFF8E95A5),
-                          size: 13,
-                        ),
-                        SizedBox(width: 4),
-                        Text(
-                          'Join Team',
-                          style: TextStyle(
-                            color: Color(0xFF8E95A5),
-                            fontSize: 10,
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
+            )
+            .toList();
 
-                // Create Team Button
-                InkWell(
-                  key: const ValueKey('team_list_create_team_button'),
-                  onTap: _showCreateTeamDialog,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFA6144),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      '+ Create Team',
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            LayoutBuilder(
+              builder: (context, constraints) => IconExpandSearchToolbar(
+                maxWidth: constraints.maxWidth,
+                height: 36,
+                collapsedSize: 36,
+                expandedHeight: 40,
+                isExpanded: _isSearchExpanded,
+                focusNode: _searchFocusNode,
+                controller: _searchController,
+                hintText: 'Search teams...',
+                expandButtonKey: const ValueKey('team_list_search_expand_btn'),
+                expandedBoxKey:
+                    const ValueKey('team_list_toolbar_search_expanded'),
+                textFieldKey: const ValueKey('team_list_search_bar'),
+                clearButtonKey: const ValueKey('team_list_search_clear_btn'),
+                collapseButtonKey:
+                    const ValueKey('team_list_search_collapse_btn'),
+                onExpand: () => setState(() => _isSearchExpanded = true),
+                onCollapse: () {
+                  _searchFocusNode.unfocus();
+                  _searchController.clear();
+                  setState(() {
+                    _searchQuery = '';
+                    _isSearchExpanded = false;
+                  });
+                },
+                onQueryChanged: (q) => setState(() => _searchQuery = q),
+                leadingToolbar: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 26),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Team',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
+                        color: AppColors.textWhite,
+                        fontSize: context.rFont(18, min: 16, max: 20),
                         fontFamily: 'Inter',
                         fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        height: 1.25,
                       ),
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
+            const SizedBox(height: 5.5),
           ],
         ),
-        const SizedBox(height: 10),
-
-        if (_teams.isEmpty)
-          Container(
+      ),
+      if (_teams.isEmpty)
+        SliverToBoxAdapter(
+          child: Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
             decoration: BoxDecoration(
@@ -494,35 +436,78 @@ class _TeamListContentViewState extends State<TeamListContentView> {
                 ),
               ],
             ),
-          )
-        else
-          for (int i = 0; i < _teams.length; i++) ...[
-            TeamCard(
-              team: _teams[i],
-              onTap: () {
-                if (widget.onTeamSelected != null) {
-                  widget.onTeamSelected!(_teams[i]);
-                } else {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => DashboardTeamPage(
-                        userName: widget.userName,
-                        teamName: _teams[i].name,
-                        teamId: _teams[i].id,
-                        teamCode: (_teams[i].inviteCode != null &&
-                                _teams[i].inviteCode!.isNotEmpty)
-                            ? _teams[i].inviteCode!
-                            : _teams[i].id,
-                        memberColors: _teams[i].memberColors,
-                      ),
-                    ),
-                  );
-                }
-              },
+          ),
+        )
+      else if (filteredTeams.isEmpty)
+        SliverToBoxAdapter(
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+            decoration: BoxDecoration(
+              color: AppColors.bgCard,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: AppColors.borderSubtle,
+                width: 1,
+              ),
             ),
-            if (i < _teams.length - 1) const SizedBox(height: 12),
-          ],
-      ],
-    );
+            child: Column(
+              children: [
+                Icon(
+                  Icons.search_off_rounded,
+                  size: 32,
+                  color: AppColors.textMuted.withValues(alpha: 0.7),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'No teams match "$_searchQuery".',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: 13,
+                    fontFamily: 'Inter',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        )
+      else
+        SliverList.builder(
+          itemCount: filteredTeams.length,
+          itemBuilder: (context, i) => RepaintBoundary(
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: i < filteredTeams.length - 1 ? 10 : 0,
+              ),
+              child: TeamCard(
+                key: ValueKey('team_card_${filteredTeams[i].id}'),
+                team: filteredTeams[i],
+                onTap: () {
+                  if (widget.onTeamSelected != null) {
+                    widget.onTeamSelected!(filteredTeams[i]);
+                  } else {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => DashboardTeamPage(
+                          userName: widget.userName,
+                          teamName: filteredTeams[i].name,
+                          teamId: filteredTeams[i].id,
+                          teamCode: (filteredTeams[i].inviteCode != null &&
+                                  filteredTeams[i].inviteCode!.isNotEmpty)
+                              ? filteredTeams[i].inviteCode!
+                              : filteredTeams[i].id,
+                          memberColors: filteredTeams[i].memberColors,
+                        ),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ),
+          ),
+        ),
+      const SliverToBoxAdapter(child: SizedBox(height: 116)),
+    ];
   }
 }

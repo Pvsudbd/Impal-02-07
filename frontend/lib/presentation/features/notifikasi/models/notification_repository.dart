@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import 'notification_model.dart';
 
 class NotificationRepository extends ChangeNotifier {
@@ -10,13 +13,28 @@ class NotificationRepository extends ChangeNotifier {
 
   static const String _storageKey = 'saved_notifications_v1';
   static const String _ownerKey = 'saved_notifications_owner';
+  static const Duration _fetchTtl = Duration(seconds: 45);
 
   NotificationRepository._internal() {
     _initDefaultNotifications();
   }
 
   late List<NotificationModel> _notifications;
+  final Set<String> _dedupKeys = {};
   bool _initializedForSession = false;
+  Future<void>? _inFlightFetch;
+  DateTime? _lastFetchedAt;
+  Timer? _persistDebounce;
+
+  void _rebuildDedupKeys() {
+    _dedupKeys.clear();
+    for (final n in _notifications) {
+      final k = n.dedupKey;
+      if (k != null && k.isNotEmpty) {
+        _dedupKeys.add(k);
+      }
+    }
+  }
 
   List<NotificationModel> get notifications => List.unmodifiable(_notifications);
 
@@ -121,13 +139,13 @@ class NotificationRepository extends ChangeNotifier {
     if (_initializedForSession) return;
     _initializedForSession = true;
 
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+    final token = await AuthSessionCache.instance.getToken();
     if (token == null || token.isEmpty) {
       return;
     }
 
-    final currentUserId = prefs.getString('user_id') ?? prefs.getString('auth_user') ?? '';
+    final prefs = await SharedPreferences.getInstance();
+    final currentUserId = await AuthSessionCache.instance.getUserId();
     final owner = prefs.getString(_ownerKey);
     if (owner == null || owner == currentUserId) {
       final raw = prefs.getString(_storageKey);
@@ -139,15 +157,18 @@ class NotificationRepository extends ChangeNotifier {
                 .whereType<Map>()
                 .map((m) => NotificationModel.fromApiMap(Map<String, dynamic>.from(m)))
                 .toList();
+            _rebuildDedupKeys();
             notifyListeners();
           }
         } catch (_) {}
       } else {
         _notifications = [];
+        _dedupKeys.clear();
         notifyListeners();
       }
     } else {
       _notifications = [];
+      _dedupKeys.clear();
       notifyListeners();
     }
 
@@ -155,25 +176,44 @@ class NotificationRepository extends ChangeNotifier {
   }
 
   Future<void> _persistLocal() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final owner = prefs.getString('user_id') ?? prefs.getString('auth_user') ?? '';
-      if (owner.isNotEmpty) {
-        await prefs.setString(_ownerKey, owner);
-      }
-      final encoded = _notifications.take(100).map((n) => n.toApiMap()).toList();
-      await prefs.setString(_storageKey, jsonEncode(encoded));
-    } catch (_) {}
+    _persistDebounce?.cancel();
+    _persistDebounce = Timer(const Duration(milliseconds: 400), () async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final owner = await AuthSessionCache.instance.getUserId();
+        if (owner.isNotEmpty) {
+          await prefs.setString(_ownerKey, owner);
+        }
+        final encoded = _notifications.take(100).map((n) => n.toApiMap()).toList();
+        await prefs.setString(_storageKey, jsonEncode(encoded));
+      } catch (_) {}
+    });
   }
 
-  Future<void> fetchFromApi() async {
+  Future<void> fetchFromApi({bool force = false}) {
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _fetchTtl) {
+      return Future.value();
+    }
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    final future = _performFetchFromApi().whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _performFetchFromApi() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.isEmpty) return;
 
       final res = await ApiClient.get('/api/notifications?limit=100', token: token);
       if (res['status'] == 'success' && res['data'] is Map) {
+        _lastFetchedAt = DateTime.now();
         final data = Map<String, dynamic>.from(res['data'] as Map);
         final rawItems = data['items'];
         if (rawItems is List) {
@@ -182,18 +222,19 @@ class NotificationRepository extends ChangeNotifier {
               .map((m) => NotificationModel.fromApiMap(Map<String, dynamic>.from(m)))
               .toList();
           _notifications = serverList;
+          _rebuildDedupKeys();
           await _persistLocal();
           notifyListeners();
         }
       }
     } catch (e) {
-      debugPrint('[NOTIF_REPO] fetchFromApi error: $e');
+      if (kDebugMode) {
+        debugPrint('[NOTIF_REPO] fetchFromApi error: $e');
+      }
     }
   }
 
-  bool hasDedupKey(String dedupKey) {
-    return _notifications.any((n) => n.dedupKey == dedupKey);
-  }
+  bool hasDedupKey(String dedupKey) => _dedupKeys.contains(dedupKey);
 
   Future<void> recordReminder(
     NotificationModel notification, {
@@ -225,12 +266,14 @@ class NotificationRepository extends ChangeNotifier {
     );
 
     _notifications = [item, ..._notifications.where((n) => n.id != item.id)];
+    if (effectiveKey != null && effectiveKey.isNotEmpty) {
+      _dedupKeys.add(effectiveKey);
+    }
     notifyListeners();
     await _persistLocal();
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.isEmpty) return;
 
       final res = await ApiClient.post(
@@ -252,7 +295,9 @@ class NotificationRepository extends ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint('[NOTIF_REPO] recordReminder sync error: $e');
+      if (kDebugMode) {
+        debugPrint('[NOTIF_REPO] recordReminder sync error: $e');
+      }
     }
   }
 
@@ -269,12 +314,13 @@ class NotificationRepository extends ChangeNotifier {
   Future<void> _syncMarkRead(String id) async {
     if (id.startsWith('notif-') || id.startsWith('local-')) return;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.isEmpty) return;
       await ApiClient.patch('/api/notifications/$id/read', {}, token: token);
     } catch (e) {
-      debugPrint('[NOTIF_REPO] _syncMarkRead error: $e');
+      if (kDebugMode) {
+        debugPrint('[NOTIF_REPO] _syncMarkRead error: $e');
+      }
     }
   }
 
@@ -295,12 +341,13 @@ class NotificationRepository extends ChangeNotifier {
 
   Future<void> _syncMarkAllRead() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.isEmpty) return;
       await ApiClient.patch('/api/notifications/read-all', {}, token: token);
     } catch (e) {
-      debugPrint('[NOTIF_REPO] _syncMarkAllRead error: $e');
+      if (kDebugMode) {
+        debugPrint('[NOTIF_REPO] _syncMarkAllRead error: $e');
+      }
     }
   }
 
@@ -320,13 +367,19 @@ class NotificationRepository extends ChangeNotifier {
 
   void reset() {
     _initializedForSession = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     _initDefaultNotifications();
+    _rebuildDedupKeys();
     notifyListeners();
   }
 
   Future<void> clearForLogout() async {
     _initializedForSession = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     _notifications = [];
+    _dedupKeys.clear();
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();

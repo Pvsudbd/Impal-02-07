@@ -253,6 +253,12 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        final additionalToggle =
+            find.byKey(const ValueKey('task_form_additional_toggle'));
+        await tester.ensureVisible(additionalToggle);
+        await tester.tap(additionalToggle);
+        await tester.pumpAndSettle();
+
         expect(find.text('Hold tag to delete'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('task_tag_delete_tag_code')),
@@ -342,14 +348,19 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
         await tester.pumpAndSettle();
 
-        // Auto-scroll in TaskContentView scrolls down to first active task; scroll back up to check TagFilterStrip
+        // Scroll back to top of TaskContentView and confirm inline TagFilterStrip is visible directly
         await tester.drag(
           find.byType(CustomScrollView),
           const Offset(0, 500),
         );
         await tester.pumpAndSettle();
 
+        expect(find.byKey(const ValueKey('task_tags_toggle_btn')), findsNothing);
         expect(find.byKey(const ValueKey('tag_filter_all')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('tag_filter_chip_tag_figma')),
+          findsOneWidget,
+        );
       },
     );
   });

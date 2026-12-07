@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
+import '../../common_widgets/impal_motion_bottom_sheet.dart';
 import 'models/smart_priority_model.dart';
 
 class DetailCardSmartPriority extends StatelessWidget {
   final SmartPriorityModel item;
+  final ScrollController? scrollController;
 
   const DetailCardSmartPriority({
     super.key,
     required this.item,
+    this.scrollController,
   });
 
   /// Static helper to display the modal bottom sheet
@@ -16,55 +19,36 @@ class DetailCardSmartPriority extends StatelessWidget {
     BuildContext context, {
     required SmartPriorityModel item,
   }) {
-    showModalBottomSheet(
+    showImpalModalBottomSheet<void>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => DetailCardSmartPriority(item: item),
+      initialChildSize: 0.72,
+      maxChildSize: 0.92,
+      snapSizes: const [0.48, 0.72, 0.92],
+      backgroundColor: const Color(0xFF323846),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      builder: (ctx, scrollController) => DetailCardSmartPriority(
+        item: item,
+        scrollController: scrollController,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.88,
-      ),
+    return Padding(
       padding: EdgeInsets.fromLTRB(
         context.rSpacing(16),
-        context.rSpacing(12),
+        context.rSpacing(4),
         context.rSpacing(16),
         context.rSpacing(24),
       ),
-      decoration: const BoxDecoration(
-        color: Color(0xFF323846),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(
-          top: BorderSide(
-            color: Color(0xFF3E4656),
-            width: 1.5,
-          ),
-        ),
-      ),
       child: SingleChildScrollView(
+        controller: scrollController,
         physics: const BouncingScrollPhysics(),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Drag handle
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.textMuted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-            ),
-            SizedBox(height: context.rSpacing(14)),
 
             // Top Header Card: Title, category, score
             Container(

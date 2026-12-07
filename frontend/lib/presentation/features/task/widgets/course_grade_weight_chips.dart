@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_dropdown_field.dart';
 import '../../smart_system/models/course_rubric_model.dart';
 import '../models/task_item_model.dart';
 
@@ -25,6 +26,7 @@ class CourseGradeWeightChips extends StatelessWidget {
   final ValueChanged<TaskPriorityLevel> onPriorityChanged;
   final ValueChanged<bool> onAutomaticChanged;
   final bool isCollegeTask;
+  final bool canUseAutomatic;
   final List<RubricComponentModel> rubricComponents;
   final String? selectedComponentId;
   final ValueChanged<RubricComponentModel?>? onComponentSelected;
@@ -37,7 +39,8 @@ class CourseGradeWeightChips extends StatelessWidget {
     required this.isAutomatic,
     required this.onPriorityChanged,
     required this.onAutomaticChanged,
-    this.isCollegeTask = false,
+    this.isCollegeTask = true,
+    this.canUseAutomatic = true,
     this.rubricComponents = const [],
     this.selectedComponentId,
     this.onComponentSelected,
@@ -48,6 +51,7 @@ class CourseGradeWeightChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final disableMotion = MediaQuery.disableAnimationsOf(context);
+    final effectiveAutomatic = canUseAutomatic && isAutomatic;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -72,7 +76,8 @@ class CourseGradeWeightChips extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             InkWell(
-              onTap: () => onAutomaticChanged(!isAutomatic),
+              key: const ValueKey('task_automatic_toggle'),
+              onTap: canUseAutomatic ? () => onAutomaticChanged(!isAutomatic) : null,
               borderRadius: BorderRadius.circular(4),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -81,16 +86,20 @@ class CourseGradeWeightChips extends StatelessWidget {
                     width: 16,
                     height: 16,
                     decoration: BoxDecoration(
-                      color: isAutomatic ? AppColors.primary : AppColors.bgCard,
+                      color: !canUseAutomatic
+                          ? AppColors.bgCard.withValues(alpha: 0.45)
+                          : (isAutomatic ? AppColors.primary : AppColors.bgCard),
                       borderRadius: BorderRadius.circular(4),
                       border: Border.all(
-                        color: isAutomatic
-                            ? AppColors.primary
-                            : AppColors.borderSubtle,
+                        color: !canUseAutomatic
+                            ? AppColors.borderSubtle.withValues(alpha: 0.45)
+                            : (isAutomatic
+                                ? AppColors.primary
+                                : AppColors.borderSubtle),
                         width: 1,
                       ),
                     ),
-                    child: isAutomatic
+                    child: effectiveAutomatic
                         ? const Icon(
                             Icons.check_rounded,
                             size: 12,
@@ -102,7 +111,9 @@ class CourseGradeWeightChips extends StatelessWidget {
                   Text(
                     'Automatic',
                     style: TextStyle(
-                      color: isAutomatic ? Colors.white : AppColors.textMuted,
+                      color: !canUseAutomatic
+                          ? AppColors.textMuted.withValues(alpha: 0.45)
+                          : (isAutomatic ? Colors.white : AppColors.textMuted),
                       fontSize: context.rFont(11, min: 10, max: 13),
                       fontFamily: 'Inter',
                       fontWeight: FontWeight.w500,
@@ -118,21 +129,72 @@ class CourseGradeWeightChips extends StatelessWidget {
           duration: disableMotion
               ? Duration.zero
               : const Duration(milliseconds: 220),
-          crossFadeState: isAutomatic
+          crossFadeState: effectiveAutomatic
               ? CrossFadeState.showFirst
               : CrossFadeState.showSecond,
           firstChild: isCollegeTask && onComponentSelected != null
-              ? RubricAssessmentSelector(
-                  components: rubricComponents,
-                  selectedComponentId: selectedComponentId,
-                  customWeightPercent: customWeightPercent,
-                  onComponentSelected: onComponentSelected!,
-                  onCustomWeightChanged: onCustomWeightChanged,
+              ? Padding(
+                  padding: EdgeInsets.only(top: context.rSpacing(8)),
+                  child: SizedBox(
+                    height: 48,
+                    child: rubricComponents.isEmpty
+                        ? Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                            ),
+                            alignment: Alignment.centerLeft,
+                            decoration: BoxDecoration(
+                              color: AppColors.bgCard,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppColors.borderSubtle,
+                                width: 1,
+                              ),
+                            ),
+                            child: Text(
+                              'No rubric components for this course yet.',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: context.rFont(12.5, min: 11.5, max: 14),
+                                fontFamily: 'Inter',
+                              ),
+                            ),
+                          )
+                        : ImpalDropdownField<String>(
+                          key: const ValueKey('task_grade_weight_rubric'),
+                          value: rubricComponents
+                                  .any((c) => c.id == selectedComponentId)
+                              ? selectedComponentId
+                              : null,
+                          hintText: 'Select assessment component...',
+                          items: rubricComponents
+                              .map(
+                                (comp) => DropdownMenuItem<String>(
+                                  value: comp.id,
+                                  child: Text(
+                                    '${comp.name} (${comp.weightPercent}%)',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) {
+                            if (val == null) return;
+                            final matched = rubricComponents
+                                .where((c) => c.id == val)
+                                .firstOrNull;
+                            if (matched != null) {
+                              onComponentSelected!(matched);
+                            }
+                          },
+                        ),
+                  ),
                 )
-              : PersonalTaskWeightSelector(
-                  selectedWeight: customWeightPercent,
-                  onWeightChanged: onCustomWeightChanged ?? (_) {},
-                ),
+              : const SizedBox.shrink(),
           secondChild: Padding(
             padding: EdgeInsets.only(top: context.rSpacing(8)),
             child: Row(
@@ -181,7 +243,7 @@ class CourseGradeWeightChips extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeInOut,
-        height: 42,
+        height: 48,
         decoration: BoxDecoration(
           color: isSelected
               ? AppColors.primary.withValues(alpha: 0.2)

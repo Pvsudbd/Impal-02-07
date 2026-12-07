@@ -5,8 +5,11 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/form_additional_details_section.dart';
+import '../../common_widgets/impal_dropdown_field.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../smart_system/models/course_rubric_repository.dart';
+import 'models/team_repository.dart';
 
 /// Aliases for backwards compatibility with Figma export & routes
 typedef FormCreateTeam = PopUpCreateTeam;
@@ -70,6 +73,57 @@ class PopUpCreateTeam extends StatefulWidget {
     );
   }
 
+  /// Opens [PopUpCreateTeam], submits to [TeamRepository.createTeamApi],
+  /// and displays the matching feedback banner.
+  static Future<bool> showAndCreate(BuildContext context) async {
+    final result = await show(context);
+    if (!context.mounted || result == null || result.name.trim().isEmpty) {
+      return false;
+    }
+
+    final res = await TeamRepository().createTeamApi(
+      name: result.name,
+      description: result.description,
+      inviteCode: result.inviteCode,
+    );
+    if (!context.mounted) return false;
+
+    if (res['status'] == 'success') {
+      final createdData = res['data'] is Map ? res['data'] as Map : null;
+      final createdGroupId =
+          (createdData?['id_group'] ?? createdData?['idGroup'] ?? '')
+              .toString()
+              .trim();
+      final createdInviteCode =
+          createdData?['invite_code']?.toString() ?? result.inviteCode;
+
+      if (result.rubricCourseId != null && result.rubricComponentId != null) {
+        await CourseRubricRepository().assignComponentToTeam(
+          courseId: result.rubricCourseId!,
+          componentId: result.rubricComponentId!,
+          teamId: createdGroupId.isNotEmpty ? createdGroupId : createdInviteCode,
+          teamName: result.name,
+        );
+      }
+
+      if (!context.mounted) return false;
+      PopUpPemberitahuan.teamCreated(
+        context,
+        teamName: result.name,
+        inviteCode: createdInviteCode,
+      );
+      return true;
+    }
+
+    final errorMsg = res['message']?.toString() ?? 'Failed to create team.';
+    PopUpPemberitahuan.teamWarning(
+      context,
+      title: 'Create Team Failed',
+      message: errorMsg,
+    );
+    return false;
+  }
+
   @override
   State<PopUpCreateTeam> createState() => _PopUpCreateTeamState();
 }
@@ -81,6 +135,7 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
   String? _selectedCourseId;
   String? _selectedComponentId;
   bool _isCopied = false;
+  bool _showAdditionalDetails = false;
   Timer? _copyTimer;
 
   @override
@@ -90,6 +145,7 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
     _nameController = TextEditingController(text: widget.initialName);
     _descController = TextEditingController(text: widget.initialDescription);
     _inviteCode = widget.initialCode ?? _generateRandomCode();
+    _showAdditionalDetails = _descController.text.trim().isNotEmpty;
   }
 
   @override
@@ -192,63 +248,96 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
                 ),
               ],
             ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeaderRow(context),
-                  SizedBox(height: sectionGap),
-                  _buildFieldLabel(context, 'Team Name'),
-                  const SizedBox(height: 6),
-                  _buildTextField(
-                    controller: _nameController,
-                    hint: 'Enter team name',
-                    maxLength: 50,
-                  ),
-                  SizedBox(height: sectionGap),
-                  _buildFieldLabel(context, 'Description (Optional)'),
-                  const SizedBox(height: 6),
-                  _buildTextField(
-                    controller: _descController,
-                    hint: 'Write a description here',
-                    maxLength: 250,
-                    maxLines: 3,
-                  ),
-                  SizedBox(height: sectionGap),
-                  _buildInviteCodeHeader(context),
-                  const SizedBox(height: 6),
-                  _buildInviteCodeBox(context),
-                  SizedBox(height: sectionGap),
-                  _buildRubricLinkSection(context),
-                  SizedBox(height: isMobile ? 18 : 22),
-                  SizedBox(
-                    width: double.infinity,
-                    height: isMobile ? 44 : 46,
-                    child: ElevatedButton(
-                      key: const ValueKey('create_team_submit_button'),
-                      onPressed: _handleCreate,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildHeaderRow(context),
+                        SizedBox(height: sectionGap),
+                        _buildFieldLabel(context, 'Team Name'),
+                        const SizedBox(height: 6),
+                        _buildTextField(
+                          controller: _nameController,
+                          hint: 'Enter team name...',
+                          maxLength: 50,
                         ),
+                        SizedBox(height: sectionGap),
+                        _buildInviteCodeHeader(context),
+                        const SizedBox(height: 6),
+                        _buildInviteCodeBox(context),
+                        SizedBox(height: sectionGap),
+                        FormAdditionalDetailsSection(
+                          toggleKey: const ValueKey(
+                              'create_team_additional_details_toggle'),
+                          isExpanded: _showAdditionalDetails,
+                          onToggle: () => setState(
+                            () => _showAdditionalDetails =
+                                !_showAdditionalDetails,
+                          ),
+                          summaryParts: [
+                            if (_descController.text.trim().isNotEmpty)
+                              'Description',
+                            if (_selectedCourseId != null) 'Rubric',
+                          ],
+                          titleFontSize:
+                              context.rFont(13, min: 11.5, max: 14.5),
+                          subtitleFontSize:
+                              context.rFont(11, min: 10, max: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(height: 10),
+                              _buildRubricLinkSection(context),
+                              SizedBox(height: sectionGap),
+                              _buildFieldLabel(
+                                  context, 'Description (Optional)'),
+                              const SizedBox(height: 6),
+                              _buildTextField(
+                                controller: _descController,
+                                hint: 'Add team description...',
+                                maxLength: 250,
+                                maxLines: 3,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                SizedBox(height: isMobile ? 16 : 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: isMobile ? 44 : 46,
+                  child: ElevatedButton(
+                    key: const ValueKey('create_team_submit_button'),
+                    onPressed: _handleCreate,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
-                        widget.buttonLabel,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: context.rFont(14.5, min: 13.5, max: 15.5),
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
-                        ),
+                    ),
+                    child: Text(
+                      widget.buttonLabel,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: context.rFont(14.5, min: 13.5, max: 15.5),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -483,34 +572,11 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
       children: [
         _buildFieldLabel(context, 'Course Grading Rubric (Optional)'),
         const SizedBox(height: 6),
-        DropdownButtonFormField<String?>(
+        ImpalDropdownField<String?>(
           key: const ValueKey('create_team_rubric_course_dropdown'),
-          initialValue: _selectedCourseId,
-          isExpanded: true,
-          dropdownColor: AppColors.bgCard,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: context.rFont(13, min: 11.5, max: 14),
-            fontFamily: 'Inter',
-          ),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: AppColors.bgPrimary,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: AppColors.borderSubtle),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
-              borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-            ),
-          ),
-          hint: const Text(
-            'Select Course (None)',
-            style: TextStyle(color: AppColors.textSubtle),
-          ),
+          value: _selectedCourseId,
+          headerColor: AppColors.bgPrimary,
+          hintText: 'Select Course (None)',
           items: [
             const DropdownMenuItem<String?>(
               value: null,
@@ -521,6 +587,7 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
                 value: c.id,
                 child: Text(
                   c.displayLabel,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -538,36 +605,20 @@ class _PopUpCreateTeamState extends State<PopUpCreateTeam> {
         ),
         if (selectedCourse != null && selectedCourse.components.isNotEmpty) ...[
           const SizedBox(height: 8),
-          DropdownButtonFormField<String?>(
-            key: ValueKey('create_team_rubric_comp_${selectedCourse.id}'),
-            initialValue: _selectedComponentId,
-            isExpanded: true,
-            dropdownColor: AppColors.bgCard,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: context.rFont(13, min: 11.5, max: 14),
-              fontFamily: 'Inter',
-            ),
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: AppColors.bgPrimary,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: AppColors.borderSubtle),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide:
-                    const BorderSide(color: AppColors.primary, width: 1.5),
-              ),
-            ),
+          ImpalDropdownField<String?>(
+            key: const ValueKey('create_team_rubric_comp_dropdown'),
+            value: _selectedComponentId,
+            headerColor: AppColors.bgPrimary,
+            hintText: 'Select assessment component',
             items: selectedCourse.components
                 .map(
                   (comp) => DropdownMenuItem<String?>(
                     value: comp.id,
-                    child: Text('${comp.name} (${comp.weightPercent}%)'),
+                    child: Text(
+                      '${comp.name} (${comp.weightPercent}%)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 )
                 .toList(),

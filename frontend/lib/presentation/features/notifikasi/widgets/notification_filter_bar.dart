@@ -45,21 +45,15 @@ class NotificationFilterBar extends StatelessWidget {
                 onTap: () => onCategoryChanged(category),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 200),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: context.rSpacing(14),
-                    vertical: context.rSpacing(7),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 11,
+                    vertical: 6,
                   ),
                   decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppColors.primary.withValues(alpha: 0.16)
+                        : AppColors.bgCard,
                     borderRadius: BorderRadius.circular(999),
-                    gradient: isSelected
-                        ? const LinearGradient(
-                            colors: [
-                              AppColors.primaryGradientStart,
-                              AppColors.primaryGradientEnd,
-                            ],
-                          )
-                        : null,
-                    color: isSelected ? null : AppColors.bgCard,
                     border: Border.all(
                       color: isSelected
                           ? AppColors.primary
@@ -73,11 +67,12 @@ class NotificationFilterBar extends StatelessWidget {
                       Text(
                         label,
                         style: TextStyle(
-                          color: isSelected ? Colors.white : AppColors.textMuted,
-                          fontSize: context.rFont(12.5, min: 11, max: 14),
+                          color: isSelected
+                              ? AppColors.primaryAccent
+                              : AppColors.textMuted,
+                          fontSize: context.rFont(12, min: 11, max: 13),
                           fontFamily: 'Inter',
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w600,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                       SizedBox(width: context.rSpacing(6)),
@@ -88,7 +83,7 @@ class NotificationFilterBar extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? Colors.black.withValues(alpha: 0.25)
+                              ? AppColors.primary.withValues(alpha: 0.22)
                               : AppColors.bgPrimary,
                           borderRadius: BorderRadius.circular(999),
                         ),
@@ -96,7 +91,7 @@ class NotificationFilterBar extends StatelessWidget {
                           '$count',
                           style: TextStyle(
                             color: isSelected
-                                ? Colors.white
+                                ? AppColors.primaryAccent
                                 : AppColors.textMuted,
                             fontSize: context.rFont(10.5, min: 9.5, max: 12),
                             fontFamily: 'Inter',

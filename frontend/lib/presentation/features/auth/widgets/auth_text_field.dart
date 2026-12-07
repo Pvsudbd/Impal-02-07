@@ -8,7 +8,7 @@ class AuthTextField extends StatefulWidget {
   final String? label;
   final TextEditingController controller;
   final String hintText;
-  final IconData prefixIcon;
+  final IconData? prefixIcon;
   final bool isPassword;
   final String? errorText;
   final List<TextInputFormatter>? inputFormatters;
@@ -23,7 +23,7 @@ class AuthTextField extends StatefulWidget {
     this.label,
     required this.controller,
     required this.hintText,
-    required this.prefixIcon,
+    this.prefixIcon,
     this.isPassword = false,
     this.errorText,
     this.inputFormatters,
@@ -83,12 +83,16 @@ class _AuthTextFieldState extends State<AuthTextField> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Icon(
-                widget.prefixIcon,
-                color: hasError ? const Color(0xFFEF4444) : const Color(0xFF9CA3AF),
-                size: 20,
-              ),
-              const SizedBox(width: 12),
+              if (widget.prefixIcon != null) ...[
+                Icon(
+                  widget.prefixIcon,
+                  color: hasError
+                      ? const Color(0xFFEF4444)
+                      : const Color(0xFF9CA3AF),
+                  size: 20,
+                ),
+                const SizedBox(width: 12),
+              ],
               Expanded(
                 child: TextField(
                   controller: widget.controller,

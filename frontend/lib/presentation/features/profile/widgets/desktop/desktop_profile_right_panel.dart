@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
+import '../../../../common_widgets/impal_liquid_toggle.dart';
 import '../../models/user_profile_model.dart';
 
 /// Right Panel Card: REMINDERS & SCHEDULE (`FigCraft node 6285`).
@@ -236,13 +237,10 @@ class _ReminderRow extends StatelessWidget {
                 ),
               ),
               SizedBox(width: context.rSpacing(10)),
-              Switch(
+              ImpalLiquidToggle(
                 key: switchKey,
                 value: enabled,
-                activeThumbColor: Colors.white,
-                activeTrackColor: AppColors.statusCompleted,
-                inactiveThumbColor: Colors.white70,
-                inactiveTrackColor: const Color(0xFF434A59),
+                activeColor: AppColors.statusCompleted,
                 onChanged: onToggle,
               ),
               SizedBox(width: context.rSpacing(4)),
@@ -454,13 +452,10 @@ class DesktopIntelligentSystemCard extends StatelessWidget {
                       ),
                     ),
                     SizedBox(width: context.rSpacing(10)),
-                    Switch(
+                    ImpalLiquidToggle(
                       key: const Key('desktop_xai_switch'),
                       value: profile.scoreExplainabilityEnabled,
-                      activeThumbColor: Colors.white,
-                      activeTrackColor: AppColors.statusCompleted,
-                      inactiveThumbColor: Colors.white70,
-                      inactiveTrackColor: const Color(0xFF434A59),
+                      activeColor: AppColors.statusCompleted,
                       onChanged: onToggleXai,
                     ),
                   ],

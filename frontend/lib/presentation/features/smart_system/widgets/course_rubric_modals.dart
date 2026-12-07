@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../common_widgets/desktop_mobile_form_popup.dart';
+import '../../../common_widgets/impal_dropdown_field.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../team/models/team_repository.dart';
+import '../course_form_page.dart';
 import '../models/course_rubric_model.dart';
 import '../models/course_rubric_repository.dart';
 
@@ -25,10 +28,12 @@ class CourseEditorDialog extends StatefulWidget {
     BuildContext context, {
     CourseRubricModel? existingCourse,
   }) {
-    return showDialog<bool>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => CourseEditorDialog(existingCourse: existingCourse),
+    return showDesktopMobileFormPopup<bool>(
+      context,
+      width: 500.0,
+      height: 620.0,
+      maxHeightFactor: 0.88,
+      child: CourseFormPage(existingCourse: existingCourse),
     );
   }
 
@@ -150,7 +155,7 @@ class _CourseEditorDialogState extends State<CourseEditorDialog> {
             style: _inputTextStyle(context),
             decoration: _inputDecoration(
               context,
-              hint: 'e.g. SSIF-04-REG or IMPAL',
+              hint: 'Enter course code...',
             ),
           ),
           SizedBox(height: context.rSpacing(14)),
@@ -168,7 +173,7 @@ class _CourseEditorDialogState extends State<CourseEditorDialog> {
             },
             decoration: _inputDecoration(
               context,
-              hint: 'e.g. Software Testing & Implementation',
+              hint: 'Enter course name...',
             ),
           ),
           SizedBox(height: context.rSpacing(14)),
@@ -286,15 +291,6 @@ class _CourseEditorDialogState extends State<CourseEditorDialog> {
               ),
             ),
           ],
-          if (!widget.embeddedPanel) ...[
-            SizedBox(height: context.rSpacing(20)),
-            _PrimarySubmitButton(
-              key: const ValueKey('save_course_btn'),
-              label: _isEditing ? 'Save Changes' : 'Add Course',
-              isLoading: _isSubmitting,
-              onPressed: _submit,
-            ),
-          ],
         ],
       ),
     );
@@ -368,7 +364,21 @@ class _CourseEditorDialogState extends State<CourseEditorDialog> {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: AppColors.borderSubtle, width: 1),
             ),
-            child: SingleChildScrollView(child: formBody),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(child: formBody),
+                ),
+                SizedBox(height: context.rSpacing(16)),
+                _PrimarySubmitButton(
+                  key: const ValueKey('save_course_btn'),
+                  label: _isEditing ? 'Save Changes' : 'Add Course',
+                  isLoading: _isSubmitting,
+                  onPressed: _submit,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -530,13 +540,17 @@ class _RubricComponentEditorDialogState
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: AppColors.borderSubtle, width: 1),
             ),
-            child: SingleChildScrollView(
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
                     _ModalHeader(
                       title: _isEditing
                           ? 'Edit Rubric Component'
@@ -601,7 +615,7 @@ class _RubricComponentEditorDialogState
                       },
                       decoration: _inputDecoration(
                         context,
-                        hint: 'e.g. Midterm (UTS), Quiz, Team Project',
+                        hint: 'Enter component name...',
                       ),
                     ),
                     SizedBox(height: context.rSpacing(8)),
@@ -659,7 +673,7 @@ class _RubricComponentEditorDialogState
                       },
                       decoration: _inputDecoration(
                         context,
-                        hint: 'Enter percentage (1 - $_maxAllowedWeight)',
+                        hint: 'Enter percentage (1 - $_maxAllowedWeight)...',
                         suffixText: '%',
                       ),
                     ),
@@ -715,15 +729,10 @@ class _RubricComponentEditorDialogState
                       SizedBox(height: context.rSpacing(14)),
                       const _FieldLabel(label: 'Assign to Team (Optional)'),
                       SizedBox(height: context.rSpacing(6)),
-                      DropdownButtonFormField<String?>(
-                        initialValue: _selectedTeamId,
-                        isExpanded: true,
-                        dropdownColor: AppColors.bgCard,
-                        style: _inputTextStyle(context),
-                        decoration: _inputDecoration(
-                          context,
-                          hint: 'Coursework Category (No Team)',
-                        ),
+                      ImpalDropdownField<String?>(
+                        key: const ValueKey('rubric_component_team_dropdown'),
+                        value: _selectedTeamId,
+                        hintText: 'Coursework Category (No Team)',
                         items: [
                           const DropdownMenuItem<String?>(
                             value: null,
@@ -761,22 +770,25 @@ class _RubricComponentEditorDialogState
                         ),
                       ),
                     ],
-                    SizedBox(height: context.rSpacing(20)),
-                    _PrimarySubmitButton(
-                      key: const ValueKey('save_rubric_component_btn'),
-                      label: _isEditing ? 'Save Changes' : 'Add Component',
-                      isLoading: _isSubmitting,
-                      isDisabled: exceedsCap,
-                      onPressed: _submit,
-                    ),
                   ],
                 ),
               ),
             ),
           ),
-        ),
+          SizedBox(height: context.rSpacing(16)),
+          _PrimarySubmitButton(
+            key: const ValueKey('save_rubric_component_btn'),
+            label: _isEditing ? 'Save Changes' : 'Add Component',
+            isLoading: _isSubmitting,
+            isDisabled: exceedsCap,
+            onPressed: _submit,
+          ),
+        ],
       ),
-    );
+    ),
+  ),
+),
+);
   }
 }
 
@@ -879,7 +891,7 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
     final teams = TeamRepository().teams;
 
     if (_isTeamFocused) {
-      if (_selectedCourseId == null || _selectedComponentId == null) {
+      if (_selectedCourseId == null) {
         await repo.clearTeamAssignment(
           teamId: widget.teamId,
           teamName: widget.teamName,
@@ -895,9 +907,25 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
         _close(true);
         return;
       }
+      final selectedCourse = repo.getCourseById(_selectedCourseId);
+      final targetComponentId = _selectedComponentId ??
+          (selectedCourse != null && selectedCourse.components.isNotEmpty
+              ? selectedCourse.components.first.id
+              : null);
+      if (targetComponentId == null) {
+        if (!mounted) return;
+        setState(() => _isSubmitting = false);
+        PopUpPemberitahuan.warning(
+          context,
+          title: 'No Rubric Components',
+          message:
+              'The selected course does not have any assessment components yet.',
+        );
+        return;
+      }
       final res = await repo.assignComponentToTeam(
         courseId: _selectedCourseId!,
-        componentId: _selectedComponentId!,
+        componentId: targetComponentId,
         teamId: widget.teamId ?? widget.teamName!,
         teamName: widget.teamName!,
       );
@@ -964,7 +992,6 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
     final repo = CourseRubricRepository();
     final courses = repo.courses;
     final teams = TeamRepository().teams;
-    final selectedCourse = repo.getCourseById(_selectedCourseId);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -982,11 +1009,15 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: AppColors.borderSubtle, width: 1),
             ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                   _ModalHeader(
                     title: _isTeamFocused
                         ? 'Sync Team Grading Rubric'
@@ -1026,16 +1057,10 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
                     SizedBox(height: context.rSpacing(14)),
                     const _FieldLabel(label: 'Course'),
                     SizedBox(height: context.rSpacing(6)),
-                    DropdownButtonFormField<String?>(
+                    ImpalDropdownField<String?>(
                       key: const ValueKey('sync_team_course_dropdown'),
-                      initialValue: _selectedCourseId,
-                      isExpanded: true,
-                      dropdownColor: AppColors.bgCard,
-                      style: _inputTextStyle(context),
-                      decoration: _inputDecoration(
-                        context,
-                        hint: 'Select Course',
-                      ),
+                      value: _selectedCourseId,
+                      hintText: 'Select Course',
                       items: [
                         const DropdownMenuItem<String?>(
                           value: null,
@@ -1067,37 +1092,6 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
                         });
                       },
                     ),
-                    if (selectedCourse != null) ...[
-                      SizedBox(height: context.rSpacing(14)),
-                      const _FieldLabel(label: 'Assessment Component'),
-                      SizedBox(height: context.rSpacing(6)),
-                      DropdownButtonFormField<String?>(
-                        key: const ValueKey('sync_team_component_dropdown'),
-                        initialValue: _selectedComponentId,
-                        isExpanded: true,
-                        dropdownColor: AppColors.bgCard,
-                        style: _inputTextStyle(context),
-                        decoration: _inputDecoration(
-                          context,
-                          hint: 'Select Rubric Component',
-                        ),
-                        items: selectedCourse.components
-                            .map(
-                              (comp) => DropdownMenuItem<String?>(
-                                value: comp.id,
-                                child: Text(
-                                  '${comp.name} (${comp.weightPercent}%)',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            )
-                            .toList(),
-                        onChanged: (compId) {
-                          setState(() => _selectedComponentId = compId);
-                        },
-                      ),
-                    ],
                   ] else ...[
                     Container(
                       padding: EdgeInsets.all(context.rSpacing(12)),
@@ -1163,16 +1157,10 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
                     SizedBox(height: context.rSpacing(14)),
                     const _FieldLabel(label: 'Target Team'),
                     SizedBox(height: context.rSpacing(6)),
-                    DropdownButtonFormField<String?>(
+                    ImpalDropdownField<String?>(
                       key: const ValueKey('assign_component_team_dropdown'),
-                      initialValue: _selectedTeamId,
-                      isExpanded: true,
-                      dropdownColor: AppColors.bgCard,
-                      style: _inputTextStyle(context),
-                      decoration: _inputDecoration(
-                        context,
-                        hint: 'Select Team',
-                      ),
+                      value: _selectedTeamId,
+                      hintText: 'Select Team',
                       items: [
                         const DropdownMenuItem<String?>(
                           value: null,
@@ -1190,20 +1178,23 @@ class _AssignRubricToTeamDialogState extends State<AssignRubricToTeamDialog> {
                       },
                     ),
                   ],
-                  SizedBox(height: context.rSpacing(20)),
-                  _PrimarySubmitButton(
-                    key: const ValueKey('confirm_assign_rubric_btn'),
-                    label: _isTeamFocused ? 'Sync Grading Rubric' : 'Save Assignment',
-                    isLoading: _isSubmitting,
-                    onPressed: _submit,
-                  ),
                 ],
               ),
             ),
           ),
-        ),
+          SizedBox(height: context.rSpacing(16)),
+          _PrimarySubmitButton(
+            key: const ValueKey('confirm_assign_rubric_btn'),
+            label: _isTeamFocused ? 'Sync Grading Rubric' : 'Save Assignment',
+            isLoading: _isSubmitting,
+            onPressed: _submit,
+          ),
+        ],
       ),
-    );
+    ),
+  ),
+),
+);
   }
 }
 
@@ -1463,13 +1454,13 @@ class TeamRubricLinkSection extends StatelessWidget {
         }
 
         final components = linked.course.components;
-        final activeId = overrideComponentId ?? linked.component.id;
+        final activeId = overrideComponentId;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const _FieldLabel(label: 'Course Grading Weight (Team Synced)'),
+            const _FieldLabel(label: 'Task Grade Weight'),
             const SizedBox(height: 6),
             Container(
               padding: EdgeInsets.symmetric(
@@ -1507,23 +1498,18 @@ class TeamRubricLinkSection extends StatelessWidget {
             ),
             if (components.isNotEmpty) ...[
               const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                key: ValueKey('team_task_rubric_override_$activeId'),
-                initialValue:
-                    components.any((c) => c.id == activeId) ? activeId : null,
-                isExpanded: true,
-                dropdownColor: AppColors.bgCard,
-                style: _inputTextStyle(context),
-                decoration: _inputDecoration(
-                  context,
-                  hint: 'Select rubric component',
-                ),
+              ImpalDropdownField<String>(
+                key: const ValueKey('team_task_rubric_override'),
+                value: components.any((c) => c.id == activeId) ? activeId : null,
+                hintText: 'Select assessment component...',
                 items: components
                     .map(
                       (c) => DropdownMenuItem<String>(
                         value: c.id,
                         child: Text(
                           '${c.name} (${c.weightPercent}%)${c.id == linked.component.id ? " • Team Default" : ""}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     )

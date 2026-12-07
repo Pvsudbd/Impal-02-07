@@ -1,24 +1,29 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/services/session_logout_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/page_transitions.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../../core/widgets/desktop_slide_drawer_pane.dart';
 import '../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/icon_expand_search_toolbar.dart';
 import '../../common_widgets/impal_bottom_nav_bar.dart';
+import '../../common_widgets/impal_goo_drop_refresh.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../auth/login_page.dart';
 import '../dashboard/home_page.dart';
+import '../profile/models/user_profile_model.dart';
 import '../dashboard/widgets/desktop/desktop_sidebar.dart';
 import '../dashboard/widgets/desktop/desktop_top_header.dart';
+import '../dashboard/widgets/home_parallax_scroll.dart';
 import '../schedule/models/schedule_model.dart';
 import '../schedule/models/schedule_repository.dart';
 import '../schedule/pop_up_konfirmasi_delete.dart';
 import '../smart_system/models/course_rubric_repository.dart';
 import '../smart_system/widgets/course_rubric_modals.dart';
 import '../task/models/task_repository.dart';
+import '../task/widgets/task_tag_picker.dart';
 import 'create_task_team.dart';
 import 'pop_up_create_meeting.dart';
 import 'widgets/desktop/desktop_group_workspace_view.dart';
@@ -26,8 +31,10 @@ import 'widgets/desktop/desktop_team_meeting_modal.dart';
 import 'widgets/desktop/desktop_team_task_modal.dart';
 import 'widgets/pop_up_create_milestone.dart';
 import 'widgets/team_dashboard_header.dart';
+import 'widgets/team_members_sheet.dart';
 import 'widgets/team_milestones_section.dart';
 import 'widgets/team_schedule_section.dart';
+import 'widgets/team_settings_sheet.dart';
 import 'widgets/team_task_card.dart';
 import 'models/team_repository.dart';
 import 'models/team_task_repository.dart';
@@ -75,25 +82,39 @@ class DashboardTeamPage extends StatefulWidget {
   });
 
   @override
-  State<DashboardTeamPage> createState() => _DashboardTeamPageState();
+  State<DashboardTeamPage> createState() => DashboardTeamPageState();
 }
 
-class _DashboardTeamPageState extends State<DashboardTeamPage> {
+class DashboardTeamPageState extends State<DashboardTeamPage>
+    with WidgetsBindingObserver {
+  Future<void> openCreateTask() => _openCreateTaskPage();
+
+  Future<void> openCreateMeeting() => _openCreateMeeting();
+
+  Future<void> openCreateMilestone() => _openCreateMilestone();
   final int _currentTab = 2; // Team tab active by default
   final TeamTaskRepository _teamTaskRepository = TeamTaskRepository();
   final ScrollController _scrollController = ScrollController();
   final ScrollController _milestonesScrollController = ScrollController();
   bool _assignedToMeOnly = false;
+  bool _isCompletedExpanded = false;
+  List<String> _selectedTags = [];
+  final TextEditingController _taskSearchController = TextEditingController();
+  final FocusNode _taskSearchFocusNode = FocusNode();
+  String _taskSearchQuery = '';
+  bool _isTaskSearchExpanded = false;
   bool _isSidebarCollapsed = false;
   DesktopTeamDrawerMode _desktopDrawerMode = DesktopTeamDrawerMode.none;
   String _standaloneSearchQuery = '';
   String? _selectedMilestoneId;
   List<TeamMemberModel> _teamMembers = [];
-  final GlobalKey _firstActiveTeamTaskKey = GlobalKey();
   final GlobalKey _firstActiveMilestoneKey = GlobalKey();
   final GlobalKey _desktopFirstActiveMilestoneKey = GlobalKey();
   bool _hasAutoScrolled = false;
   Timer? _autoScrollTimer;
+  bool _isSyncingMembers = false;
+  late String _currentTeamName;
+  String _currentTeamDescription = '';
 
   String get _teamLookupKey =>
       (widget.teamId != null && widget.teamId!.isNotEmpty)
@@ -114,9 +135,22 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
   @override
   void initState() {
     super.initState();
+    _currentTeamName = widget.teamName;
+    final matchedTeam = TeamRepository()
+        .teams
+        .where((t) =>
+            t.id == _teamLookupKey ||
+            (t.inviteCode != null &&
+                t.inviteCode!.toLowerCase() == _teamLookupKey.toLowerCase()) ||
+            t.name.toLowerCase() == widget.teamName.toLowerCase())
+        .firstOrNull;
+    _currentTeamDescription = matchedTeam?.description ?? '';
+    WidgetsBinding.instance.addObserver(this);
     ScheduleRepository().init();
     _teamTaskRepository.init();
     _teamTaskRepository.addListener(_onRepositoryChanged);
+    _teamTaskRepository.permissionErrorNotifier
+        .addListener(_onPermissionError);
     _teamTaskRepository.fetchMeetingsFromApi(_teamLookupKey, targetTeamName: widget.teamName);
     _teamTaskRepository.fetchMilestonesFromApi(_teamLookupKey);
     _teamTaskRepository.fetchTasksFromApi(_teamLookupKey);
@@ -124,15 +158,64 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
       _teamLookupKey,
       fallbackUserName: widget.userName,
     );
-    TeamRepository().fetchGroupMembers(
-      _teamLookupKey,
-      fallbackUserName: widget.userName,
-    ).then((members) {
-      if (mounted && members.isNotEmpty) {
-        setState(() => _teamMembers = members);
-      }
-    });
+    _syncTeamMembers();
     _triggerAutoScroll();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _syncTeamMembers();
+    }
+  }
+
+  Future<void> _syncTeamMembers() async {
+    if (_isSyncingMembers) return;
+    _isSyncingMembers = true;
+    try {
+      final members = await TeamRepository()
+          .fetchGroupMembers(
+            _teamLookupKey,
+            fallbackUserName: widget.userName,
+          )
+          .timeout(const Duration(seconds: 3));
+      if (mounted) {
+        final matchedTeam = TeamRepository()
+            .teams
+            .where((t) =>
+                t.id == _teamLookupKey ||
+                (t.inviteCode != null &&
+                    t.inviteCode!.toLowerCase() ==
+                        _teamLookupKey.toLowerCase()) ||
+                t.name.toLowerCase() == _currentTeamName.toLowerCase())
+            .firstOrNull;
+        setState(() {
+          if (members.isNotEmpty) {
+            _teamMembers = members;
+          }
+          if (matchedTeam != null) {
+            _currentTeamName = matchedTeam.name;
+            _currentTeamDescription = matchedTeam.description ?? '';
+          }
+        });
+      }
+    } catch (_) {
+      // Keep cached members on timeout/offline.
+    } finally {
+      _isSyncingMembers = false;
+    }
+  }
+
+  void _onPermissionError() {
+    final msg = _teamTaskRepository.permissionErrorNotifier.value;
+    if (msg == null || !mounted) return;
+    _teamTaskRepository.permissionErrorNotifier.value = null;
+    _syncTeamMembers();
+    PopUpPemberitahuan.warning(
+      context,
+      title: 'Permission Denied',
+      message: msg,
+    );
   }
 
   @override
@@ -165,9 +248,14 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
   @override
   void dispose() {
     _autoScrollTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _teamTaskRepository.permissionErrorNotifier
+        .removeListener(_onPermissionError);
     _teamTaskRepository.removeListener(_onRepositoryChanged);
     _scrollController.dispose();
     _milestonesScrollController.dispose();
+    _taskSearchController.dispose();
+    _taskSearchFocusNode.dispose();
     super.dispose();
   }
 
@@ -176,15 +264,7 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
     _autoScrollTimer?.cancel();
     _autoScrollTimer = Timer(const Duration(milliseconds: 240), () {
       if (!mounted || _hasAutoScrolled || context.isDesktop) return;
-      if (_firstActiveTeamTaskKey.currentContext != null) {
-        Scrollable.ensureVisible(
-          _firstActiveTeamTaskKey.currentContext!,
-          duration: const Duration(milliseconds: 400),
-          curve: Curves.easeOutCubic,
-          alignment: 0.22,
-        );
-        _hasAutoScrolled = true;
-      }
+      _hasAutoScrolled = true;
       // Auto-scroll horizontal milestone bar to first active milestone
       // so completed milestones remain to the left and user scrolls left to see them
       if (_firstActiveMilestoneKey.currentContext != null) {
@@ -201,6 +281,53 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
         }
       }
     });
+  }
+
+  TeamMemberModel? get _currentMember {
+    if (_teamMembers.isEmpty) return null;
+    final profile = UserProfileRepository().profile;
+    final myEmail = profile.email.trim().toLowerCase();
+    final myName = (widget.userName.trim().isNotEmpty
+            ? widget.userName
+            : profile.fullName)
+        .trim()
+        .toLowerCase();
+
+    for (final m in _teamMembers) {
+      if (myEmail.isNotEmpty && m.email.trim().toLowerCase() == myEmail) {
+        return m;
+      }
+      if (myName.isNotEmpty && m.name.trim().toLowerCase() == myName) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  bool get _isCurrentUserLeader => _currentMember?.isLeader ?? false;
+
+  bool _hasPermission(String key) {
+    final me = _currentMember;
+    if (me == null) return true;
+    return me.hasPermission(key);
+  }
+
+  bool _requireUiPermission(String key, String actionLabel) {
+    if (_hasPermission(key)) return true;
+    PopUpPemberitahuan.warning(
+      context,
+      title: 'Permission Denied',
+      message: 'You do not have permission to $actionLabel.',
+    );
+    return false;
+  }
+
+  Future<bool> _ensureFreshPermission(String key, String actionLabel) async {
+    // Check cached permission synchronously for instant (0ms) navigation,
+    // and refresh member permissions in the background.
+    final allowed = _requireUiPermission(key, actionLabel);
+    unawaited(_syncTeamMembers());
+    return allowed;
   }
 
   bool _isAssignedToCurrentUser(TeamTaskModel task) {
@@ -232,39 +359,45 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Future<void> _openCreateMeeting() async {
-    if (context.isDesktop) {
-      _setDrawerMode(
-        _effectiveDrawerMode == DesktopTeamDrawerMode.createMeeting
-            ? DesktopTeamDrawerMode.none
-            : DesktopTeamDrawerMode.createMeeting,
-      );
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.meetingsCreate, 'create team meetings')) {
       return;
     }
+    if (!mounted) return;
     final result = await PopUpCreateMeeting.show(
       context,
       teamName: widget.teamName,
       showTeamMeetingOption: false,
     );
     if (result != null && mounted) {
-      PopUpPemberitahuan.meetingCreated(context);
       _teamTaskRepository.fetchMeetingsFromApi(_teamLookupKey, targetTeamName: widget.teamName);
     }
   }
 
   Future<void> _openEditSchedule(ScheduleModel schedule) async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.meetingsEdit, 'edit team meetings')) {
+      return;
+    }
+    if (!mounted) return;
     final result = await PopUpCreateMeeting.showEdit(
       context,
       schedule: schedule,
       teamName: widget.teamName,
       showTeamMeetingOption: false,
+      canDelete: _hasPermission(TeamPermissionKeys.meetingsDelete),
     );
     if (result != null && mounted) {
-      PopUpPemberitahuan.meetingUpdated(context);
       _teamTaskRepository.fetchMeetingsFromApi(_teamLookupKey, targetTeamName: widget.teamName);
     }
   }
 
   Future<void> _deleteSchedule(ScheduleModel item) async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.meetingsDelete, 'delete team meetings')) {
+      return;
+    }
+    if (!mounted) return;
     final isMeeting = item.type.toLowerCase() == 'meeting';
     final confirmed = await PopUpKonfirmasiDelete.show(
       context,
@@ -289,13 +422,52 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
     }
   }
 
+  void _toggleScheduleAlert(ScheduleModel item) {
+    final updated = item.copyWith(isAlertEnabled: !item.isAlertEnabled);
+    final isMeeting = updated.type.toLowerCase() == 'meeting';
+    if (isMeeting) {
+      _teamTaskRepository.updateMeeting(_teamLookupKey, updated);
+    }
+    ScheduleRepository().updateSchedule(updated);
+    PopUpPemberitahuan.show(
+      context,
+      title: updated.isAlertEnabled ? 'Schedule Alert Active' : 'Schedule Alert Muted',
+      message: updated.isAlertEnabled
+          ? 'Reminders enabled for "${updated.title}".'
+          : 'Reminders muted for "${updated.title}".',
+      icon: updated.isAlertEnabled
+          ? Icons.notifications_active_rounded
+          : Icons.notifications_off_outlined,
+      iconBgColor: updated.isAlertEnabled
+          ? PopUpPemberitahuan.positiveColor
+          : PopUpPemberitahuan.neutralColor,
+    );
+  }
+
   Future<void> _openCreateTaskPage() async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.tasksCreate, 'create team tasks')) {
+      return;
+    }
+    if (!mounted) return;
     if (context.isDesktop) {
-      _setDrawerMode(
-        _effectiveDrawerMode == DesktopTeamDrawerMode.createTask
-            ? DesktopTeamDrawerMode.none
-            : DesktopTeamDrawerMode.createTask,
+      final result = await DesktopTeamTaskModal.show(
+        context,
+        teamCode: _teamLookupKey,
+        teamName: widget.teamName,
+        userName: widget.userName,
+        groupMembers: _teamMembers,
+        onTaskCreated: (task) {
+          _teamTaskRepository.addTask(_teamLookupKey, task);
+        },
       );
+      if (result != null && mounted) {
+        if (!_teamTaskRepository
+            .getTasks(_teamLookupKey)
+            .any((t) => t.id == result.id)) {
+          _teamTaskRepository.addTask(_teamLookupKey, result);
+        }
+      }
       return;
     }
     final result = await Navigator.of(context).push<TeamTaskModel>(
@@ -321,6 +493,11 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Future<void> _openEditTaskPage(TeamTaskModel task) async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.tasksEdit, 'edit team tasks')) {
+      return;
+    }
+    if (!mounted) return;
     if (context.isDesktop) {
       await DesktopTeamTaskModal.show(
         context,
@@ -329,6 +506,7 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
         teamName: widget.teamName,
         userName: widget.userName,
         groupMembers: _teamMembers,
+        canDelete: _hasPermission(TeamPermissionKeys.tasksDelete),
         onTaskUpdated: (updatedTask) {
           _teamTaskRepository.updateTask(_teamLookupKey, updatedTask);
         },
@@ -343,6 +521,7 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
           teamCode: _teamLookupKey,
           teamName: widget.teamName,
           groupMembers: _teamMembers,
+          canDelete: _hasPermission(TeamPermissionKeys.tasksDelete),
           onTaskUpdated: (updatedTask) {
             _teamTaskRepository.updateTask(_teamLookupKey, updatedTask);
           },
@@ -355,6 +534,11 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Future<void> _openCreateMilestone() async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.milestonesCreate, 'create milestones')) {
+      return;
+    }
+    if (!mounted) return;
     await PopUpCreateMilestone.show(
       context,
       teamCode: _teamLookupKey,
@@ -362,14 +546,25 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Future<void> _openEditMilestone(TeamMilestoneModel milestone) async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.milestonesEdit, 'edit milestones')) {
+      return;
+    }
+    if (!mounted) return;
     await PopUpCreateMilestone.show(
       context,
       teamCode: _teamLookupKey,
       existingMilestone: milestone,
+      canDelete: _hasPermission(TeamPermissionKeys.milestonesDelete),
     );
   }
 
   Future<void> _deleteMilestone(TeamMilestoneModel milestone) async {
+    if (!await _ensureFreshPermission(
+        TeamPermissionKeys.milestonesDelete, 'delete milestones')) {
+      return;
+    }
+    if (!mounted) return;
     final confirmed = await PopUpKonfirmasiDelete.show(
       context,
       title: 'Delete Milestone?',
@@ -385,16 +580,76 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
     }
   }
 
+  Future<void> _showGroupSettingsSheet() async {
+    final matchedTeam = TeamRepository()
+        .teams
+        .where((t) =>
+            t.id == _teamLookupKey ||
+            (t.inviteCode != null &&
+                t.inviteCode!.toLowerCase() == _teamLookupKey.toLowerCase()) ||
+            t.name.toLowerCase() == _currentTeamName.toLowerCase())
+        .firstOrNull;
+    final inviteCode = matchedTeam?.inviteCode ??
+        (widget.teamCode.isNotEmpty ? widget.teamCode : '');
+    final description =
+        _currentTeamDescription.isNotEmpty
+            ? _currentTeamDescription
+            : (matchedTeam?.description ?? '');
+
+    await TeamSettingsBottomSheet.show(
+      context,
+      teamLookupKey: _teamLookupKey,
+      teamName: _currentTeamName,
+      inviteCode: inviteCode,
+      initialDescription: description,
+      isLeader: _isCurrentUserLeader,
+      memberCount: _teamMembers.length,
+      onGroupUpdated: (updated) {
+        if (!mounted) return;
+        setState(() {
+          _currentTeamName = updated.name;
+          _currentTeamDescription = updated.description;
+        });
+      },
+      onOpenMembers: _showTeamMembersModal,
+      onGroupExited: () {
+        if (!mounted) return;
+        if (widget.onBack != null) {
+          widget.onBack!();
+        } else if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobile = screenWidth < 600;
 
     if (context.isDesktop) {
+      final matchedInviteTeam = TeamRepository()
+          .teams
+          .where((t) =>
+              t.id == _teamLookupKey ||
+              (t.inviteCode != null &&
+                  t.inviteCode!.toLowerCase() == _teamLookupKey.toLowerCase()) ||
+              t.name.toLowerCase() == widget.teamName.toLowerCase())
+          .firstOrNull;
+      final resolvedInviteCode = (matchedInviteTeam?.inviteCode != null &&
+              matchedInviteTeam!.inviteCode!.trim().isNotEmpty)
+          ? matchedInviteTeam.inviteCode!.trim()
+          : (widget.teamCode.trim().isNotEmpty &&
+                  widget.teamCode.trim() != widget.teamId?.trim()
+              ? widget.teamCode.trim()
+              : '');
+
       final desktopWorkspaceBody = DesktopGroupWorkspaceView(
         userName: widget.userName,
-        teamName: widget.teamName,
+        teamName: _currentTeamName,
         teamCode: _teamLookupKey,
+        inviteCode: resolvedInviteCode,
         groupMembers: _teamMembers,
         searchQuery: widget.isStandalone
             ? _standaloneSearchQuery
@@ -426,8 +681,13 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
         onEditSchedule: _openEditSchedule,
         onDeleteSchedule: _deleteSchedule,
         onMembersTap: _showTeamMembersModal,
+        onSettingsTap: _hasPermission(TeamPermissionKeys.groupSettings)
+            ? _showGroupSettingsSheet
+            : null,
         isAssignedToCurrentUser: _isAssignedToCurrentUser,
         meetings: _teamTaskRepository.getMeetings(_teamLookupKey),
+        isCurrentUserLeader: _isCurrentUserLeader,
+        onBackToTeamList: widget.onBack,
       );
 
       final drawerMode = _effectiveDrawerMode;
@@ -472,60 +732,65 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
       return _buildStandaloneDesktopShell(context, workspaceWithDrawer);
     }
 
-    final dashboardScrollContent = CustomScrollView(
-      key: const ValueKey('team_dashboard_scroll_view'),
+    final dashboardScrollContent = ImpalGooDropRefresh(
+      onRefresh: () async {
+        await Future.wait([
+          _syncTeamMembers(),
+          _teamTaskRepository.fetchMeetingsFromApi(
+            _teamLookupKey,
+            targetTeamName: _currentTeamName,
+          ),
+          _teamTaskRepository.fetchMilestonesFromApi(_teamLookupKey),
+          _teamTaskRepository.fetchTasksFromApi(_teamLookupKey),
+        ]);
+        if (mounted) setState(() {});
+      },
+      child: HomeParallaxScroll(
+        scrollViewKey: const ValueKey('team_dashboard_scroll_view'),
+      parallaxLayerKey: const ValueKey('team_dashboard_schedule_parallax_layer'),
+      foregroundSheetKey: const ValueKey('team_dashboard_foreground_sheet'),
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
-          sliver: SliverList(
-            delegate: SliverChildListDelegate([
-              TeamDashboardHeader(
-                userName: widget.userName,
-                teamName: widget.teamName,
-                teamCode: widget.teamCode,
-                memberColors: _teamMembers.length > 1
+      header: TeamDashboardHeader(
+        userName: widget.userName,
+        teamName: _currentTeamName,
+        teamCode: widget.teamCode,
+        members: _teamMembers,
+        memberColors: _teamMembers.length > 1
+            ? _teamMembers.map((m) => m.avatarColor).toList()
+            : (widget.memberColors.length > 1
+                ? widget.memberColors
+                : (_teamMembers.isNotEmpty
                     ? _teamMembers.map((m) => m.avatarColor).toList()
-                    : (widget.memberColors.length > 1
-                        ? widget.memberColors
-                        : (_teamMembers.isNotEmpty
-                            ? _teamMembers.map((m) => m.avatarColor).toList()
-                            : widget.memberColors)),
-                showBackButton: Navigator.of(context).canPop() || widget.onBack != null,
-                onBack: widget.onBack,
-                onMembersTap: _showTeamMembersModal,
-              ),
-              const SizedBox(height: 12),
-              _buildMobileTeamRubricSyncBanner(context),
-              const SizedBox(height: 16),
-              TeamScheduleSection(
-                isDashboard: true,
-                teamName: widget.teamName,
-                teamCode: _teamLookupKey,
-                meetings: _teamTaskRepository.getMeetings(_teamLookupKey),
-                onActionTap: _openCreateMeeting,
-                onEditSchedule: _openEditSchedule,
-                onDeleteSchedule: _deleteSchedule,
-              ),
-              const SizedBox(height: 16),
-              TeamMilestonesSection(
-                milestones: _teamTaskRepository.getMilestones(_teamLookupKey),
-                allTasks: _teamTaskRepository.getTasks(_teamLookupKey),
-                selectedMilestoneId: _selectedMilestoneId,
-                onMilestoneSelected: _toggleMilestoneSelection,
-                onAddMilestone: _openCreateMilestone,
-                onEditMilestone: _openEditMilestone,
-                onDeleteMilestone: _deleteMilestone,
-                scrollController: _milestonesScrollController,
-                firstActiveMilestoneKey: _firstActiveMilestoneKey,
-              ),
-              const SizedBox(height: 16),
-              _buildTeamTaskSection(),
-            ]),
+                    : widget.memberColors)),
+        showBackButton: Navigator.of(context).canPop() || widget.onBack != null,
+        onBack: widget.onBack,
+        onMembersTap: _showTeamMembersModal,
+        onGroupTap: _hasPermission(TeamPermissionKeys.groupSettings)
+            ? _showGroupSettingsSheet
+            : null,
+      ),
+      scheduleSection: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildMobileTeamRubricSyncBanner(context),
+          TeamScheduleSection(
+            isDashboard: true,
+            horizontalPadding: 20.0,
+            teamName: widget.teamName,
+            teamCode: _teamLookupKey,
+            meetings: _teamTaskRepository.getMeetings(_teamLookupKey),
+            dashboardTrailing: _buildTeamCodeBadge(context),
+            onActionTap: _openCreateMeeting,
+            onEditSchedule: _openEditSchedule,
+            onDeleteSchedule: _deleteSchedule,
+            onToggleAlert: _toggleScheduleAlert,
           ),
-        ),
-      ],
+        ],
+      ),
+      ongoingSlivers: _buildOngoingSlivers(context),
+    ),
     );
 
     // If embedded inside HomePage shell, return scroll content directly
@@ -543,7 +808,11 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
           bottom: 0,
           child: ImpalBottomNavBar(
             currentTab: _currentTab,
+            userName: widget.userName,
             onTabSelected: _onTabSelected,
+            onTeamDashboardAddTaskTap: _openCreateTaskPage,
+            onTeamDashboardCreateMeetingTap: _openCreateMeeting,
+            onTeamDashboardCreateMilestoneTap: _openCreateMilestone,
           ),
         ),
       ],
@@ -650,14 +919,7 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
             ),
             onPressed: () async {
               Navigator.pop(ctx);
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.setBool('is_logged_in', false);
-              await prefs.remove('auth_token');
-              await prefs.remove('jwt_token');
-              await prefs.remove('auth_user');
-              TeamRepository().clear();
-              TaskRepository().clear();
-              TeamTaskRepository().clear();
+              await SessionLogoutService.logout();
               if (mounted) {
                 Navigator.pushReplacement(
                   context,
@@ -701,14 +963,14 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
                 switch (destination) {
                   case DesktopNavDestination.dashboard:
                     _navigateStandaloneToTab(0);
-                  case DesktopNavDestination.tasks:
-                    _navigateStandaloneToTab(1);
                   case DesktopNavDestination.teamMembers:
                     _navigateStandaloneToTab(2);
                   case DesktopNavDestination.schedule:
                     _navigateStandaloneToTab(3);
                   case DesktopNavDestination.smartPriority:
                     _navigateStandaloneToTab(5);
+                  case DesktopNavDestination.notifications:
+                    _navigateStandaloneToTab(6);
                 }
               },
               userName: widget.userName,
@@ -723,7 +985,7 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
                   DesktopTopHeader(
                     breadcrumbParent: 'Team Members',
                     onBreadcrumbParentTap: () => _navigateStandaloneToTab(2),
-                    title: widget.teamName,
+                    title: _currentTeamName,
                     subtitle:
                         'Implementasi & Pengujian Perangkat Lunak • SIF-45-02',
                     searchQuery: _standaloneSearchQuery,
@@ -753,335 +1015,147 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   void _showTeamMembersModal() {
-    List<TeamMemberModel> currentModalMembers = _teamMembers.isNotEmpty
+    final currentModalMembers = _teamMembers.isNotEmpty
         ? _teamMembers
         : TeamRepository().getCachedMembers(
             _teamLookupKey,
             fallbackUserName: widget.userName,
           );
 
-    List<Map<String, dynamic>> mapMembers(List<TeamMemberModel> rawList) {
-      if (rawList.isNotEmpty) {
-        return rawList.map((m) => {
-          'name': m.name,
-          'role': m.role.toLowerCase() == 'leader'
-              ? 'Team Leader'
-              : (m.role.isNotEmpty ? m.role : 'Member'),
-          'color': m.avatarColor,
-          'email': m.email.isNotEmpty
-              ? m.email
-              : '${m.name.toLowerCase().replaceAll(' ', '.')}@student.telkomuniversity.ac.id',
-        }).toList();
-      }
-      return [
-        {
-          'name': widget.userName.isNotEmpty ? widget.userName : 'You',
-          'role': 'Team Leader',
-          'color': const Color(0xFFF3A683),
-          'email':
-              '${widget.userName.toLowerCase().replaceAll(' ', '.')}@student.telkomuniversity.ac.id',
-        },
-      ];
-    }
+    TeamMembersSheet.show(
+      context,
+      teamLookupKey: _teamLookupKey,
+      currentUserName: widget.userName,
+      initialMembers: currentModalMembers,
+      onMembersChanged: (updated) {
+        if (!mounted) return;
+        setState(() => _teamMembers = updated);
+      },
+      onGroupLeft: () {
+        if (!mounted) return;
+        if (widget.onBack != null) {
+          widget.onBack!();
+        } else if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      },
+    );
+  }
 
-    Widget buildMemberList(List<Map<String, dynamic>> members) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final m in members) ...[
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: const Color(0xFF323846),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF3B4150), width: 0.5),
-              ),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 18,
-                    backgroundColor: m['color'] as Color,
-                    child: Text(
-                      (m['name'] as String).substring(0, 1).toUpperCase(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          m['name'] as String,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          m['email'] as String,
-                          style: const TextStyle(
-                            color: Color(0xFF8E95A5),
-                            fontSize: 11,
-                            fontFamily: 'Inter',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: (m['role'] as String).contains('Leader')
-                          ? const Color(0xFFFF7D65).withValues(alpha: 0.15)
-                          : const Color(0xFF5B93FF).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      m['role'] as String,
-                      style: TextStyle(
-                        color: (m['role'] as String).contains('Leader')
-                            ? const Color(0xFFFF7D65)
-                            : const Color(0xFF5B93FF),
-                        fontSize: 10,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
+  Future<void> _copyTeamCode(BuildContext context) async {
+    HapticFeedback.lightImpact();
+    PopUpPemberitahuan.codeCopied(context, code: widget.teamCode);
+    try {
+      await Clipboard.setData(ClipboardData(text: widget.teamCode));
+    } catch (_) {}
+  }
+
+  Widget _buildTeamCodeBadge(BuildContext context) {
+    return GestureDetector(
+      key: const ValueKey('team_dashboard_copy_code_button'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _copyTeamCode(context),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: AppColors.bgPrimary,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: AppColors.primary,
+            width: 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.copy_rounded,
+              color: AppColors.primary,
+              size: 12,
+            ),
+            const SizedBox(width: 5),
+            Text(
+              widget.teamCode,
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 11.5,
+                fontFamily: 'Inter',
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.4,
               ),
             ),
           ],
-        ],
-      );
-    }
-
-    void triggerFetch(void Function(void Function()) setModalState) {
-      TeamRepository()
-          .fetchGroupMembers(_teamLookupKey, fallbackUserName: widget.userName)
-          .then((fresh) {
-        if (fresh.isNotEmpty) {
-          if (mounted) {
-            setState(() => _teamMembers = fresh);
-          }
-          setModalState(() {
-            currentModalMembers = fresh;
-          });
-        }
-      });
-    }
-
-    if (currentModalMembers.length <= 1) {
-      TeamRepository()
-          .fetchGroupMembers(_teamLookupKey, fallbackUserName: widget.userName)
-          .then((fresh) {
-        if (mounted && fresh.isNotEmpty) {
-          setState(() => _teamMembers = fresh);
-        }
-      });
-    }
-
-    if (context.isDesktop) {
-      showDialog<void>(
-        context: context,
-        builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setModalState) {
-            if (currentModalMembers.length <= 1) {
-              triggerFetch(setModalState);
-            }
-            final members = mapMembers(currentModalMembers);
-            return Dialog(
-              key: const ValueKey('desktop_team_members_dialog'),
-              backgroundColor: AppColors.bgDialog,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-                side: const BorderSide(color: AppColors.borderSubtle, width: 1),
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460, maxHeight: 580),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Team Members (${members.length})',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontFamily: 'Inter',
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                          IconButton(
-                            key: const ValueKey('desktop_team_members_close_btn'),
-                            icon: const Icon(
-                              Icons.close_rounded,
-                              color: Colors.white70,
-                              size: 20,
-                            ),
-                            onPressed: () => Navigator.of(ctx).pop(),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      Flexible(
-                        child: SingleChildScrollView(child: buildMemberList(members)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
         ),
-      );
-      return;
-    }
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          if (currentModalMembers.length <= 1) {
-            triggerFetch(setModalState);
-          }
-          final members = mapMembers(currentModalMembers);
-          return Container(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-            decoration: const BoxDecoration(
-              color: Color(0xFF282D37),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF434A59),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Team Members (${members.length})',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
-                      onPressed: () => Navigator.of(ctx).pop(),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                buildMemberList(members),
-              ],
-            ),
-          );
-        },
       ),
     );
   }
 
   Widget _buildMobileTeamRubricSyncBanner(BuildContext context) {
+    if (!_isCurrentUserLeader) {
+      return const SizedBox.shrink();
+    }
     return ListenableBuilder(
       listenable: CourseRubricRepository(),
       builder: (context, _) {
         final linked = CourseRubricRepository().getLinkedRubricForTeam(
-          teamId: widget.teamCode,
+          teamId: _teamLookupKey,
           teamName: widget.teamName,
         );
-        final isLinked = linked != null;
+        if (linked != null) {
+          return const SizedBox.shrink();
+        }
 
-        return Material(
-          color: isLinked
-              ? const Color(0xFF4A90E2).withValues(alpha: 0.12)
-              : const Color(0xFF323846),
-          borderRadius: BorderRadius.circular(12),
-          child: InkWell(
-            key: const ValueKey('mobile_team_sync_rubric_btn'),
-            onTap: () => AssignRubricToTeamDialog.showForTeam(
-              context,
-              teamId: widget.teamCode,
-              teamName: widget.teamName,
-            ),
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+          child: Material(
+            color: const Color(0xFF323846),
             borderRadius: BorderRadius.circular(12),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: isLinked
-                      ? const Color(0xFF4A90E2).withValues(alpha: 0.45)
-                      : const Color(0xFF3B4150),
-                ),
+            child: InkWell(
+              key: const ValueKey('mobile_team_sync_rubric_btn'),
+              onTap: () => AssignRubricToTeamDialog.showForTeam(
+                context,
+                teamId: _teamLookupKey,
+                teamName: widget.teamName,
               ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.grading_rounded,
-                    size: 18,
-                    color: isLinked
-                        ? const Color(0xFF60A5FA)
-                        : AppColors.primaryAccent,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      isLinked
-                          ? 'Rubric: ${linked.course.courseCode.isNotEmpty ? linked.course.courseCode : linked.course.courseName} • ${linked.component.name} (${linked.component.weightPercent}%)'
-                          : 'Link Course Grading Rubric',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: isLinked ? const Color(0xFF93C5FD) : Colors.white,
-                        fontSize: 12,
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w600,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF3B4150)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.grading_rounded,
+                      size: 18,
+                      color: AppColors.primaryAccent,
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Link Course Grading Rubric',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    isLinked ? 'Sync' : 'Assign',
-                    style: const TextStyle(
-                      color: AppColors.primaryAccent,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
+                    SizedBox(width: 8),
+                    Text(
+                      'Assign',
+                      style: TextStyle(
+                        color: AppColors.primaryAccent,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -1091,39 +1165,48 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
   }
 
   Widget _buildAssigneeFilterChip(String label, bool isSelected, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFFF7D65) : const Color(0xFF323846),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: isSelected ? const Color(0xFFFF7D65) : const Color(0xFF3B4150),
-            width: 1,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? AppColors.primary.withValues(alpha: 0.16)
+                : AppColors.bgCard,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: isSelected ? AppColors.primary : AppColors.borderSubtle,
+              width: 1,
+            ),
           ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: isSelected ? Colors.white : const Color(0xFF8E95A5),
-            fontSize: 11,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w600,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: isSelected ? AppColors.primaryAccent : AppColors.textMuted,
+              fontSize: context.rFont(12, min: 11, max: 13),
+              fontFamily: 'Inter',
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
       ),
     );
   }
 
-  void _handleTaskToggleCompletion(TeamTaskModel task) {
+  void _handleTaskToggleCompletion(
+    TeamTaskModel task, {
+    bool suppressSingleCompletionPopup = false,
+  }) {
     HapticFeedback.lightImpact();
     final willComplete = !task.isDone;
     _teamTaskRepository.toggleTaskCompletion(
       teamCode: _teamLookupKey,
       taskId: task.id,
     );
+    if (!mounted) return;
     if (willComplete) {
       final allDone =
           _teamTaskRepository.areAllTasksCompleted(_teamLookupKey);
@@ -1136,7 +1219,7 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
           icon: Icons.celebration_rounded,
           iconBgColor: const Color(0xFF10B981),
         );
-      } else {
+      } else if (!suppressSingleCompletionPopup) {
         PopUpPemberitahuan.taskCompleted(context, taskName: task.title);
       }
     } else {
@@ -1144,7 +1227,7 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
     }
   }
 
-  Widget _buildTeamTaskSection() {
+  List<Widget> _buildOngoingSlivers(BuildContext context) {
     final allTasks = _teamTaskRepository.getTasks(_teamLookupKey);
     final milestones = _teamTaskRepository.getMilestones(_teamLookupKey);
 
@@ -1156,79 +1239,144 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
         ? selectedMilestone.getMemberTasks(allTasks)
         : allTasks;
 
-    final filtered = _assignedToMeOnly
+    final usedTagLabels = <String>{
+      for (final t in targetTasks)
+        for (final tag in t.tags)
+          if (tag.label.trim().isNotEmpty) tag.label.trim().toLowerCase(),
+    };
+
+    var filtered = _assignedToMeOnly
         ? targetTasks.where(_isAssignedToCurrentUser).toList()
         : targetTasks;
+
+    if (_selectedTags.isNotEmpty) {
+      final selectedLower =
+          _selectedTags.map((e) => e.trim().toLowerCase()).toSet();
+      filtered = filtered
+          .where(
+            (t) => t.tags.any(
+              (tag) => selectedLower.contains(tag.label.trim().toLowerCase()),
+            ),
+          )
+          .toList();
+    }
+
+    if (_taskSearchQuery.trim().isNotEmpty) {
+      filtered = filtered
+          .where(
+            (t) => IconExpandSearchToolbar.matchesQuery(
+              query: _taskSearchQuery,
+              title: t.title,
+              leadingField: t.assignedTo,
+              prefixTags: t.tags.map((tag) => tag.label).toList(),
+              substringFields: [t.description ?? ''],
+            ),
+          )
+          .toList();
+    }
 
     final completed = filtered.where((t) => t.isDone).toList();
     final active = filtered.where((t) => !t.isDone).toList();
     active.sort(TeamTaskModel.compareTeamTaskDeadlines);
-    final displayedTasks = [...completed, ...active];
     final firstActiveId = active.map((t) => t.id).firstOrNull;
+    final hasTagFilter = _selectedTags.isNotEmpty;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          crossAxisAlignment: CrossAxisAlignment.center,
+    return [
+      SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Expanded(
-              child: Text(
-                'Team Task',
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontFamily: 'Inter',
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.04,
-                ),
-              ),
+            TeamMilestonesSection(
+              milestones: milestones,
+              allTasks: allTasks,
+              selectedMilestoneId: _selectedMilestoneId,
+              onMilestoneSelected: _toggleMilestoneSelection,
+              onAddMilestone: _openCreateMilestone,
+              onEditMilestone: _openEditMilestone,
+              onDeleteMilestone: _deleteMilestone,
+              scrollController: _milestonesScrollController,
+              firstActiveMilestoneKey: _firstActiveMilestoneKey,
             ),
-            const SizedBox(width: 8),
-            GestureDetector(
-              key: const ValueKey('dashboard_create_task_button'),
-              onTap: _openCreateTaskPage,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFA6144),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: const Text(
-                  '+ Create Task',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 9.5,
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w700,
+            const SizedBox(height: 16),
+            LayoutBuilder(
+              builder: (context, constraints) => IconExpandSearchToolbar(
+                maxWidth: constraints.maxWidth,
+                height: 36,
+                collapsedSize: 36,
+                expandedHeight: 40,
+                isExpanded: _isTaskSearchExpanded,
+                focusNode: _taskSearchFocusNode,
+                controller: _taskSearchController,
+                hintText: 'Search team tasks...',
+                expandButtonKey: const ValueKey('team_task_search_expand_btn'),
+                expandedBoxKey:
+                    const ValueKey('team_task_toolbar_search_expanded'),
+                textFieldKey: const ValueKey('team_task_search_bar'),
+                clearButtonKey: const ValueKey('team_task_search_clear_btn'),
+                collapseButtonKey:
+                    const ValueKey('team_task_search_collapse_btn'),
+                onExpand: () => setState(() => _isTaskSearchExpanded = true),
+                onCollapse: () {
+                  _taskSearchFocusNode.unfocus();
+                  _taskSearchController.clear();
+                  setState(() {
+                    _taskSearchQuery = '';
+                    _isTaskSearchExpanded = false;
+                  });
+                },
+                onQueryChanged: (q) => setState(() => _taskSearchQuery = q),
+                leadingToolbar: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 26),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Team Task',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textWhite,
+                        fontSize: context.rFont(18, min: 16, max: 20),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        height: 1.25,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
+            const SizedBox(height: 10),
+            TagFilterStrip(
+              selectedTags: _selectedTags,
+              onSelectedTagsChanged: (tags) {
+                setState(() => _selectedTags = tags);
+              },
+              scrollable: true,
+              visibleTagLabels: usedTagLabels,
+              leadingChips: [
+                _buildAssigneeFilterChip(
+                  'All',
+                  !_assignedToMeOnly && !hasTagFilter,
+                  () => setState(() {
+                    _assignedToMeOnly = false;
+                    _selectedTags = [];
+                  }),
+                ),
+                _buildAssigneeFilterChip(
+                  'Assigned to me',
+                  _assignedToMeOnly,
+                  () => setState(() => _assignedToMeOnly = !_assignedToMeOnly),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
           ],
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            _buildAssigneeFilterChip(
-              'All Tasks',
-              !_assignedToMeOnly,
-              () => setState(() => _assignedToMeOnly = false),
-            ),
-            const SizedBox(width: 8),
-            _buildAssigneeFilterChip(
-              'Assigned to Me',
-              _assignedToMeOnly,
-              () => setState(() => _assignedToMeOnly = true),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (displayedTasks.isEmpty)
-          Container(
+      ),
+      if (active.isEmpty && completed.isEmpty)
+        SliverToBoxAdapter(
+          child: Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
             decoration: BoxDecoration(
@@ -1237,13 +1385,15 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
             ),
             child: Center(
               child: Text(
-                selectedMilestone != null
-                    ? (_assignedToMeOnly
-                        ? 'No tasks assigned to you in "${selectedMilestone.title}".'
-                        : 'No tasks added to "${selectedMilestone.title}" yet.')
-                    : (_assignedToMeOnly
-                        ? 'No tasks assigned to you in this team.'
-                        : 'No team tasks found in this dashboard.'),
+                _taskSearchQuery.trim().isNotEmpty
+                    ? 'No team tasks match "$_taskSearchQuery".'
+                    : selectedMilestone != null
+                        ? (_assignedToMeOnly
+                            ? 'No tasks assigned to you in "${selectedMilestone.title}".'
+                            : 'No tasks added to "${selectedMilestone.title}" yet.')
+                        : (_assignedToMeOnly
+                            ? 'No tasks assigned to you in this team.'
+                            : 'No team tasks found in this dashboard.'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: Color(0xFF8E95A5),
@@ -1252,23 +1402,177 @@ class _DashboardTeamPageState extends State<DashboardTeamPage> {
                 ),
               ),
             ),
+          ),
+        )
+      else ...[
+        if (active.isNotEmpty)
+          SliverList.builder(
+            itemCount: active.length,
+            itemBuilder: (context, i) => RepaintBoundary(
+              child: Padding(
+                padding: EdgeInsets.only(bottom: i < active.length - 1 ? 10 : 0),
+                child: TeamTaskCard(
+                  key: ValueKey('team_task_${active[i].id}'),
+                  task: active[i],
+                  isAssignedToCurrentUser: _isAssignedToCurrentUser(active[i]),
+                  enablePeekHint: active[i].id == firstActiveId,
+                  onTap: _hasPermission(TeamPermissionKeys.tasksEdit)
+                      ? () => _openEditTaskPage(active[i])
+                      : null,
+                  onEdit: _hasPermission(TeamPermissionKeys.tasksEdit)
+                      ? () => _openEditTaskPage(active[i])
+                      : null,
+                  onToggleCompletion: () => _handleTaskToggleCompletion(
+                    active[i],
+                    suppressSingleCompletionPopup: true,
+                  ),
+                ),
+              ),
+            ),
           )
         else
-          for (int i = 0; i < displayedTasks.length; i++) ...[
-            TeamTaskCard(
-              key: displayedTasks[i].id == firstActiveId
-                  ? _firstActiveTeamTaskKey
-                  : ValueKey('team_task_${displayedTasks[i].id}'),
-              task: displayedTasks[i],
-              isAssignedToCurrentUser:
-                  _isAssignedToCurrentUser(displayedTasks[i]),
-              onTap: () => _openEditTaskPage(displayedTasks[i]),
-              onEdit: () => _openEditTaskPage(displayedTasks[i]),
-              onToggleCompletion: () =>
-                  _handleTaskToggleCompletion(displayedTasks[i]),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Center(
+                child: Text(
+                  'All active tasks in this view are completed.',
+                  style: TextStyle(
+                    color: AppColors.textMuted,
+                    fontSize: context.rFont(12.5, min: 11, max: 14),
+                    fontFamily: 'Inter',
+                  ),
+                ),
+              ),
             ),
-            if (i < displayedTasks.length - 1) const SizedBox(height: 10),
-          ],
+          ),
+        if (completed.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: _buildCompletedTeamTasksSection(context, completed),
+            ),
+          ),
+      ],
+      const SliverToBoxAdapter(child: SizedBox(height: 116)),
+    ];
+  }
+
+  Widget _buildCompletedTeamTasksSection(
+    BuildContext context,
+    List<TeamTaskModel> completedTasks,
+  ) {
+    final disableMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Divider(
+          height: 1,
+          thickness: 0.75,
+          color: AppColors.borderSubtle.withValues(alpha: 0.6),
+        ),
+        Semantics(
+          button: true,
+          expanded: _isCompletedExpanded,
+          label: 'Completed (${completedTasks.length})',
+          child: InkWell(
+            key: const ValueKey('team_task_completed_section_toggle'),
+            onTap: () =>
+                setState(() => _isCompletedExpanded = !_isCompletedExpanded),
+            borderRadius: BorderRadius.circular(8),
+            splashColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: context.rSpacing(4),
+                  vertical: context.rSpacing(10),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 16,
+                      color: _isCompletedExpanded
+                          ? AppColors.statusCompleted
+                          : AppColors.textMuted,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Completed (${completedTasks.length})',
+                        style: TextStyle(
+                          color: _isCompletedExpanded
+                              ? AppColors.textBody
+                              : AppColors.textMuted,
+                          fontSize: context.rFont(12.5, min: 11.5, max: 14),
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    AnimatedRotation(
+                      turns: _isCompletedExpanded ? 0.5 : 0.0,
+                      duration: disableMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 260),
+                      curve: const Cubic(0.2, 0.9, 0.3, 1.0),
+                      child: const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 20,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: disableMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 260),
+          curve: const Cubic(0.2, 0.9, 0.3, 1.0),
+          alignment: Alignment.topCenter,
+          child: _isCompletedExpanded
+              ? Padding(
+                  key: const ValueKey('team_task_completed_section_list'),
+                  padding: EdgeInsets.only(top: context.rSpacing(10)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (int i = 0; i < completedTasks.length; i++) ...[
+                        TeamTaskCard(
+                          key: ValueKey('team_task_${completedTasks[i].id}'),
+                          task: completedTasks[i],
+                          isAssignedToCurrentUser:
+                              _isAssignedToCurrentUser(completedTasks[i]),
+                          enablePeekHint: false,
+                          onTap: _hasPermission(TeamPermissionKeys.tasksEdit)
+                              ? () => _openEditTaskPage(completedTasks[i])
+                              : null,
+                          onEdit: _hasPermission(TeamPermissionKeys.tasksEdit)
+                              ? () => _openEditTaskPage(completedTasks[i])
+                              : null,
+                          onToggleCompletion: () =>
+                              _handleTaskToggleCompletion(
+                            completedTasks[i],
+                            suppressSingleCompletionPopup: true,
+                          ),
+                        ),
+                        if (i < completedTasks.length - 1)
+                          const SizedBox(height: 10),
+                      ],
+                    ],
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
       ],
     );
   }

@@ -43,7 +43,9 @@ class CategoryItem {
 class TaskItem {
   final String id;
   final String title;
+  final String? teamName;
   final String? subtitle;
+  final TaskPriorityLevel? priority;
   final String dueBadge;
   final Color dueColor;
   final Color dueTextColor;
@@ -63,13 +65,14 @@ class TaskItem {
   final bool isCompleted;
   final bool isAlertEnabled;
   final DateTime? deadlineDate;
-  final String? teamName;
   final String? teamId;
 
   const TaskItem({
     this.id = '',
     required this.title,
+    this.teamName,
     this.subtitle,
+    this.priority,
     required this.dueBadge,
     required this.dueColor,
     required this.dueTextColor,
@@ -93,7 +96,6 @@ class TaskItem {
     this.isCompleted = false,
     this.isAlertEnabled = true,
     this.deadlineDate,
-    this.teamName,
     this.teamId,
   });
 
@@ -118,10 +120,31 @@ class TaskItem {
       }) ||
       groupMembers.length > 1;
 
+  TaskPriorityLevel get effectivePriority =>
+      priority ??
+      (isUrgent ? TaskPriorityLevel.high : TaskPriorityLevel.medium);
+
+  String get effectiveTeamName {
+    if (teamName != null && teamName!.trim().isNotEmpty) {
+      return teamName!.trim();
+    }
+    if (course.contains('•')) {
+      final left = course.split('•').first.trim();
+      if (left.isNotEmpty &&
+          !left.toUpperCase().contains('-') &&
+          left.toLowerCase() != 'ssif') {
+        return left;
+      }
+    }
+    return 'Kelompok IMPAL';
+  }
+
   TaskItem copyWith({
     String? id,
     String? title,
+    String? teamName,
     String? subtitle,
+    TaskPriorityLevel? priority,
     String? dueBadge,
     Color? dueColor,
     Color? dueTextColor,
@@ -141,13 +164,14 @@ class TaskItem {
     bool? isCompleted,
     bool? isAlertEnabled,
     DateTime? deadlineDate,
-    String? teamName,
     String? teamId,
   }) {
     return TaskItem(
       id: id ?? this.id,
       title: title ?? this.title,
+      teamName: teamName ?? this.teamName,
       subtitle: subtitle ?? this.subtitle,
+      priority: priority ?? this.priority,
       dueBadge: dueBadge ?? this.dueBadge,
       dueColor: dueColor ?? this.dueColor,
       dueTextColor: dueTextColor ?? this.dueTextColor,
@@ -167,7 +191,6 @@ class TaskItem {
       isCompleted: isCompleted ?? this.isCompleted,
       isAlertEnabled: isAlertEnabled ?? this.isAlertEnabled,
       deadlineDate: deadlineDate ?? this.deadlineDate,
-      teamName: teamName ?? this.teamName,
       teamId: teamId ?? this.teamId,
     );
   }
@@ -176,9 +199,9 @@ class TaskItem {
     return TaskItemModel(
       id: id.isNotEmpty ? id : 'task_${title.hashCode}',
       title: title,
-      subtitle: subtitle,
       teamName: teamName,
-      priority: isUrgent ? TaskPriorityLevel.high : TaskPriorityLevel.medium,
+      subtitle: subtitle,
+      priority: effectivePriority,
       durationBadge: dueBadge,
       durationBadgeColor: dueColor,
       durationTextColor: dueTextColor,
@@ -207,7 +230,9 @@ class TaskItem {
     return TaskItem(
       id: model.id,
       title: model.title,
+      teamName: model.teamName,
       subtitle: model.subtitle,
+      priority: model.priority,
       dueBadge: model.durationBadge,
       dueColor: model.durationBadgeColor,
       dueTextColor: model.durationTextColor,
@@ -227,7 +252,6 @@ class TaskItem {
       isCompleted: model.isCompleted,
       isAlertEnabled: model.isAlertEnabled,
       deadlineDate: model.deadlineDate,
-      teamName: model.teamName,
       teamId: teamIdFromId,
     );
   }

@@ -3,6 +3,7 @@ import 'package:shelf/shelf.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../config/db.dart';
+import '../../models/kelompok/group_repository.dart';
 
 /// Controller untuk mengelola Kelompok (Groups), Anggota Tim, Rapat, dan Tugas Kelompok.
 ///
@@ -219,6 +220,94 @@ class GroupController {
   }
 
   // ─── 3. GABUNG KELOMPOK DENGAN KODE (JOIN TEAM) ────────────────────────────
+  // GET /api/groups/lookup?code=<invite_code>
+  static Future<Response> lookupGroup(Request req) async {
+    try {
+      final idUser = _getUserId(req);
+      if (idUser == null) {
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: {'Content-Type': 'application/json'},
+        );
+      }
+
+      final code = (req.url.queryParameters['code'] ??
+              req.url.queryParameters['invite_code'] ??
+              req.url.queryParameters['inviteCode'])
+          ?.trim()
+          .toUpperCase();
+
+      if (code == null || code.isEmpty) {
+        return Response(
+          400,
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Invite code is required',
+          }),
+          headers: {'Content-Type': 'application/json'},
+        );
+      }
+
+      final groupQuery = await Database.query(
+        'SELECT id_group, group_name, description, invite_code FROM "groups" WHERE UPPER(invite_code) = @code LIMIT 1',
+        {'code': code},
+      );
+
+      if (groupQuery.rows.isEmpty) {
+        return Response(
+          404,
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Invalid team invite code. Team not found.',
+          }),
+          headers: {'Content-Type': 'application/json'},
+        );
+      }
+
+      final groupRow = groupQuery.rows.first.assoc();
+      final idGroup = groupRow['id_group'].toString();
+
+      final countQuery = await Database.query(
+        'SELECT COUNT(*)::int AS member_count FROM group_member WHERE id_group = @idGroup',
+        {'idGroup': idGroup},
+      );
+      final memberCount = countQuery.rows.isNotEmpty
+          ? int.tryParse(countQuery.rows.first.assoc()['member_count'].toString()) ?? 0
+          : 0;
+
+      final memberQuery = await Database.query(
+        'SELECT 1 FROM group_member WHERE id_group = @idGroup AND id_user::text = @idUser LIMIT 1',
+        {'idGroup': idGroup, 'idUser': idUser},
+      );
+      final alreadyJoined = memberQuery.rows.isNotEmpty;
+
+      return Response.ok(
+        jsonEncode({
+          'status': 'success',
+          'data': {
+            'id_group': idGroup,
+            'group_name': groupRow['group_name']?.toString() ?? '',
+            'description': groupRow['description']?.toString() ?? '',
+            'invite_code': groupRow['invite_code']?.toString() ?? code,
+            'member_count': memberCount,
+            'already_joined': alreadyJoined,
+          },
+        }),
+        headers: {'Content-Type': 'application/json'},
+      );
+    } catch (e, stack) {
+      print('[GROUPS] lookupGroup error: $e\n$stack');
+      return Response.internalServerError(
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Failed to lookup team.',
+        }),
+        headers: {'Content-Type': 'application/json'},
+      );
+    }
+  }
+
   // POST /api/groups/join
   static Future<Response> joinGroup(Request req) async {
     try {
@@ -560,9 +649,14 @@ class GroupController {
             final rawRole = gmRow['role']?.toString().toUpperCase() ?? 'MEMBER';
             final isGroupLeader = (idLeader != null && uid == idLeader) || rawRole == 'LEADER';
             final rawJoinedAt = gmRow['joined_at'] ?? gmRow['joined_date'];
+            final memberRole = isGroupLeader ? 'LEADER' : 'MEMBER';
             memberList.add({
               'id_member': gmRow['id_member']?.toString() ?? 'mem_$uid',
-              'role': isGroupLeader ? 'LEADER' : 'MEMBER',
+              'role': memberRole,
+              'permissions': GroupRepository.normalizePermissions(
+                gmRow['permissions'],
+                memberRole,
+              ),
               'joined_at': rawJoinedAt is DateTime ? rawJoinedAt.toIso8601String() : rawJoinedAt?.toString(),
               'id_user': uRow?['id_user']?.toString() ?? uid,
               'name': uRow?['name']?.toString() ?? uid,
@@ -744,6 +838,10 @@ class GroupController {
       final description = body['description']?.toString();
       final startTime = body['start_time']?.toString() ?? DateTime.now().toIso8601String();
       final platformLocation = (body['platform_location'] ?? body['location'])?.toString().trim() ?? 'Google Meet';
+      final rawMeetingUrl = (body['meeting_url'] ?? body['meetingUrl'])?.toString().trim();
+      final meetingUrl = (rawMeetingUrl == null || rawMeetingUrl.isEmpty)
+          ? null
+          : (rawMeetingUrl.length > 255 ? rawMeetingUrl.substring(0, 255) : rawMeetingUrl);
 
       if (title == null || title.isEmpty) {
         return Response(400,
@@ -766,7 +864,8 @@ class GroupController {
               meeting_title = @title,
               description = @description,
               start_time = @startTime::timestamp,
-              platform_location = @location
+              platform_location = @location,
+              meeting_url = @meetingUrl
           WHERE id_meeting::text = @idMeeting
         ''', {
           'idMeeting': idMeeting,
@@ -775,11 +874,12 @@ class GroupController {
           'description': description,
           'startTime': startTime,
           'location': platformLocation,
+          'meetingUrl': meetingUrl,
         });
       } else {
         await Database.query('''
-          INSERT INTO meeting_schedule (id_meeting, id_group, meeting_title, description, start_time, platform_location, created_at)
-          VALUES (@idMeeting, @idGroup, @title, @description, @startTime::timestamp, @location, CURRENT_TIMESTAMP)
+          INSERT INTO meeting_schedule (id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, created_at)
+          VALUES (@idMeeting, @idGroup, @title, @description, @startTime::timestamp, @location, @meetingUrl, CURRENT_TIMESTAMP)
         ''', {
           'idMeeting': idMeeting,
           'idGroup': realIdGroup,
@@ -787,6 +887,7 @@ class GroupController {
           'description': description,
           'startTime': startTime,
           'location': platformLocation,
+          'meetingUrl': meetingUrl,
         });
       }
 
@@ -801,6 +902,8 @@ class GroupController {
             'description': description,
             'start_time': startTime,
             'platform_location': platformLocation,
+            'meeting_url': meetingUrl,
+            'meetingUrl': meetingUrl,
           },
         }),
         headers: {'Content-Type': 'application/json'},
@@ -848,15 +951,69 @@ class GroupController {
         updates.add('platform_location = @loc');
         params['loc'] = platformLocation;
       }
+      if (body.containsKey('meeting_url') || body.containsKey('meetingUrl')) {
+        final rawUrl = (body['meeting_url'] ?? body['meetingUrl'])?.toString().trim();
+        if (rawUrl == null || rawUrl.isEmpty) {
+          updates.add('meeting_url = NULL');
+        } else {
+          updates.add('meeting_url = @meetingUrl');
+          params['meetingUrl'] = rawUrl.length > 255 ? rawUrl.substring(0, 255) : rawUrl;
+        }
+      }
 
-      if (updates.isNotEmpty) {
+      if (body.containsKey('is_alert_enabled') ||
+          body.containsKey('isAlertEnabled')) {
+        final rawAlert = body['is_alert_enabled'] ?? body['isAlertEnabled'];
+        final isAlert = rawAlert == true ||
+            rawAlert == 1 ||
+            rawAlert?.toString().toLowerCase() == 'true';
+        final colCheck = await Database.query(
+          "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'meeting_schedule' AND column_name = 'is_alert_enabled' LIMIT 1",
+          {},
+        );
+        if (colCheck.rows.isNotEmpty) {
+          updates.add('is_alert_enabled = @isAlertEnabled');
+          params['isAlertEnabled'] = isAlert;
+        }
+      }
+
+      final existingMeeting = await Database.query(
+        'SELECT id_meeting FROM meeting_schedule WHERE id_meeting::text = @id LIMIT 1',
+        {'id': idMeeting},
+      );
+
+      if (existingMeeting.rows.isNotEmpty) {
+        updates.add('id_group = @idGroup');
         final sql = '''
           UPDATE meeting_schedule
           SET ${updates.join(', ')}
-          WHERE id_meeting::text = @idMeeting AND (id_group::text = @idGroup OR id_group::text = @rawGroup)
+          WHERE id_meeting::text = @idMeeting
         ''';
-        params['rawGroup'] = idGroup;
         await Database.query(sql, params);
+      } else {
+        final rawUrl = (body['meeting_url'] ?? body['meetingUrl'])?.toString().trim();
+        final meetingUrlVal = (rawUrl == null || rawUrl.isEmpty)
+            ? null
+            : (rawUrl.length > 255 ? rawUrl.substring(0, 255) : rawUrl);
+        await Database.query(
+          '''
+          INSERT INTO meeting_schedule (id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, created_at)
+          VALUES (@idMeeting, @idGroup, @title, @description, @startTime::timestamp, @location, @meetingUrl, CURRENT_TIMESTAMP)
+          ''',
+          {
+            'idMeeting': idMeeting,
+            'idGroup': realIdGroup,
+            'title': (title != null && title.isNotEmpty) ? title : 'Team Meeting',
+            'description': description ?? '',
+            'startTime': (startTime != null && startTime.isNotEmpty)
+                ? startTime
+                : DateTime.now().toIso8601String(),
+            'location': (platformLocation != null && platformLocation.isNotEmpty)
+                ? platformLocation
+                : 'Online / Google Meet',
+            'meetingUrl': meetingUrlVal,
+          },
+        );
       }
 
       return Response.ok(
@@ -1178,8 +1335,54 @@ class GroupController {
         updates.add('is_completed = @isCompleted');
         params['isCompleted'] = isCompleted;
       }
+      if (body.containsKey('is_fuzzy_auto') ||
+          body.containsKey('isFuzzyAuto')) {
+        final rawAuto = body['isFuzzyAuto'] ?? body['is_fuzzy_auto'];
+        final isFuzzyAuto =
+            rawAuto == true || rawAuto == 1 || rawAuto == 'true';
+        updates.add('is_fuzzy_auto = @isFuzzyAuto');
+        params['isFuzzyAuto'] = isFuzzyAuto ? 1 : 0;
+      }
+
+      if (body.containsKey('tags') && body['tags'] is List) {
+        final cleanTags = <dynamic>[];
+        for (final item in (body['tags'] as List).take(20)) {
+          if (item is Map) {
+            final label = (item['label'] ?? '').toString().trim();
+            if (label.isEmpty) continue;
+            cleanTags.add({
+              'label': label,
+              if (item['background_color'] != null)
+                'background_color': item['background_color'],
+              if (item['text_color'] != null)
+                'text_color': item['text_color'],
+            });
+          } else {
+            final s = item.toString().trim();
+            if (s.isNotEmpty) cleanTags.add(s);
+          }
+        }
+        updates.add('tags = @tags::jsonb');
+        params['tags'] = jsonEncode(cleanTags);
+      }
 
       updates.add('updated_at = CURRENT_TIMESTAMP');
+
+      if (body.containsKey('is_alert_enabled') ||
+          body.containsKey('isAlertEnabled')) {
+        final rawAlert = body['is_alert_enabled'] ?? body['isAlertEnabled'];
+        final isAlert = rawAlert == true ||
+            rawAlert == 1 ||
+            rawAlert?.toString().toLowerCase() == 'true';
+        final colCheck = await Database.query(
+          "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'meeting_schedule' AND column_name = 'is_alert_enabled' LIMIT 1",
+          {},
+        );
+        if (colCheck.rows.isNotEmpty) {
+          updates.add('is_alert_enabled = @isAlertEnabled');
+          params['isAlertEnabled'] = isAlert;
+        }
+      }
 
       if (updates.isNotEmpty) {
         final sql = '''
@@ -1198,15 +1401,6 @@ class GroupController {
             rethrow;
           }
         }
-      }
-
-      if (body['tags'] is List) {
-        try {
-          await Database.query(
-            'UPDATE group_task SET tags = @tags::jsonb WHERE id_group_task::text = @idTask',
-            {'tags': jsonEncode(body['tags']), 'idTask': idTask},
-          );
-        } catch (_) {}
       }
 
       return Response.ok(
@@ -1457,6 +1651,22 @@ class GroupController {
       if (deadline != null && deadline.isNotEmpty) {
         updates.add('deadline = @deadline::timestamptz');
         params['deadline'] = deadline;
+      }
+
+      if (body.containsKey('is_alert_enabled') ||
+          body.containsKey('isAlertEnabled')) {
+        final rawAlert = body['is_alert_enabled'] ?? body['isAlertEnabled'];
+        final isAlert = rawAlert == true ||
+            rawAlert == 1 ||
+            rawAlert?.toString().toLowerCase() == 'true';
+        final colCheck = await Database.query(
+          "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'meeting_schedule' AND column_name = 'is_alert_enabled' LIMIT 1",
+          {},
+        );
+        if (colCheck.rows.isNotEmpty) {
+          updates.add('is_alert_enabled = @isAlertEnabled');
+          params['isAlertEnabled'] = isAlert;
+        }
       }
 
       if (updates.isNotEmpty) {

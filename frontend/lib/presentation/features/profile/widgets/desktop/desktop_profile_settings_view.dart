@@ -1,24 +1,28 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../../core/services/session_logout_service.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/page_transitions.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/desktop_slide_drawer_pane.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../../auth/login_page.dart';
-import '../../../notifikasi/models/notification_repository.dart';
+import '../../../smart_system/models/course_rubric_repository.dart';
 import '../../../smart_system/smart_priority_page.dart';
 import '../../../task/models/task_repository.dart';
 import '../../../team/models/team_repository.dart';
 import '../../../team/models/team_task_repository.dart';
-import '../../../../../core/services/reminder_notification_service.dart';
 import '../../models/user_profile_model.dart';
+import '../daily_briefing_settings_modal.dart';
+import '../deadline_alert_settings_modal.dart';
+import '../profile_account_integration_group.dart';
+import '../profile_fuzzy_card.dart';
+import '../profile_hero_card.dart';
+import '../profile_settings_group.dart';
+import '../profile_stats_row.dart';
 import 'desktop_alert_settings_modal.dart';
 import 'desktop_daily_briefing_modal.dart';
-import 'desktop_profile_hero_card.dart';
 import 'desktop_profile_modals.dart';
-import 'desktop_profile_right_panel.dart';
 
 enum _DesktopProfileDrawerKind {
   none,
@@ -50,6 +54,10 @@ class DesktopProfileSettingsView extends StatefulWidget {
 class _DesktopProfileSettingsViewState
     extends State<DesktopProfileSettingsView> {
   final UserProfileRepository _repo = UserProfileRepository();
+  final TaskRepository _taskRepo = TaskRepository();
+  final TeamTaskRepository _teamTaskRepo = TeamTaskRepository();
+  final CourseRubricRepository _courseRepo = CourseRubricRepository();
+  String? _currentUserId;
   _DesktopProfileDrawerKind _activeDrawer = _DesktopProfileDrawerKind.none;
   _DesktopProfileDrawerKind _lastDrawer = _DesktopProfileDrawerKind.none;
 
@@ -60,13 +68,67 @@ class _DesktopProfileSettingsViewState
         widget.fallbackUserName!.trim().isNotEmpty) {
       _repo.init(userName: widget.fallbackUserName);
     }
+    _taskRepo.init();
+    _teamTaskRepo.init();
+    _courseRepo.init();
     _repo.addListener(_onRepoChanged);
+    _taskRepo.addListener(_onRepoChanged);
+    _teamTaskRepo.addListener(_onRepoChanged);
+    _courseRepo.addListener(_onRepoChanged);
+    _teamTaskRepo.resolveCurrentUserId().then((id) {
+      if (!mounted || id == null || id.isEmpty) return;
+      setState(() => _currentUserId = id);
+    });
   }
 
   @override
   void dispose() {
     _repo.removeListener(_onRepoChanged);
+    _taskRepo.removeListener(_onRepoChanged);
+    _teamTaskRepo.removeListener(_onRepoChanged);
+    _courseRepo.removeListener(_onRepoChanged);
     super.dispose();
+  }
+
+  UserProfileModel _withLiveStats(UserProfileModel base) {
+    final now = DateTime.now();
+    final visibleTasks = _teamTaskRepo.mergeVisibleTasksForUser(
+      userName: base.fullName,
+      userId: _currentUserId,
+      baseTasks: _taskRepo.tasks,
+      teams: TeamRepository().teams,
+    );
+
+    int doneCount = 0;
+    int pendingCount = 0;
+    int overduePending = 0;
+    for (final t in visibleTasks) {
+      if (t.isCompleted) {
+        doneCount++;
+      } else {
+        pendingCount++;
+        if (t.deadlineDate.isBefore(now)) overduePending++;
+      }
+    }
+
+    final totalEvaluated = doneCount + overduePending;
+    final onTimePercent = totalEvaluated == 0
+        ? (doneCount > 0 ? 100 : 0)
+        : ((doneCount / totalEvaluated) * 100).round().clamp(0, 100);
+
+    final hasLiveTasks = visibleTasks.isNotEmpty;
+    final courses = _courseRepo.courses;
+    final hasLiveCourses = courses.isNotEmpty;
+
+    return base.copyWith(
+      tasksDoneCount: hasLiveTasks ? doneCount : base.tasksDoneCount,
+      tasksPendingCount: hasLiveTasks ? pendingCount : base.tasksPendingCount,
+      courseCount: hasLiveCourses ? courses.length : base.courseCount,
+      sksCount: hasLiveCourses
+          ? courses.fold<int>(0, (sum, c) => sum + c.credits)
+          : base.sksCount,
+      onTimeRatePercent: hasLiveTasks ? onTimePercent : base.onTimeRatePercent,
+    );
   }
 
   void _onRepoChanged() {
@@ -77,13 +139,6 @@ class _DesktopProfileSettingsViewState
     final q = widget.searchQuery.trim().toLowerCase();
     if (q.isEmpty) return true;
     return searchableText.toLowerCase().contains(q);
-  }
-
-  void _openEditProfileModal(UserProfileModel profile) {
-    DesktopEditProfileModal.show(
-      context,
-      profile: profile,
-    );
   }
 
   void _openChangePasswordModal(UserProfileModel profile) {
@@ -118,20 +173,21 @@ class _DesktopProfileSettingsViewState
     UserProfileModel profile,
     AlertCategoryType category,
   ) {
-    switch (category) {
-      case AlertCategoryType.taskDeadline:
-        _toggleDrawer(_DesktopProfileDrawerKind.taskAlerts);
-      case AlertCategoryType.schedule:
-      case AlertCategoryType.classSchedule:
-        _toggleDrawer(_DesktopProfileDrawerKind.scheduleAlerts);
-      case AlertCategoryType.team:
-      case AlertCategoryType.teamMeeting:
-        _toggleDrawer(_DesktopProfileDrawerKind.teamAlerts);
-    }
+    DeadlineAlertSettingsModal.show(
+      context,
+      profile: profile,
+      category: category,
+    );
   }
 
   void _openDailyBriefingModal(UserProfileModel profile) {
-    _toggleDrawer(_DesktopProfileDrawerKind.dailyBriefing);
+    DailyBriefingSettingsModal.show(
+      context,
+      profile: profile,
+      onSaved: () {
+        if (mounted) setState(() {});
+      },
+    );
   }
 
   Widget _buildDrawerPanel(UserProfileModel profile) {
@@ -261,17 +317,7 @@ class _DesktopProfileSettingsViewState
     );
 
     if (confirmed != true || !mounted) return;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('is_logged_in', false);
-    await prefs.remove('auth_token');
-    await prefs.remove('jwt_token');
-    await prefs.remove('auth_user');
-    TeamRepository().clear();
-    TaskRepository().clear();
-    TeamTaskRepository().clear();
-    await UserProfileRepository().resetForLogout();
-    await NotificationRepository.instance.clearForLogout();
-    await ReminderNotificationService().stopAndReset();
+    await SessionLogoutService.logout();
     if (!mounted) return;
     Navigator.of(context).pushAndRemoveUntil(
       AuthFadeRoute(page: const Login()),
@@ -279,15 +325,27 @@ class _DesktopProfileSettingsViewState
     );
   }
 
+  Widget _desktopSectionHeader(BuildContext context, String title) {
+    return Text(
+      title,
+      style: TextStyle(
+        color: AppColors.textWhite,
+        fontSize: context.rFont(14, min: 13, max: 15),
+        fontFamily: 'Inter',
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final profile = _repo.profile;
+    final profile = _withLiveStats(_repo.profile);
 
     final showHero = _matchesQuery(
       'profile hero avatar active student ${profile.fullName} ${profile.email} ${profile.bio} edit profile',
     );
     final showStats = _matchesQuery(
-      'academic stats bento 28 done 5 pending 6 mk 19 sks 94% on-time',
+      'academic stats bento ${profile.tasksDoneCount} done ${profile.tasksPendingCount} pending ${profile.courseCount} mk ${profile.sksCount} sks ${profile.onTimeRatePercent}% on-time',
     );
     final showIntelligent = _matchesQuery(
       'intelligent system fuzzy inference model mamdani min-max centroid defuzzification score explainability xai active',
@@ -349,36 +407,101 @@ class _DesktopProfileSettingsViewState
 
     final leftColumnWidgets = <Widget>[
       if (showHero)
-        DesktopProfileHeroCard(
+        ProfileHeroCard(
           profile: profile,
-          onEditProfileTap: () => _openEditProfileModal(profile),
+          verifiedBadgeKey: const Key('desktop_hero_verified_badge'),
+          bioBoxKey: const Key('desktop_hero_bio_box'),
+          onEditProfileTap: () => DesktopEditProfileModal.show(
+            context,
+            profile: profile,
+          ),
         ),
-      if (showStats) const DesktopAcademicStatsGrid(),
+      if (showStats) ProfileStatsRow(profile: profile),
       if (showIntelligent)
-        DesktopIntelligentSystemCard(
-          profile: profile,
-          onOpenSmartPriorityTap: () => _openSmartPriority(profile),
-          onToggleXai: _handleXaiToggle,
+        ProfileFuzzyCard(
+          sectionHeader:
+              _desktopSectionHeader(context, 'Intelligent System (AI Fuzzy)'),
+          fuzzyRowKey: const Key('desktop_fuzzy_model_row'),
+          xaiRowKey: const Key('desktop_xai_row'),
+          xaiSwitchKey: const Key('desktop_xai_switch'),
+          isScoreExplainabilityActive: profile.scoreExplainabilityEnabled,
+          onFuzzyModelTap: () => _openSmartPriority(profile),
+          onToggleScoreExplainability: _handleXaiToggle,
         ),
     ];
 
     final rightPanelWidgets = <Widget>[
       if (showReminders)
-        DesktopRemindersScheduleCard(
+        ProfileSettingsGroup(
           profile: profile,
+          sectionHeader:
+              _desktopSectionHeader(context, 'Reminders & Schedule'),
+          taskRowKey: const Key('desktop_alert_row_task'),
+          taskSwitchKey: const Key('desktop_alert_switch_task'),
+          scheduleRowKey: const Key('desktop_alert_row_schedule'),
+          scheduleSwitchKey: const Key('desktop_alert_switch_schedule'),
+          teamRowKey: const Key('desktop_alert_row_team'),
+          teamSwitchKey: const Key('desktop_alert_switch_team'),
+          briefingRowKey: const Key('desktop_daily_briefing_row'),
+          briefingSwitchKey: const Key('desktop_daily_briefing_switch'),
           onOpenCategoryModal: (category) =>
               _openCategoryAlertModal(profile, category),
-          onToggleCategory: (category, value) =>
-              _repo.toggleCategoryAlert(category, value),
           onOpenDailyBriefingModal: () => _openDailyBriefingModal(profile),
-          onToggleDailyBriefing: _repo.toggleDailyBriefing,
         ),
       if (showAccount)
-        DesktopAccountSecurityCard(
-          profile: profile,
-          onChangePasswordTap: () => _openChangePasswordModal(profile),
-          onTermsPrivacyTap: _openTermsModal,
-          onLogoutTap: _showLogoutDialog,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ProfileAccountIntegrationGroup(
+              email: profile.email,
+              sectionHeader:
+                  _desktopSectionHeader(context, 'Account & Integration'),
+              changePasswordKey:
+                  const Key('desktop_open_change_password_button'),
+              termsPrivacyKey: const Key('desktop_open_terms_button'),
+              onChangePassword: () => _openChangePasswordModal(profile),
+              onTermsPrivacy: _openTermsModal,
+            ),
+            SizedBox(height: context.rSpacing(16)),
+            SizedBox(
+              width: double.infinity,
+              height: 46,
+              child: OutlinedButton.icon(
+                key: const Key('desktop_profile_logout_button'),
+                onPressed: _showLogoutDialog,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: const BorderSide(color: AppColors.primary, width: 1),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: Icon(Icons.logout_rounded, size: context.rIcon(16)),
+                label: Text(
+                  'Log Out Account',
+                  style: TextStyle(
+                    fontSize: context.rFont(13, min: 12, max: 14.5),
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            SizedBox(height: context.rSpacing(12)),
+            Center(
+              child: Text(
+                'Smart Task Manager v2.0 • Team 7 IMPAL Telkom University',
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: AppColors.textSubtle,
+                  fontSize: context.rFont(11, min: 10, max: 12),
+                  fontFamily: 'Inter',
+                ),
+              ),
+            ),
+          ],
         ),
     ];
 
@@ -393,12 +516,25 @@ class _DesktopProfileSettingsViewState
           return SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(
               context.rSpacing(32),
-              context.rSpacing(20),
+              context.rSpacing(24),
               context.rSpacing(32),
               context.rSpacing(24),
             ),
-            child: isTwoColumn
-                ? Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Profile & Settings',
+                  style: TextStyle(
+                    color: AppColors.textWhite,
+                    fontSize: context.rFont(22, min: 20, max: 24),
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                SizedBox(height: context.rSpacing(18)),
+                if (isTwoColumn)
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
@@ -416,13 +552,16 @@ class _DesktopProfileSettingsViewState
                       ),
                     ],
                   )
-                : _SeparatedColumn(
+                else
+                  _SeparatedColumn(
                     gap: context.rSpacing(16),
                     children: [
                       ...leftColumnWidgets,
                       ...rightPanelWidgets,
                     ],
                   ),
+              ],
+            ),
           );
         },
       ),

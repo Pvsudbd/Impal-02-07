@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_liquid_toggle.dart';
+import '../../../common_widgets/impal_section_header.dart';
 import '../models/user_profile_model.dart';
 import 'daily_briefing_settings_modal.dart';
 import 'deadline_alert_settings_modal.dart';
@@ -26,6 +28,17 @@ class ProfileSettingsGroup extends StatelessWidget {
     required List<String> timings,
     required AlertSoundVibrationMode mode,
   })? onSaveCategoryAlertSettings;
+  final Widget? sectionHeader;
+  final void Function(AlertCategoryType category)? onOpenCategoryModal;
+  final VoidCallback? onOpenDailyBriefingModal;
+  final Key? taskRowKey;
+  final Key? taskSwitchKey;
+  final Key? scheduleRowKey;
+  final Key? scheduleSwitchKey;
+  final Key? teamRowKey;
+  final Key? teamSwitchKey;
+  final Key? briefingRowKey;
+  final Key? briefingSwitchKey;
 
   const ProfileSettingsGroup({
     super.key,
@@ -33,9 +46,24 @@ class ProfileSettingsGroup extends StatelessWidget {
     this.onToggleDeadlineAlerts,
     this.onSaveAlertSettings,
     this.onSaveCategoryAlertSettings,
+    this.sectionHeader,
+    this.onOpenCategoryModal,
+    this.onOpenDailyBriefingModal,
+    this.taskRowKey,
+    this.taskSwitchKey,
+    this.scheduleRowKey,
+    this.scheduleSwitchKey,
+    this.teamRowKey,
+    this.teamSwitchKey,
+    this.briefingRowKey,
+    this.briefingSwitchKey,
   });
 
   void _openAlertSettingsModal(BuildContext context, AlertCategoryType category) {
+    if (onOpenCategoryModal != null) {
+      onOpenCategoryModal!(category);
+      return;
+    }
     DeadlineAlertSettingsModal.show(
       context,
       profile: profile,
@@ -73,16 +101,7 @@ class ProfileSettingsGroup extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Section Header
-        Text(
-          'REMINDERS & SCHEDULE',
-          style: TextStyle(
-            color: AppColors.textMuted,
-            fontSize: context.rFont(11.5, min: 10, max: 13),
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.8,
-          ),
-        ),
+        sectionHeader ?? const ImpalSectionHeader(title: 'Reminders & Schedule'),
         SizedBox(height: context.rSpacing(10)),
 
         // Unified Card Container (Menyatu seperti AI Fuzzy & Account & Integration)
@@ -108,6 +127,8 @@ class ProfileSettingsGroup extends StatelessWidget {
               // 1. Task Deadlines Tile
               _buildTile(
                 context,
+                rowKey: taskRowKey,
+                switchKey: taskSwitchKey,
                 category: AlertCategoryType.taskDeadline,
                 title: 'Task Deadlines',
                 summary: profile.taskDeadlineAlerts.summary,
@@ -133,6 +154,8 @@ class ProfileSettingsGroup extends StatelessWidget {
               // 2. Schedule Alerts Tile (Lecture & External)
               _buildTile(
                 context,
+                rowKey: scheduleRowKey,
+                switchKey: scheduleSwitchKey,
                 category: AlertCategoryType.schedule,
                 title: 'Schedule Alerts',
                 summary: profile.scheduleAlertsSummary,
@@ -160,6 +183,8 @@ class ProfileSettingsGroup extends StatelessWidget {
               // 3. Team Alerts Tile (Tasks & Meetings)
               _buildTile(
                 context,
+                rowKey: teamRowKey,
+                switchKey: teamSwitchKey,
                 category: AlertCategoryType.team,
                 title: 'Team Alerts',
                 summary: profile.teamAlertsSummary,
@@ -187,6 +212,8 @@ class ProfileSettingsGroup extends StatelessWidget {
               // 4. Daily Morning Briefing Tile
               _buildBriefingTile(
                 context,
+                rowKey: briefingRowKey,
+                switchKey: briefingSwitchKey,
                 title: 'Daily Morning Briefing',
                 summary: profile.dailyBriefingSummary,
                 isEnabled: profile.isDailyBriefingEnabled,
@@ -206,6 +233,8 @@ class ProfileSettingsGroup extends StatelessWidget {
 
   Widget _buildTile(
     BuildContext context, {
+    Key? rowKey,
+    Key? switchKey,
     required AlertCategoryType category,
     required String title,
     required String summary,
@@ -216,6 +245,7 @@ class ProfileSettingsGroup extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
+        key: rowKey,
         onTap: () => _openAlertSettingsModal(context, category),
         borderRadius: borderRadius,
         child: Padding(
@@ -282,12 +312,10 @@ class ProfileSettingsGroup extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               // Switch
-              Switch(
+              ImpalLiquidToggle(
+                key: switchKey,
                 value: isEnabled,
-                activeThumbColor: Colors.white,
-                activeTrackColor: const Color(0xFF10B981),
-                inactiveThumbColor: Colors.white70,
-                inactiveTrackColor: const Color(0xFF434A59),
+                activeColor: const Color(0xFF10B981),
                 onChanged: onToggle,
               ),
               const SizedBox(width: 4),
@@ -306,6 +334,8 @@ class ProfileSettingsGroup extends StatelessWidget {
 
   Widget _buildBriefingTile(
     BuildContext context, {
+    Key? rowKey,
+    Key? switchKey,
     required String title,
     required String summary,
     required bool isEnabled,
@@ -315,7 +345,14 @@ class ProfileSettingsGroup extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => DailyBriefingSettingsModal.show(context, profile: profile),
+        key: rowKey,
+        onTap: () {
+          if (onOpenDailyBriefingModal != null) {
+            onOpenDailyBriefingModal!();
+            return;
+          }
+          DailyBriefingSettingsModal.show(context, profile: profile);
+        },
         borderRadius: borderRadius,
         child: Padding(
           padding: EdgeInsets.symmetric(
@@ -381,12 +418,10 @@ class ProfileSettingsGroup extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               // Switch
-              Switch(
+              ImpalLiquidToggle(
+                key: switchKey,
                 value: isEnabled,
-                activeThumbColor: Colors.white,
-                activeTrackColor: const Color(0xFF10B981),
-                inactiveThumbColor: Colors.white70,
-                inactiveTrackColor: const Color(0xFF434A59),
+                activeColor: const Color(0xFF10B981),
                 onChanged: onToggle,
               ),
               const SizedBox(width: 4),

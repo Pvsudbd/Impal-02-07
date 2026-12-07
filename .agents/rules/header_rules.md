@@ -7,14 +7,18 @@ Dokumen ini mendefinisikan aturan dan spesifikasi standar untuk komponen **Heade
 
 ## 1. Prinsip Utama Keserasian Header
 
-Seluruh header halaman internal/tab wajib memiliki struktur, dimensi, tipografi, dan perataan yang serasi:
+Seluruh header halaman internal/tab (`HomeHeader`) wajib memiliki struktur, dimensi, tipografi, dan perataan yang serasi:
 1. **Tata Letak Baris (*Row Layout*)**:
    - `Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.center)`
    - Sisi kiri (`Expanded`): Memuat tombol back (kondisional) + kolom judul & subjudul.
-   - Sisi kanan: Avatar inisial pengguna dengan lingkaran konsisten.
-2. **Padding Halaman**:
-   - `SliverPadding(padding: const EdgeInsets.fromLTRB(20, 14, 20, ...))`
-   - Jarak pemisah ke section/komponen berikutnya seragam: `const SizedBox(height: 16)`.
+   - Sisi kanan: `NotificationBellButton` + `SizedBox(width: 10)` + Avatar inisial pengguna (`42×42 dp`). Jarak dari kolom kiri ke bell: `SizedBox(width: 10)`.
+2. **Padding & Spacing Halaman**:
+   - Padding luar header: horizontal **`20dp`**, atas **`14dp`** (`EdgeInsets.fromLTRB(20, 14, 20, ...)`).
+   - Jarak pemisah dari header ke section/komponen pertama di bawahnya: **`16dp`** (`SizedBox(height: 16)`).
+3. **Sub-Header Section (`ImpalSectionHeader`)**:
+   - Seluruh judul section utama (`Today's schedule`, `Ongoing Task`, `Today Task`, `Team's schedule`, `Team`, `Milestones`, `Team Task`) wajib memakai [`ImpalSectionHeader`](../../frontend/lib/presentation/common_widgets/impal_section_header.dart):
+   - Tinggi minimum baris: **`36dp`** (`ConstrainedBox(constraints: BoxConstraints(minHeight: 36))`).
+   - Tipografi: `context.rFont(18, min: 16, max: 20)`, `FontWeight.w700`, `letterSpacing: -0.2`, `height: 1.25`, warna `AppColors.textWhite`.
 
 ---
 
@@ -70,26 +74,27 @@ Kolom judul ditempatkan di dalam `Expanded(child: Column(...))` dengan `crossAxi
 ### A. Teks Judul Utama (Greeting)
 - **Teks**: `'Hi <UserName>'` (contoh: `'Hi Jarvis'`)
 - **Font Family**: `'Inter'`
-- **Ukuran (*Font Size*)**: **`22px`**
+- **Ukuran (*Font Size*)**: **`context.rFont(22, min: 18, max: 26)`**
 - **Ketebalan (*Font Weight*)**: `FontWeight.w700` (Bold)
 - **Warna Teks**: `Colors.white` (`#FFFFFF`)
 - **Letter Spacing**: `-0.3`
-- **Line Height**: `1.2`
 - **Overflow**: `TextOverflow.ellipsis`
 
 ### B. Gap Antara Judul & Subjudul
-- **Tinggi Gap**: **`3px`** (`const SizedBox(height: 3)`)
+- **Tinggi Gap**: **`context.rSpacing(3)`** (`3dp` pada skala standar)
 
 ### C. Teks Subjudul (Kategori / Konteks Halaman)
 - **Teks**:
-  - Halaman Dashboard: `'10 task pending'`
-  - Halaman Schedule: `'Schedule'`
+  - Halaman Dashboard: `'$pendingTaskCount task pending'`
+  - Halaman Task: `'Task'`
   - Halaman Team List: `'Team List'`
+  - Halaman Schedule: `'Schedule'`
 - **Font Family**: `'Inter'`
-- **Ukuran (*Font Size*)**: **`12.5px`**
+- **Ukuran (*Font Size*)**: **`context.rFont(12.5, min: 11, max: 14)`**
 - **Ketebalan (*Font Weight*)**: `FontWeight.w600` (SemiBold)
-- **Warna Teks**: `#FF7D65` (`Color(0xFFFF7D65)`) — Coral Brand Accent
+- **Warna Teks**: `AppColors.primaryAccent` (`#FF7D65`) — Coral Brand Accent
 - **Letter Spacing**: `+0.15`
+- **Font Features**: `const [FontFeature.tabularFigures()]`
 - **Overflow**: `TextOverflow.ellipsis`
 
 ---

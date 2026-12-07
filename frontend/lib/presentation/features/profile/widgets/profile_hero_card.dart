@@ -6,10 +6,16 @@ import '../models/user_profile_model.dart';
 /// Top hero card displaying avatar, verified student badge, name, NIM, and academic affiliation.
 class ProfileHeroCard extends StatelessWidget {
   final UserProfileModel profile;
+  final Key? verifiedBadgeKey;
+  final Key? bioBoxKey;
+  final VoidCallback? onEditProfileTap;
 
   const ProfileHeroCard({
     super.key,
     required this.profile,
+    this.verifiedBadgeKey,
+    this.bioBoxKey,
+    this.onEditProfileTap,
   });
 
   @override
@@ -54,6 +60,23 @@ class ProfileHeroCard extends StatelessWidget {
               ),
             ),
           ),
+
+          if (onEditProfileTap != null)
+            Positioned(
+              top: 10,
+              right: 10,
+              child: IconButton(
+                key: const Key('desktop_hero_edit_profile_button'),
+                onPressed: onEditProfileTap,
+                tooltip: 'Edit Profile',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Icon(
+                  Icons.edit_rounded,
+                  size: 18,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            ),
 
           Padding(
             padding: EdgeInsets.symmetric(
@@ -103,6 +126,7 @@ class ProfileHeroCard extends StatelessWidget {
                           right: 2,
                           bottom: 2,
                           child: Container(
+                            key: verifiedBadgeKey,
                             width: 22,
                             height: 22,
                             decoration: BoxDecoration(
@@ -156,10 +180,11 @@ class ProfileHeroCard extends StatelessWidget {
                   textColor: const Color(0xFFE2E8F0),
                 ),
 
-                // 4. Status / Bio (if provided)
-                if (profile.bio.trim().isNotEmpty) ...[
+                // 4. Status / Bio (if provided or bioBoxKey requested)
+                if (profile.bio.trim().isNotEmpty || bioBoxKey != null) ...[
                   SizedBox(height: context.rSpacing(10)),
                   Container(
+                    key: bioBoxKey,
                     width: double.infinity,
                     padding: EdgeInsets.symmetric(
                       horizontal: context.rSpacing(12),
@@ -174,7 +199,9 @@ class ProfileHeroCard extends StatelessWidget {
                       ),
                     ),
                     child: Text(
-                      profile.bio,
+                      profile.bio.trim().isNotEmpty
+                          ? profile.bio
+                          : 'Informatics Engineering student focused on Flutter & AI systems.',
                       textAlign: TextAlign.center,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,

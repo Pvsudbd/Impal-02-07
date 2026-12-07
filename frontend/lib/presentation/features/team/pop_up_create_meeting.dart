@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/responsive_context.dart';
+import '../../common_widgets/desktop_mobile_form_popup.dart';
 import '../../common_widgets/impal_date_picker_dialog.dart';
+import '../../common_widgets/impal_liquid_toggle.dart';
 import '../../common_widgets/impal_time_picker_dialog.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../schedule/models/schedule_model.dart';
@@ -35,6 +37,7 @@ class PopUpCreateMeeting extends StatefulWidget {
   final ScheduleModel? existingSchedule;
   final ValueChanged<ScheduleModel>? onCreated;
   final ValueChanged<ScheduleModel>? onUpdated;
+  final bool canDelete;
 
   const PopUpCreateMeeting({
     super.key,
@@ -50,6 +53,7 @@ class PopUpCreateMeeting extends StatefulWidget {
     this.existingSchedule,
     this.onCreated,
     this.onUpdated,
+    this.canDelete = true,
   });
 
   /// Helper to open the Create Meeting form (desktop centered dialog or mobile page)
@@ -107,6 +111,7 @@ class PopUpCreateMeeting extends StatefulWidget {
     String? teamName,
     bool showTeamMeetingOption = true,
     ValueChanged<ScheduleModel>? onUpdated,
+    bool canDelete = true,
   }) {
     final target = schedule ?? existingSchedule;
     assert(target != null, 'Either schedule or existingSchedule must be provided');
@@ -117,6 +122,7 @@ class PopUpCreateMeeting extends StatefulWidget {
         teamName: teamName,
         showTeamMeetingOption: showTeamMeetingOption,
         onUpdated: onUpdated,
+        canDelete: canDelete,
       );
     }
     return Navigator.of(context).push<ScheduleModel>(
@@ -126,6 +132,7 @@ class PopUpCreateMeeting extends StatefulWidget {
           teamName: teamName,
           showTeamMeetingOption: showTeamMeetingOption,
           onUpdated: onUpdated,
+          canDelete: canDelete,
         ),
       ),
     );
@@ -142,11 +149,13 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   late final TextEditingController _meetingUrlController;
   late final TextEditingController _descController;
   late bool _isTeamMeeting;
-  late DateTime _selectedDate;
-  late TimeOfDay _startTime;
-  late TimeOfDay _endTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _startTime;
+  TimeOfDay? _endTime;
   late bool _repeatWeekly;
   late bool _isAlertEnabled;
+  bool _showAdditionalDetails = false;
+  bool _isSubmitting = false;
 
   bool get isEdit => widget.existingSchedule != null;
 
@@ -163,10 +172,11 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
       _selectedDate = existing.date;
       _startTime = _parseTimeOfDay(existing.timeStart);
       final parsedEnd = _parseTimeOfDay(existing.timeEnd);
-      if (parsedEnd.hour == _startTime.hour && parsedEnd.minute == _startTime.minute) {
+      if (parsedEnd.hour == _startTime!.hour &&
+          parsedEnd.minute == _startTime!.minute) {
         _endTime = TimeOfDay(
-          hour: (_startTime.hour + 1) % 24,
-          minute: _startTime.minute,
+          hour: (_startTime!.hour + 1) % 24,
+          minute: _startTime!.minute,
         );
       } else {
         _endTime = parsedEnd;
@@ -179,28 +189,43 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
       );
     } else {
       _nameController = TextEditingController(text: widget.initialName);
-      _locationController = TextEditingController(
-        text: widget.initialLocation.isNotEmpty
-            ? widget.initialLocation
-            : 'Online / Google Meet',
-      );
+      _locationController = TextEditingController(text: widget.initialLocation);
       _meetingUrlController = TextEditingController();
       _descController = TextEditingController(text: widget.initialDescription);
-      _selectedDate = widget.initialDate ?? DateTime.now();
-      _startTime = widget.initialTime ??
-          TimeOfDay(
-            hour: (DateTime.now().hour + 1) % 24,
-            minute: 0,
-          );
-      _endTime = widget.initialEndTime ??
-          TimeOfDay(
-            hour: (_startTime.hour + 1) % 24,
-            minute: _startTime.minute,
-          );
+      _selectedDate = widget.initialDate;
+      _startTime = widget.initialTime;
+      _endTime = widget.initialEndTime;
       _repeatWeekly = widget.initialRepeatWeekly;
       _isTeamMeeting = widget.teamName != null && widget.teamName!.isNotEmpty;
       _teamController = TextEditingController(text: widget.teamName ?? '');
     }
+    _showAdditionalDetails = _meetingUrlController.text.trim().isNotEmpty ||
+        _descController.text.trim().isNotEmpty;
+    if (isEdit) {
+      _initialFormSnapshot = _currentFormSnapshot();
+    }
+  }
+
+  String? _initialFormSnapshot;
+
+  String _currentFormSnapshot() {
+    final d = _selectedDate;
+    final dateStr = d == null ? '' : '${d.year}-${d.month}-${d.day}';
+    final sStr = _startTime == null ? '' : '${_startTime!.hour}:${_startTime!.minute}';
+    final eStr = _endTime == null ? '' : '${_endTime!.hour}:${_endTime!.minute}';
+    return [
+      _nameController.text.trim(),
+      _locationController.text.trim(),
+      _meetingUrlController.text.trim(),
+      _descController.text.trim(),
+      dateStr,
+      sStr,
+      eStr,
+      _repeatWeekly.toString(),
+      _isAlertEnabled.toString(),
+      _isTeamMeeting.toString(),
+      _teamController.text.trim(),
+    ].join('|');
   }
 
   static TimeOfDay _parseTimeOfDay(String str) {
@@ -228,10 +253,13 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   }
 
   List<ScheduleModel> get _currentConflicts {
-    final startStr = _formatTime(_startTime).replaceAll(' WIB', '');
-    final endStr = _formatTime(_endTime).replaceAll(' WIB', '');
+    if (_selectedDate == null || _startTime == null || _endTime == null) {
+      return const [];
+    }
+    final startStr = _formatTime(_startTime!).replaceAll(' WIB', '');
+    final endStr = _formatTime(_endTime!).replaceAll(' WIB', '');
     return ScheduleRepository().findConflicts(
-      date: _selectedDate,
+      date: _selectedDate!,
       timeStart: startStr,
       timeEnd: endStr,
       excludeId: widget.existingSchedule?.id,
@@ -255,7 +283,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   Future<void> _pickDate() async {
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate ?? DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
       title: 'Select Meeting Date',
@@ -268,19 +296,23 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   Future<void> _pickStartTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _startTime,
+      initialTime: _startTime ?? const TimeOfDay(hour: 9, minute: 0),
       title: 'Select Start Time',
     );
     if (picked != null && mounted) {
       setState(() {
-        final durationHours = (_endTime.hour - _startTime.hour) % 24;
-        final durationMinutes = _endTime.minute - _startTime.minute;
+        final prevStart = _startTime;
+        final prevEnd = _endTime;
         _startTime = picked;
-        if (durationHours <= 0 && durationMinutes <= 0) {
-          _endTime = TimeOfDay(
-            hour: (picked.hour + 1) % 24,
-            minute: picked.minute,
-          );
+        if (prevStart != null && prevEnd != null) {
+          final durationHours = (prevEnd.hour - prevStart.hour) % 24;
+          final durationMinutes = prevEnd.minute - prevStart.minute;
+          if (durationHours <= 0 && durationMinutes <= 0) {
+            _endTime = TimeOfDay(
+              hour: (picked.hour + 1) % 24,
+              minute: picked.minute,
+            );
+          }
         }
       });
     }
@@ -289,7 +321,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   Future<void> _pickEndTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _endTime,
+      initialTime: _endTime ?? (_startTime ?? const TimeOfDay(hour: 10, minute: 0)),
       title: 'Select End Time (Estimated)',
     );
     if (picked != null && mounted) {
@@ -298,6 +330,13 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   }
 
   Future<void> _handleSave() async {
+    if (_isSubmitting) return;
+    if (isEdit &&
+        _initialFormSnapshot != null &&
+        _currentFormSnapshot() == _initialFormSnapshot) {
+      Navigator.of(context).pop();
+      return;
+    }
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       PopUpPemberitahuan.teamWarning(
@@ -319,10 +358,32 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                 ? widget.teamName!.trim()
                 : null);
 
-    final scheduleDate = _selectedDate;
-    final meetingUrlVal = _meetingUrlController.text.trim().isNotEmpty
-        ? _meetingUrlController.text.trim()
-        : null;
+    if (_selectedDate == null || _startTime == null || _endTime == null) {
+      PopUpPemberitahuan.teamWarning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a meeting date, start time, and end time.',
+      );
+      return;
+    }
+
+    final scheduleDate = _selectedDate!;
+    final startTime = _startTime!;
+    final endTime = _endTime!;
+    final rawMeetingUrl = _meetingUrlController.text.trim();
+    if (!ScheduleModel.isValidMeetingUrl(rawMeetingUrl)) {
+      setState(() => _showAdditionalDetails = true);
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Invalid Meeting Link',
+        message:
+            'Please enter a valid meeting link starting with http:// or https://, or leave it empty.',
+      );
+      return;
+    }
+    final meetingUrlVal = ScheduleModel.normalizeMeetingUrl(rawMeetingUrl);
+
+    setState(() => _isSubmitting = true);
 
     final conflicts = _currentConflicts;
     if (conflicts.isNotEmpty) {
@@ -330,7 +391,10 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
         context,
         conflicts: conflicts,
       );
-      if (proceed != true || !mounted) return;
+      if (proceed != true || !mounted) {
+        if (mounted) setState(() => _isSubmitting = false);
+        return;
+      }
     }
 
     if (isEdit) {
@@ -339,10 +403,11 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
         type: 'Meeting',
         location: location,
         meetingUrl: meetingUrlVal,
+        clearMeetingUrl: meetingUrlVal == null,
         notes: _descController.text.trim(),
         date: scheduleDate,
-        timeStart: _formatTime(_startTime).replaceAll(' WIB', ''),
-        timeEnd: _formatTime(_endTime).replaceAll(' WIB', ''),
+        timeStart: _formatTime(startTime).replaceAll(' WIB', ''),
+        timeEnd: _formatTime(endTime).replaceAll(' WIB', ''),
         repeat: _repeatWeekly,
         teamName: teamNameValue,
         isAlertEnabled: _isAlertEnabled,
@@ -365,15 +430,15 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
         type: 'Meeting',
         status: ScheduleModel.calculateStatus(
           date: scheduleDate,
-          timeStart: _formatTime(_startTime).replaceAll(' WIB', ''),
-          timeEnd: _formatTime(_endTime).replaceAll(' WIB', ''),
+          timeStart: _formatTime(startTime).replaceAll(' WIB', ''),
+          timeEnd: _formatTime(endTime).replaceAll(' WIB', ''),
         ),
         location: location,
         meetingUrl: meetingUrlVal,
         notes: _descController.text.trim(),
         date: scheduleDate,
-        timeStart: _formatTime(_startTime).replaceAll(' WIB', ''),
-        timeEnd: _formatTime(_endTime).replaceAll(' WIB', ''),
+        timeStart: _formatTime(startTime).replaceAll(' WIB', ''),
+        timeEnd: _formatTime(endTime).replaceAll(' WIB', ''),
         repeat: _repeatWeekly,
         teamName: teamNameValue,
         isAlertEnabled: _isAlertEnabled,
@@ -419,58 +484,74 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.bgPrimary,
-      appBar: AppBar(
-        backgroundColor: AppColors.bgPrimary,
-        elevation: 0,
-        leading: Center(
-          child: Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: const Color(0xFF323846),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: const Color(0xFF3B4150), width: 1.0),
-            ),
-            child: IconButton(
-              key: const ValueKey('close_create_meeting_button'),
-              padding: EdgeInsets.zero,
-              icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 16),
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-          ),
-        ),
-        title: Text(
-          isEdit ? 'Edit Meeting' : 'Create Meeting',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          if (isEdit) ...[
-            IconButton(
-              key: const ValueKey('delete_meeting_button'),
-              icon: const Icon(Icons.delete_outline_rounded, color: AppColors.primary),
-              tooltip: 'Delete Meeting',
-              onPressed: _handleDelete,
-            ),
-            const SizedBox(width: 8),
-          ],
-        ],
-      ),
       body: SafeArea(
+        top: true,
+        bottom: false,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 500),
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              padding: EdgeInsets.fromLTRB(
+                context.rSpacing(20),
+                context.rSpacing(20),
+                context.rSpacing(20),
+                context.rSpacing(16),
+              ),
               physics: const BouncingScrollPhysics(),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Scrollable Top Header (Back Button + Centered Title)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      if (!DesktopMobileFormPopupScope.isPopupContext(
+                          context)) ...[
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF323846),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: const Color(0xFF3B4150),
+                              width: 1.0,
+                            ),
+                          ),
+                          child: IconButton(
+                            key: const ValueKey('close_create_meeting_button'),
+                            padding: EdgeInsets.zero,
+                            icon: const Icon(
+                              Icons.arrow_back_ios_new_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                            onPressed: () => Navigator.of(context).maybePop(),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
+                      Expanded(
+                        child: Text(
+                          isEdit ? 'Edit Meeting' : 'Create Meeting',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppColors.textWhite,
+                            fontSize: context.rFont(20, min: 18, max: 24),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (DesktopMobileFormPopupScope.isPopupContext(
+                          context)) ...[
+                        const SizedBox(width: 8),
+                        const DesktopPopupCloseButton(),
+                      ],
+                    ],
+                  ),
+                  SizedBox(height: context.rSpacing(24)),
                   // Header Row with Title & Alert Bell Toggle Button
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -496,7 +577,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
 
                   // 1. Meeting Title
                   const Text(
-                    'Meeting Name',
+                    'Meeting Title',
                     style: TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 13,
@@ -507,8 +588,7 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                   _buildTextField(
                     key: const ValueKey('create_meeting_name_input'),
                     controller: _nameController,
-                    hint: 'e.g. Weekly Standup Kelompok IMPAL',
-                    prefixIcon: Icons.groups_rounded,
+                    hint: 'Enter meeting title...',
                   ),
 
                   // 2. Team Meeting Checkbox & Autocomplete (hidden from Dashboard Team)
@@ -529,9 +609,9 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
 
                   const SizedBox(height: 16),
 
-                  // 3. Location
+                  // 3. Location / Room
                   const Text(
-                    'Location',
+                    'Location / Room',
                     style: TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 13,
@@ -542,14 +622,13 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                   _buildTextField(
                     key: const ValueKey('create_meeting_location_input'),
                     controller: _locationController,
-                    hint: 'e.g. Ruang Rapat / Google Meet / Discord',
-                    prefixIcon: Icons.location_on_rounded,
+                    hint: 'Enter location or room...',
                   ),
                   const SizedBox(height: 16),
 
-                  // 4. Date & Time Section Header
+                  // 4. Date
                   const Text(
-                    'Date & Time',
+                    'Date',
                     style: TextStyle(
                       color: AppColors.textMuted,
                       fontSize: 13,
@@ -577,11 +656,18 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                               const Icon(Icons.calendar_today_rounded, color: AppColors.textMuted, size: 18),
                               const SizedBox(width: 10),
                               Text(
-                                _formatDate(_selectedDate),
-                                style: const TextStyle(
-                                  color: Colors.white,
+                                _selectedDate != null
+                                    ? _formatDate(_selectedDate!)
+                                    : 'Select date...',
+                                style: TextStyle(
+                                  color: _selectedDate != null
+                                      ? Colors.white
+                                      : AppColors.textMuted,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
                                 ),
                               ),
                             ],
@@ -593,98 +679,100 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Start Time & End Time
+                  // 5. Time Duration
+                  const Text(
+                    'Time Duration',
+                    style: TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Start Time',
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 12,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            InkWell(
-                              key: const ValueKey('create_meeting_time_picker_button'),
-                              onTap: _pickStartTime,
+                        child: InkWell(
+                          key: const ValueKey('create_meeting_time_picker_button'),
+                          onTap: _pickStartTime,
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            height: 48,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              color: AppColors.bgCard,
                               borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                height: 48,
-                                padding: const EdgeInsets.symmetric(horizontal: 14),
-                                decoration: BoxDecoration(
-                                  color: AppColors.bgCard,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: AppColors.borderSubtle),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.access_time_rounded, color: AppColors.textMuted, size: 18),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        _formatTime(_startTime),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(color: Colors.white, fontSize: 14),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              border: Border.all(color: AppColors.borderSubtle),
                             ),
-                          ],
+                            child: Row(
+                              children: [
+                                const Icon(Icons.access_time_rounded, color: AppColors.textMuted, size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _startTime != null
+                                        ? _formatTime(_startTime!)
+                                        : 'Start time...',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: _startTime != null
+                                          ? Colors.white
+                                          : AppColors.textMuted,
+                                      fontSize: 14,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Text('-', style: TextStyle(color: AppColors.textMuted, fontSize: 18)),
+                      ),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'End Time (Estimated)',
-                              style: TextStyle(
-                                color: AppColors.textMuted,
-                                fontSize: 12,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            InkWell(
-                              key: const ValueKey('create_meeting_end_time_picker_button'),
-                              onTap: _pickEndTime,
+                        child: InkWell(
+                          key: const ValueKey('create_meeting_end_time_picker_button'),
+                          onTap: _pickEndTime,
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            height: 48,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            decoration: BoxDecoration(
+                              color: AppColors.bgCard,
                               borderRadius: BorderRadius.circular(10),
-                              child: Container(
-                                height: 48,
-                                padding: const EdgeInsets.symmetric(horizontal: 14),
-                                decoration: BoxDecoration(
-                                  color: AppColors.bgCard,
-                                  borderRadius: BorderRadius.circular(10),
-                                  border: Border.all(color: AppColors.borderSubtle),
-                                ),
-                                child: Row(
-                                  children: [
-                                    const Icon(Icons.timer_outlined, color: AppColors.textMuted, size: 18),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        _formatTime(_endTime),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(color: Colors.white, fontSize: 14),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                              border: Border.all(color: AppColors.borderSubtle),
                             ),
-                          ],
+                            child: Row(
+                              children: [
+                                const Icon(Icons.access_time_rounded, color: AppColors.textMuted, size: 18),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    _endTime != null
+                                        ? _formatTime(_endTime!)
+                                        : 'End time...',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: _endTime != null
+                                          ? Colors.white
+                                          : AppColors.textMuted,
+                                      fontSize: 14,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -717,16 +805,11 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                             ),
                           ],
                         ),
-                        Transform.scale(
-                          scale: 0.82,
-                          child: Switch(
-                            key: const ValueKey('create_meeting_repeat_weekly_switch'),
-                            value: _repeatWeekly,
-                            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            activeThumbColor: AppColors.primary,
-                            activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
-                            onChanged: (val) => setState(() => _repeatWeekly = val),
-                          ),
+                        ImpalLiquidToggle(
+                          key: const ValueKey('create_meeting_repeat_weekly_switch'),
+                          value: _repeatWeekly,
+                          activeColor: AppColors.primary,
+                          onChanged: (val) => setState(() => _repeatWeekly = val),
                         ),
                       ],
                     ),
@@ -737,77 +820,221 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
                   ],
                   const SizedBox(height: 16),
 
-                  // Meeting URL (Optional)
-                  const Text(
-                    'Meeting Link / URL (Optional)',
-                    style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _buildTextField(
-                    key: const ValueKey('create_meeting_url_input'),
-                    controller: _meetingUrlController,
-                    hint: 'https://meet.google.com/... or Zoom link',
-                    prefixIcon: Icons.videocam_outlined,
-                  ),
-                  const SizedBox(height: 16),
+                  // Collapsible Additional Details (Meeting Link / URL & Notes)
+                  _buildAdditionalDetailsToggle(context),
+                  AnimatedCrossFade(
+                    duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    crossFadeState: _showAdditionalDetails
+                        ? CrossFadeState.showFirst
+                        : CrossFadeState.showSecond,
+                    firstChild: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 12),
+                        // Meeting URL (Optional)
+                        const Text(
+                          'Meeting Link / URL (Optional)',
+                          style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildTextField(
+                          key: const ValueKey('create_meeting_url_input'),
+                          controller: _meetingUrlController,
+                          hint: 'Enter meeting link...',
+                        ),
+                        const SizedBox(height: 16),
 
-                  // 6. Description (Optional)
-                  const Text(
-                    'Description (Optional)',
-                    style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                        // 6. Notes (Optional)
+                        const Text(
+                          'Notes (Optional)',
+                          style: TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        _buildTextField(
+                          key: const ValueKey('create_meeting_desc_input'),
+                          controller: _descController,
+                          hint: 'Add notes or reminders...',
+                          maxLines: 3,
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  _buildTextField(
-                    key: const ValueKey('create_meeting_desc_input'),
-                    controller: _descController,
-                    hint: 'Write meeting agenda, topics, or notes here...',
-                    maxLines: 3,
-                    prefixIcon: Icons.notes_rounded,
+                    secondChild: const SizedBox(
+                      width: double.infinity,
+                      height: 0,
+                    ),
                   ),
                   const SizedBox(height: 24),
 
                   // 7. Submit Button
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      key: const ValueKey('create_meeting_submit_button'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                  const SizedBox(height: 16),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 14),
+          decoration: const BoxDecoration(
+            color: AppColors.bgPrimary,
+            border: Border(
+              top: BorderSide(color: AppColors.borderSubtle, width: 0.8),
+            ),
+          ),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 500),
+              child: Row(
+                children: [
+                  if (isEdit && widget.canDelete) ...[
+                    _buildDeleteButton(),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: SizedBox(
+                      height: 48,
+                      child: ElevatedButton(
+                        key: const ValueKey('create_meeting_submit_button'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
                         ),
-                      ),
-                      onPressed: _handleSave,
-                      child: Text(
-                        isEdit ? 'Save Changes' : 'Create Meeting',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.15,
+                        onPressed: _isSubmitting ? null : _handleSave,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (_isSubmitting) ...[
+                              const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Text(
+                              isEdit ? 'Save Changes' : 'Create Meeting',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontFamily: 'Inter',
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.15,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                  if (isEdit) ...[
-                    const SizedBox(height: 12),
-                    _buildDeleteButton(),
-                  ],
-                  const SizedBox(height: 24),
                 ],
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAdditionalDetailsToggle(BuildContext context) {
+    final disableMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final hasUrl = _meetingUrlController.text.trim().isNotEmpty;
+    final hasNotes = _descController.text.trim().isNotEmpty;
+    final summaryParts = <String>[
+      if (hasUrl) 'Meeting Link',
+      if (hasNotes) 'Notes',
+    ];
+    final subtitle =
+        summaryParts.isEmpty ? 'Optional' : summaryParts.join(' • ');
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('create_meeting_additional_details_toggle'),
+        onTap: () =>
+            setState(() => _showAdditionalDetails = !_showAdditionalDetails),
+        borderRadius: BorderRadius.circular(10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.tune_rounded,
+                  size: 16,
+                  color: _showAdditionalDetails || summaryParts.isNotEmpty
+                      ? AppColors.primaryAccent
+                      : AppColors.textMuted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Row(
+                    children: [
+                      const Text(
+                        'Additional Details',
+                        style: TextStyle(
+                          color: AppColors.textWhite,
+                          fontSize: 13,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: summaryParts.isNotEmpty
+                                ? AppColors.primaryAccent
+                                : AppColors.textMuted,
+                            fontSize: 11,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AnimatedRotation(
+                  turns: _showAdditionalDetails ? 0.5 : 0.0,
+                  duration: disableMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: _showAdditionalDetails
+                        ? AppColors.primaryAccent
+                        : AppColors.textMuted,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -898,28 +1125,23 @@ class _PopUpCreateMeetingState extends State<PopUpCreateMeeting> {
 
   Widget _buildDeleteButton() {
     return SizedBox(
-      width: double.infinity,
       height: 48,
-      child: OutlinedButton.icon(
+      child: OutlinedButton(
         onPressed: _handleDelete,
-        icon: const Icon(
-          Icons.delete_outline_rounded,
-          color: Color(0xFFFF5E4D),
-          size: 18,
-        ),
-        label: const Text(
-          'Delete Meeting',
-          style: TextStyle(
-            color: Color(0xFFFF5E4D),
-            fontSize: 14,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-          ),
-        ),
         style: OutlinedButton.styleFrom(
           side: const BorderSide(color: Color(0xFFFF5E4D), width: 1),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        child: const Text(
+          'Delete',
+          style: TextStyle(
+            color: Color(0xFFFF5E4D),
+            fontSize: 13,
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),

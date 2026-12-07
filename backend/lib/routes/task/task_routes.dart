@@ -8,17 +8,16 @@ class TaskRoutes {
     final router = Router();
     final authPipeline = const Pipeline().addMiddleware(checkAuthMiddleware());
 
-    // ─── TASK ENDPOINTS (/api/task) ──────────────────────────────────────────
-    // GET    /api/task                 → Ambil daftar task milik user
-    // POST   /api/task                 → Buat task baru
-    // GET    /api/task/<idTask>        → Ambil detail task
-    // PUT    /api/task/<idTask>        → Update task
-    // PUT    /api/task/<idTask>/toggle → Toggle status selesai (is_completed)
-    // DELETE /api/task/<idTask>        → Hapus task
-
     router.get(
       '/',
-      authPipeline.addHandler(TaskController.getTasks),
+      authPipeline.addHandler(TaskController.listTasks),
+    );
+
+    router.get(
+      '/<idTask>',
+      (Request req, String idTask) => authPipeline.addHandler(
+        (Request r) => TaskController.getTask(r, idTask),
+      )(req),
     );
 
     router.post(
@@ -26,17 +25,17 @@ class TaskRoutes {
       authPipeline.addHandler(TaskController.createTask),
     );
 
-    router.get(
-      '/<idTask>',
-      (Request req, String idTask) => authPipeline.addHandler(
-        (Request r) => TaskController.getTaskById(r, idTask),
-      )(req),
-    );
-
     router.put(
       '/<idTask>',
       (Request req, String idTask) => authPipeline.addHandler(
         (Request r) => TaskController.updateTask(r, idTask),
+      )(req),
+    );
+
+    router.patch(
+      '/<idTask>/complete',
+      (Request req, String idTask) => authPipeline.addHandler(
+        (Request r) => TaskController.toggleComplete(r, idTask),
       )(req),
     );
 
@@ -57,4 +56,3 @@ class TaskRoutes {
     return router;
   }
 }
-

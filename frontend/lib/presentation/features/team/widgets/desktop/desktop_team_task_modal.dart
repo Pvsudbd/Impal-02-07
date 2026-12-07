@@ -3,6 +3,9 @@ import 'package:intl/intl.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/desktop_mobile_form_popup.dart';
+import '../../../../common_widgets/form_additional_details_section.dart';
+import '../../create_task_team.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
 import '../../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../profile/models/user_profile_model.dart';
@@ -12,9 +15,7 @@ import '../../../smart_system/models/course_rubric_repository.dart';
 import '../../../smart_system/widgets/course_rubric_modals.dart';
 import '../../../task/models/tag_repository.dart';
 import '../../../task/widgets/task_tag_picker.dart';
-import '../../models/team_member_model.dart';
 import '../../models/team_repository.dart';
-import '../../models/team_task_model.dart';
 import '../../models/team_task_repository.dart';
 import '../../pop_up_pemberitahuan_team.dart';
 
@@ -36,6 +37,7 @@ class DesktopTeamTaskModal extends StatefulWidget {
   final VoidCallback? onTaskDeleted;
   final VoidCallback? onClose;
   final List<TeamMemberModel>? groupMembers;
+  final bool canDelete;
 
   const DesktopTeamTaskModal({
     super.key,
@@ -49,6 +51,7 @@ class DesktopTeamTaskModal extends StatefulWidget {
     this.onTaskDeleted,
     this.onClose,
     this.groupMembers,
+    this.canDelete = true,
   });
 
   static Future<TeamTaskModel?> show(
@@ -61,19 +64,22 @@ class DesktopTeamTaskModal extends StatefulWidget {
     void Function(TeamTaskModel updatedTask)? onTaskUpdated,
     VoidCallback? onTaskDeleted,
     List<TeamMemberModel>? groupMembers,
+    bool canDelete = true,
   }) {
-    return showDialog<TeamTaskModel>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => DesktopTeamTaskModal(
+    return showDesktopMobileFormPopup<TeamTaskModel>(
+      context,
+      width: 500.0,
+      height: 620.0,
+      maxHeightFactor: 0.88,
+      child: CreateTaskTeamPage(
         existingTask: existingTask,
         teamCode: teamCode,
         teamName: teamName,
         userName: userName,
         onTaskCreated: onTaskCreated,
         onTaskUpdated: onTaskUpdated,
-        onTaskDeleted: onTaskDeleted,
         groupMembers: groupMembers,
+        canDelete: canDelete,
       ),
     );
   }
@@ -87,14 +93,15 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
   late final TextEditingController _taskNameController;
   late final TextEditingController _descriptionController;
 
-  late DateTime _selectedDate;
-  late TimeOfDay _selectedTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _selectedTime;
   late List<TeamMemberModel> _availableMembers;
   late List<TeamMemberModel> _selectedMembers;
   late bool _isAlertEnabled;
   String? _selectedMilestoneId;
   RubricComponentModel? _overrideRubricComponent;
   List<String> _selectedTagLabels = [];
+  bool _showAdditionalDetails = false;
   bool _isSubmitting = false;
 
   bool get _isEditing => widget.existingTask != null;
@@ -110,6 +117,13 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
     super.initState();
     CourseRubricRepository().init();
     TaskTagRepository().init();
+    if (CourseRubricRepository().getLinkedRubricForTeam(
+          teamId: widget.teamCode,
+          teamName: widget.teamName,
+        ) ==
+        null) {
+      TeamRepository().fetchTeamsFromApi();
+    }
 
     final cached = TeamRepository().getCachedMembers(
       widget.teamCode,
@@ -161,28 +175,32 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
       final existingMilestone =
           TeamTaskRepository().getMilestoneForTask(widget.teamCode, task.id);
       _selectedMilestoneId = existingMilestone?.id;
-      if (task.rubricComponentId != null) {
-        final linked = CourseRubricRepository().getLinkedRubricForTeam(
-          teamId: widget.teamCode,
-          teamName: widget.teamName,
-        );
-        final match = linked?.course.components
-            .where((c) => c.id == task.rubricComponentId)
-            .firstOrNull;
-        if (match != null && match.id != linked?.component.id) {
-          _overrideRubricComponent = match;
-        }
+      final linked = CourseRubricRepository().getLinkedRubricForTeam(
+        teamId: widget.teamCode,
+        teamName: widget.teamName,
+      );
+      final match = CourseRubricRepository().resolveComponentForTask(
+        linked?.course,
+        componentId: task.rubricComponentId,
+        componentName: task.rubricComponentName,
+        gradeWeightPercent: task.gradeWeightPercent,
+        tagLabels: task.tags.map((t) => t.label),
+      );
+      if (match != null) {
+        _overrideRubricComponent = match;
       }
     } else {
       _taskNameController = TextEditingController();
       _descriptionController = TextEditingController();
-      final now = DateTime.now();
-      _selectedDate = DateTime(now.year, now.month, now.day);
-      _selectedTime = const TimeOfDay(hour: 23, minute: 59);
+      _selectedDate = null;
+      _selectedTime = null;
       _selectedMembers =
           _availableMembers.isNotEmpty ? [_availableMembers.first] : [];
       _selectedMilestoneId = null;
     }
+    _showAdditionalDetails = _descriptionController.text.trim().isNotEmpty ||
+        _selectedMilestoneId != null ||
+        _selectedTagLabels.isNotEmpty;
   }
 
   @override
@@ -252,7 +270,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
   Future<void> _pickDate() async {
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate ?? DateTime.now(),
       firstDate: DateTime(2024),
       lastDate: DateTime(2035),
       title: 'Select Submission Date',
@@ -265,7 +283,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
   Future<void> _pickTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _selectedTime,
+      initialTime: _selectedTime ?? const TimeOfDay(hour: 23, minute: 59),
       title: 'Select Submission Time',
     );
     if (picked != null && mounted) {
@@ -306,29 +324,39 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
       return;
     }
 
+    if (_selectedDate == null || _selectedTime == null) {
+      PopUpPemberitahuanTeam.warning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a submission date and time.',
+      );
+      return;
+    }
+
     setState(() => _isSubmitting = true);
 
+    final selectedDate = _selectedDate!;
+    final selectedTime = _selectedTime!;
     final timeStr =
-        '${_selectedTime.hour.toString().padLeft(2, '0')}:${_selectedTime.minute.toString().padLeft(2, '0')} WIB';
+        '${selectedTime.hour.toString().padLeft(2, '0')}:${selectedTime.minute.toString().padLeft(2, '0')} WIB';
     final assignedNames = _selectedMembers.map((m) => m.name).join(', ');
     final primaryAvatarColor = _selectedMembers.first.avatarColor;
     final assignedColors = _selectedMembers.map((m) => m.avatarColor).toList();
     final primaryMemberId = _selectedMembers.isNotEmpty ? _selectedMembers.first.id : null;
     final fullDeadline = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      _selectedTime.hour,
-      _selectedTime.minute,
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
     );
     final daysDiff = fullDeadline.difference(DateTime.now()).inDays;
     final dueBadgeStr = daysDiff > 0 ? '${daysDiff}d' : '12h';
-    final linkedRubric = CourseRubricRepository().getLinkedRubricForTeam(
-      teamId: widget.teamCode,
-      teamName: widget.teamName,
+    final effectiveComp = _overrideRubricComponent;
+    final tagModels = TaskTagRepository().toTaskTagModels(
+      _selectedTagLabels,
+      teamCodeOrId: widget.teamCode,
     );
-    final effectiveComp = _overrideRubricComponent ?? linkedRubric?.component;
-    final tagModels = TaskTagRepository().toTaskTagModels(_selectedTagLabels);
 
     if (_isEditing) {
       final updatedTask = widget.existingTask!.copyWith(
@@ -342,6 +370,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
         deadline: fullDeadline,
         dueBadge: dueBadgeStr,
         isAlertEnabled: _isAlertEnabled,
+        isFuzzyAuto: effectiveComp != null,
         rubricComponentId: effectiveComp?.id,
         rubricComponentName: effectiveComp?.name,
         gradeWeightPercent: effectiveComp?.weightPercent,
@@ -374,6 +403,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
         deadline: fullDeadline,
         dueBadge: dueBadgeStr,
         isAlertEnabled: _isAlertEnabled,
+        isFuzzyAuto: effectiveComp != null,
         rubricComponentId: effectiveComp?.id,
         rubricComponentName: effectiveComp?.name,
         gradeWeightPercent: effectiveComp?.weightPercent,
@@ -464,19 +494,8 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
                   _buildTextField(
                     key: const ValueKey('desktop_team_task_name_input'),
                     controller: _taskNameController,
-                    hint: 'e.g. Design System Implementation',
+                    hint: 'Enter task title...',
                     maxLength: 80,
-                  ),
-                  const SizedBox(height: 14),
-                  _buildFieldLabel(context, 'Description'),
-                  const SizedBox(height: 8),
-                  _buildTextField(
-                    key: const ValueKey('desktop_team_task_desc_input'),
-                    controller: _descriptionController,
-                    hint: 'Write a description here',
-                    maxLength: 500,
-                    minLines: 3,
-                    maxLines: 4,
                   ),
                   const SizedBox(height: 14),
                   _buildDeadlineSection(context),
@@ -493,15 +512,51 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
                     ),
                   ),
                   const SizedBox(height: 14),
-                  _buildFieldLabel(context, 'Milestone (Optional)'),
-                  const SizedBox(height: 8),
-                  _buildMilestoneDropdown(context),
-                  const SizedBox(height: 14),
-                  TaskTagSelectorSection(
-                    selectedTags: _selectedTagLabels,
-                    darkSurface: !widget.embeddedPanel,
-                    onTagsChanged: (next) =>
-                        setState(() => _selectedTagLabels = next),
+                  FormAdditionalDetailsSection(
+                    toggleKey: const ValueKey(
+                        'desktop_team_task_additional_details_toggle'),
+                    isExpanded: _showAdditionalDetails,
+                    onToggle: () => setState(
+                      () => _showAdditionalDetails = !_showAdditionalDetails,
+                    ),
+                    summaryParts: [
+                      if (_selectedMilestoneId != null) 'Milestone',
+                      if (_selectedTagLabels.isNotEmpty)
+                        '${_selectedTagLabels.length} tag${_selectedTagLabels.length > 1 ? 's' : ''}',
+                      if (_descriptionController.text.trim().isNotEmpty)
+                        'Description',
+                    ],
+                    titleFontSize: context.rFont(13, min: 11.5, max: 14.5),
+                    subtitleFontSize: context.rFont(11, min: 10, max: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 12),
+                        _buildFieldLabel(context, 'Milestone (Optional)'),
+                        const SizedBox(height: 8),
+                        _buildMilestoneDropdown(context),
+                        const SizedBox(height: 14),
+                        TaskTagSelectorSection(
+                          selectedTags: _selectedTagLabels,
+                          teamCodeOrId: widget.teamCode,
+                          darkSurface: !widget.embeddedPanel,
+                          onTagsChanged: (next) =>
+                              setState(() => _selectedTagLabels = next),
+                        ),
+                        const SizedBox(height: 14),
+                        _buildFieldLabel(context, 'Description'),
+                        const SizedBox(height: 8),
+                        _buildTextField(
+                          key: const ValueKey('desktop_team_task_desc_input'),
+                          controller: _descriptionController,
+                          hint: 'Add assignment details or links...',
+                          maxLength: 500,
+                          minLines: 3,
+                          maxLines: 4,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -750,9 +805,12 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
   }
 
   Widget _buildDeadlineSection(BuildContext context) {
-    final dateText = DateFormat('EEE dd MMM yyyy').format(_selectedDate);
-    final timeText =
-        '${_selectedTime.hour.toString().padLeft(2, '0')}:${_selectedTime.minute.toString().padLeft(2, '0')} WIB';
+    final dateText = _selectedDate != null
+        ? DateFormat('EEE dd MMM yyyy').format(_selectedDate!)
+        : 'Select date...';
+    final timeText = _selectedTime != null
+        ? '${_selectedTime!.hour.toString().padLeft(2, '0')}:${_selectedTime!.minute.toString().padLeft(2, '0')} WIB'
+        : 'Select time...';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1077,7 +1135,7 @@ class _DesktopTeamTaskModalState extends State<DesktopTeamTaskModal> {
 
     return Row(
       children: [
-        if (_isEditing) ...[
+        if (_isEditing && widget.canDelete) ...[
           SizedBox(
             height: 44,
             child: OutlinedButton(

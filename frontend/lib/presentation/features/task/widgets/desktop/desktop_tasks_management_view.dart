@@ -55,6 +55,7 @@ class _DesktopTasksManagementViewState
   final TeamTaskRepository _teamTaskRepo = TeamTaskRepository();
   final SmartPriorityRepository _smartRepo = SmartPriorityRepository.instance;
 
+  String? _currentUserId;
   String _selectedTimeFilter = 'All Tasks';
   TaskPriorityLevel? _selectedPriority;
   String? _selectedTagFilter;
@@ -72,6 +73,12 @@ class _DesktopTasksManagementViewState
     _taskRepo.addListener(_onDataChanged);
     _teamTaskRepo.addListener(_onDataChanged);
     _smartRepo.addListener(_onDataChanged);
+    TeamRepository().teamsNotifier.addListener(_onTeamsChanged);
+    _teamTaskRepo.resolveCurrentUserId().then((id) {
+      if (!mounted || id == null || id.isEmpty) return;
+      setState(() => _currentUserId = id);
+    });
+    _teamTaskRepo.syncTeamsTasksIfNeeded(TeamRepository().teams);
 
     final initialTasks = _mergedAllTasks;
     if (initialTasks.isNotEmpty) {
@@ -88,6 +95,7 @@ class _DesktopTasksManagementViewState
     _taskRepo.removeListener(_onDataChanged);
     _teamTaskRepo.removeListener(_onDataChanged);
     _smartRepo.removeListener(_onDataChanged);
+    TeamRepository().teamsNotifier.removeListener(_onTeamsChanged);
     super.dispose();
   }
 
@@ -95,16 +103,18 @@ class _DesktopTasksManagementViewState
     if (mounted) setState(() {});
   }
 
-  List<TaskItemModel> get _mergedAllTasks {
-    final repoTasks = _taskRepo.tasks
-        .where((t) => !t.isTeamTask || t.isAssignedToUser)
-        .toList();
-    final teamTasks = _teamTaskRepo.getAssignedTaskItemsForUser(
-      widget.userName,
-      repoTasks,
-    );
-    return [...repoTasks, ...teamTasks];
+  void _onTeamsChanged() {
+    _teamTaskRepo.syncTeamsTasksIfNeeded(TeamRepository().teams);
+    if (mounted) setState(() {});
   }
+
+  List<TaskItemModel> get _mergedAllTasks =>
+      _teamTaskRepo.mergeVisibleTasksForUser(
+        userName: widget.userName,
+        userId: _currentUserId,
+        baseTasks: _taskRepo.tasks,
+        teams: TeamRepository().teams,
+      );
 
   _TaskScheduleBucket _classifyBucket(TaskItemModel task) {
     final badge = task.durationBadge.trim().toLowerCase();
@@ -293,7 +303,7 @@ class _DesktopTasksManagementViewState
     final bool willBeCompleted = !task.isCompleted;
     if (task.id.startsWith('team_task_')) {
       final realId = task.id.replaceFirst('team_task_', '');
-      _teamTaskRepo.toggleTaskDone('7X29', realId);
+      _teamTaskRepo.toggleTaskCompletion(teamCode: '', taskId: realId);
     } else {
       _taskRepo.toggleTaskCompletion(task.id);
     }

@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import '../../../../data/local/isar_service.dart';
 
 /// Output mode for deadline alert notifications.
@@ -179,10 +182,12 @@ class CategoryAlertConfig {
     );
   }
 
+  static final RegExp _parenRegex = RegExp(r'\(.*?\)');
+
   String get cleanTimingsSummary {
     if (!enabled) return 'Muted';
     if (timings.isEmpty) return 'Day H';
-    final first = timings.first.replaceAll(RegExp(r'\(.*?\)'), '').trim();
+    final first = timings.first.replaceAll(_parenRegex, '').trim();
     return first.isEmpty ? timings.first : first;
   }
 
@@ -190,7 +195,7 @@ class CategoryAlertConfig {
     if (!enabled) return 'Muted • Tap to configure';
     final timingParts = timings.isNotEmpty
         ? timings.map((t) {
-            final cleaned = t.replaceAll(RegExp(r'\(.*?\)'), '').trim();
+            final cleaned = t.replaceAll(_parenRegex, '').trim();
             return cleaned.isEmpty ? t : cleaned;
           }).join(', ')
         : 'Day H';
@@ -331,11 +336,11 @@ class UserProfileModel {
     this.bio = 'Focused on Software Architecture, Fuzzy Logic Engine & Clean Code.',
     this.avatarInitials = 'YP',
     this.isActiveStudent = true,
-    this.tasksDoneCount = 28,
-    this.tasksPendingCount = 5,
-    this.courseCount = 6,
-    this.sksCount = 19,
-    this.onTimeRatePercent = 94,
+    this.tasksDoneCount = 0,
+    this.tasksPendingCount = 0,
+    this.courseCount = 0,
+    this.sksCount = 0,
+    this.onTimeRatePercent = 0,
     this.taskDeadlineAlerts = const CategoryAlertConfig(
       enabled: true,
       timings: ['H-1 (24 Hours)', '1 Hour'],
@@ -429,10 +434,12 @@ class UserProfileModel {
     }
   }
 
+  static final RegExp _whitespaceSplitRegex = RegExp(r'\s+');
+
   /// Derives initials from the full name if not custom set.
   String get initials {
     if (avatarInitials.trim().isNotEmpty) return avatarInitials.trim();
-    final parts = fullName.trim().split(RegExp(r'\s+'));
+    final parts = fullName.trim().split(_whitespaceSplitRegex);
     if (parts.length >= 2) {
       return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
     }
@@ -640,9 +647,14 @@ class UserProfileRepository with ChangeNotifier {
   static const String _prefsOwnerKey = 'user_preferences_owner';
   static const String _prefsDirtyKey = 'user_preferences_dirty';
 
+  static const Duration _fetchTtl = Duration(seconds: 45);
+
   UserProfileModel _profile = UserProfileModel.defaultProfile;
   bool _initialized = false;
   String? _activeUserId;
+  Timer? _prefSyncDebounce;
+  Future<void>? _inFlightFetch;
+  DateTime? _lastFetchedAt;
 
   UserProfileModel get profile => _profile;
   bool get isInitialized => _initialized;
@@ -684,9 +696,11 @@ class UserProfileRepository with ChangeNotifier {
     if (userName != null && userName.trim().isNotEmpty && userName != 'Jarvis') {
       _profile = _profile.copyWith(fullName: userName);
     }
-    _loadLocalProfile();
+    if (!_initialized) {
+      _initialized = true;
+      _loadLocalProfile();
+    }
     fetchProfileFromApi();
-    _initialized = true;
   }
 
   Future<void> _loadLocalProfile() async {
@@ -729,21 +743,40 @@ class UserProfileRepository with ChangeNotifier {
 
       notifyListeners();
     } catch (e) {
-      debugPrint('[PROFILE_REPO] _loadLocalProfile: $e');
+      if (kDebugMode) {
+        debugPrint('[PROFILE_REPO] _loadLocalProfile: $e');
+      }
     }
   }
 
   /// Sinkronisasi profil mahasiswa & preferensi reminder dari backend API
-  Future<void> fetchProfileFromApi() async {
+  Future<void> fetchProfileFromApi({bool force = false}) {
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _fetchTtl) {
+      return Future.value();
+    }
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    final future = _performFetchProfileFromApi().whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _performFetchProfileFromApi() async {
     try {
+      final token = await AuthSessionCache.instance.getToken();
+      if (token == null || token.isEmpty) return;
       final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
       final savedPhone = prefs.getString('user_phone');
       final savedBio = prefs.getString('user_bio');
-      if (token == null || token.isEmpty) return;
 
       final res = await ApiClient.get('/api/profile', token: token);
       if (res['status'] == 'success' && res['data'] is Map<String, dynamic>) {
+        _lastFetchedAt = DateTime.now();
         final data = res['data'] as Map<String, dynamic>;
         final stats = data['statistics'] as Map<String, dynamic>?;
         final apiUserId = (data['idUser'] ?? data['userId'] ?? data['idStudent'])?.toString();
@@ -800,7 +833,9 @@ class UserProfileRepository with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      debugPrint('[PROFILE_REPO] fetchProfileFromApi: $e');
+      if (kDebugMode) {
+        debugPrint('[PROFILE_REPO] fetchProfileFromApi: $e');
+      }
     }
   }
 
@@ -842,15 +877,17 @@ class UserProfileRepository with ChangeNotifier {
       }
       await prefs.setBool(_prefsDirtyKey, !isSynced);
     } catch (e) {
-      debugPrint('[PROFILE_REPO] _saveLocalPreferences: $e');
+      if (kDebugMode) {
+        debugPrint('[PROFILE_REPO] _saveLocalPreferences: $e');
+      }
     }
   }
 
   Future<void> _syncPreferencesToBackend(UserProfileModel profile) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.isEmpty) return;
+      final prefs = await SharedPreferences.getInstance();
 
       final res = await ApiClient.put(
         '/api/profile/preferences',
@@ -871,19 +908,29 @@ class UserProfileRepository with ChangeNotifier {
         }
       }
     } catch (e) {
-      debugPrint('[PROFILE_REPO] _syncPreferencesToBackend error: $e');
+      if (kDebugMode) {
+        debugPrint('[PROFILE_REPO] _syncPreferencesToBackend error: $e');
+      }
     }
   }
 
   void _persistAndSyncPreferences() {
     _saveLocalPreferences(_profile, isSynced: false);
-    _syncPreferencesToBackend(_profile);
+    _prefSyncDebounce?.cancel();
+    _prefSyncDebounce = Timer(const Duration(milliseconds: 600), () {
+      _syncPreferencesToBackend(_profile);
+    });
   }
 
   Future<void> resetForLogout() async {
+    AuthSessionCache.instance.clear();
+    _prefSyncDebounce?.cancel();
+    _prefSyncDebounce = null;
     _profile = UserProfileModel.defaultProfile;
     _initialized = false;
     _activeUserId = null;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -898,8 +945,7 @@ class UserProfileRepository with ChangeNotifier {
 
   Future<void> _syncToBackend(UserProfileModel newProfile) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('auth_token') ?? prefs.getString('jwt_token');
+      final token = await AuthSessionCache.instance.getToken();
       if (token == null || token.isEmpty) return;
 
       await ApiClient.put(
@@ -911,7 +957,9 @@ class UserProfileRepository with ChangeNotifier {
         token: token,
       );
     } catch (e) {
-      debugPrint('[PROFILE_REPO] _syncToBackend error: $e');
+      if (kDebugMode) {
+        debugPrint('[PROFILE_REPO] _syncToBackend error: $e');
+      }
     }
   }
 

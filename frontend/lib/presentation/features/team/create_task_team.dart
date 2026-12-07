@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../../core/widgets/unfocus_on_tap.dart';
+import '../../common_widgets/desktop_mobile_form_popup.dart';
+import '../../common_widgets/impal_dropdown_field.dart';
 import '../profile/models/user_profile_model.dart';
 import '../schedule/pop_up_konfirmasi_delete.dart';
 import '../smart_system/models/course_rubric_model.dart';
 import '../smart_system/models/course_rubric_repository.dart';
-import '../smart_system/widgets/course_rubric_modals.dart';
 import '../task/models/tag_repository.dart';
+import '../task/models/task_item_model.dart';
+import '../task/widgets/course_grade_weight_chips.dart';
 import '../task/widgets/task_tag_picker.dart';
 import 'models/team_member_model.dart';
 import 'models/team_repository.dart';
@@ -46,6 +49,7 @@ class CreateTaskTeamPage extends StatefulWidget {
   final String teamCode;
   final String teamName;
   final List<TeamMemberModel>? groupMembers;
+  final bool canDelete;
 
   const CreateTaskTeamPage({
     super.key,
@@ -58,6 +62,7 @@ class CreateTaskTeamPage extends StatefulWidget {
     this.teamCode = '7X29',
     this.teamName = 'IMPAL Team',
     this.groupMembers,
+    this.canDelete = true,
   });
 
   @override
@@ -69,14 +74,17 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
   late final TextEditingController _descriptionController;
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  late DateTime _selectedDate;
-  late TimeOfDay _selectedTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _selectedTime;
   late List<TeamMemberModel> _availableMembers;
   late List<TeamMemberModel> _selectedMembers;
   late bool _isAlertEnabled;
   String? _selectedMilestoneId;
   RubricComponentModel? _overrideRubricComponent;
+  bool _isAutomaticWeight = true;
+  TaskPriorityLevel _selectedPriority = TaskPriorityLevel.medium;
   List<String> _selectedTagLabels = [];
+  bool _showAdditionalDetails = false;
   bool _isSubmitting = false;
 
   bool get _isEditing => widget.existingTask != null;
@@ -86,6 +94,13 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
     super.initState();
     CourseRubricRepository().init();
     TaskTagRepository().init();
+    if (CourseRubricRepository().getLinkedRubricForTeam(
+          teamId: widget.teamCode,
+          teamName: widget.teamName,
+        ) ==
+        null) {
+      TeamRepository().fetchTeamsFromApi();
+    }
 
     final fallbackName = (widget.userName != null && widget.userName!.trim().isNotEmpty)
         ? widget.userName!
@@ -142,27 +157,90 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
       final existingMilestone =
           TeamTaskRepository().getMilestoneForTask(widget.teamCode, task.id);
       _selectedMilestoneId = existingMilestone?.id;
-      if (task.rubricComponentId != null) {
+      _selectedPriority = _toPriorityLevel(task.priority);
+      _isAutomaticWeight = task.rubricComponentId != null ||
+          task.isFuzzyAuto ||
+          (task.gradeWeightPercent != null && task.gradeWeightPercent! > 0);
+      _showAdditionalDetails = (task.description?.trim().isNotEmpty ?? false) ||
+          _selectedTagLabels.isNotEmpty ||
+          _selectedMilestoneId != null;
+      if (_isAutomaticWeight) {
         final linked = CourseRubricRepository().getLinkedRubricForTeam(
           teamId: widget.teamCode,
           teamName: widget.teamName,
         );
-        final match = linked?.course.components
-            .where((c) => c.id == task.rubricComponentId)
-            .firstOrNull;
-        if (match != null && match.id != linked?.component.id) {
+        final match = CourseRubricRepository().resolveComponentForTask(
+          linked?.course,
+          componentId: task.rubricComponentId,
+          componentName: task.rubricComponentName,
+          gradeWeightPercent: task.gradeWeightPercent,
+          tagLabels: task.tags.map((t) => t.label),
+        );
+        if (match != null) {
           _overrideRubricComponent = match;
         }
       }
     } else {
       _taskNameController = TextEditingController();
       _descriptionController = TextEditingController();
-      final now = DateTime.now();
-      _selectedDate = DateTime(now.year, now.month, now.day);
-      _selectedTime = const TimeOfDay(hour: 23, minute: 59);
+      _selectedDate = null;
+      _selectedTime = null;
       _selectedMembers =
           _availableMembers.isNotEmpty ? [_availableMembers.first] : [];
       _selectedMilestoneId = null;
+    }
+    if (widget.existingTask != null) {
+      _initialFormSnapshot = _currentFormSnapshot();
+    }
+  }
+
+  String? _initialFormSnapshot;
+
+  String _currentFormSnapshot() {
+    final d = _selectedDate;
+    final dateStr = d == null ? '' : '${d.year}-${d.month}-${d.day}';
+    final tStr = _selectedTime == null
+        ? ''
+        : '${_selectedTime!.hour}:${_selectedTime!.minute}';
+    final sortedTags = List<String>.from(_selectedTagLabels)..sort();
+    final members = _selectedMembers
+        .map((m) => m.name.trim().toLowerCase())
+        .toList()
+      ..sort();
+    return [
+      _taskNameController.text.trim(),
+      _descriptionController.text.trim(),
+      dateStr,
+      tStr,
+      _selectedPriority.name,
+      _isAutomaticWeight.toString(),
+      _overrideRubricComponent?.id ?? '',
+      _isAlertEnabled.toString(),
+      _selectedMilestoneId ?? '',
+      sortedTags.join(','),
+      members.join(','),
+    ].join('|');
+  }
+
+  TaskPriorityLevel _toPriorityLevel(TaskPriority p) {
+    switch (p) {
+      case TaskPriority.high:
+        return TaskPriorityLevel.high;
+      case TaskPriority.medium:
+        return TaskPriorityLevel.medium;
+      case TaskPriority.low:
+        return TaskPriorityLevel.low;
+    }
+  }
+
+  TaskPriority _toTeamPriority(TaskPriorityLevel p) {
+    switch (p) {
+      case TaskPriorityLevel.high:
+        return TaskPriority.high;
+      case TaskPriorityLevel.medium:
+        return TaskPriority.medium;
+      case TaskPriorityLevel.low:
+        return TaskPriority.low;
     }
   }
 
@@ -212,6 +290,13 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
   }
 
   Future<void> _handleSaveTask() async {
+    if (_isSubmitting) return;
+    if (widget.existingTask != null &&
+        _initialFormSnapshot != null &&
+        _currentFormSnapshot() == _initialFormSnapshot) {
+      Navigator.of(context).pop();
+      return;
+    }
     final taskName = _taskNameController.text.trim();
     if (taskName.isEmpty) {
       PopUpPemberitahuanTeam.warning(
@@ -231,19 +316,31 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
       return;
     }
 
+    if (_selectedDate == null || _selectedTime == null) {
+      PopUpPemberitahuanTeam.warning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a submission date and time.',
+      );
+      return;
+    }
+
+    final selectedDate = _selectedDate!;
+    final selectedTime = _selectedTime!;
+
     final fullDeadline = DateTime(
-      _selectedDate.year,
-      _selectedDate.month,
-      _selectedDate.day,
-      _selectedTime.hour,
-      _selectedTime.minute,
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+      selectedTime.hour,
+      selectedTime.minute,
     );
     final isPastDeadline = fullDeadline.isBefore(DateTime.now());
     final timeStr =
-        '${_selectedTime.hour.toString().padLeft(2, '0')}:${_selectedTime.minute.toString().padLeft(2, '0')} WIB';
+        '${selectedTime.hour.toString().padLeft(2, '0')}:${selectedTime.minute.toString().padLeft(2, '0')} WIB';
 
     if (isPastDeadline) {
-      final formattedDeadline = '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}, $timeStr';
+      final formattedDeadline = '${selectedDate.day}/${selectedDate.month}/${selectedDate.year}, $timeStr';
       final confirmed = await PopUpOverdueTaskDialog.show(
         context,
         formattedDeadline: formattedDeadline,
@@ -263,18 +360,26 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
     final assignedColors = _selectedMembers.map((m) => m.avatarColor).toList();
     final primaryMemberId = _selectedMembers.isNotEmpty ? _selectedMembers.first.id : null;
 
-    final daysDiff = _selectedDate.difference(DateTime.now()).inDays;
+    final daysDiff = selectedDate.difference(DateTime.now()).inDays;
     final dueBadgeStr = isPastDeadline ? 'Overdue' : (daysDiff > 0 ? '${daysDiff}d' : '12h');
     final linkedRubric = CourseRubricRepository().getLinkedRubricForTeam(
       teamId: widget.teamCode,
       teamName: widget.teamName,
     );
-    final effectiveComp = _overrideRubricComponent ?? linkedRubric?.component;
-    final tagModels = TaskTagRepository().toTaskTagModels(_selectedTagLabels);
+    final hasRubricComponents =
+        linkedRubric != null && linkedRubric.course.components.isNotEmpty;
+    final effectiveAutomatic = hasRubricComponents && _isAutomaticWeight;
+    final effectiveComp = effectiveAutomatic ? _overrideRubricComponent : null;
+    final resolvedPriority = _toTeamPriority(_selectedPriority);
+    final tagModels = TaskTagRepository().toTaskTagModels(
+      _selectedTagLabels,
+      teamCodeOrId: widget.teamCode,
+    );
 
     if (_isEditing) {
       final updatedTask = widget.existingTask!.copyWith(
         title: taskName,
+        priority: resolvedPriority,
         assignedTo: assignedNames,
         assignedMemberId: primaryMemberId,
         assigneeColor: primaryAvatarColor,
@@ -284,6 +389,8 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
         deadline: fullDeadline,
         dueBadge: dueBadgeStr,
         isAlertEnabled: _isAlertEnabled,
+        isFuzzyAuto: effectiveAutomatic,
+        clearRubric: !effectiveAutomatic,
         rubricComponentId: effectiveComp?.id,
         rubricComponentName: effectiveComp?.name,
         gradeWeightPercent: effectiveComp?.weightPercent,
@@ -310,7 +417,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
       final newTask = TeamTaskModel(
         id: newTaskId,
         title: taskName,
-        priority: TaskPriority.medium,
+        priority: resolvedPriority,
         assignedTo: assignedNames,
         assignedMemberId: primaryMemberId,
         assigneeColor: primaryAvatarColor,
@@ -320,6 +427,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
         deadline: fullDeadline,
         dueBadge: dueBadgeStr,
         isAlertEnabled: _isAlertEnabled,
+        isFuzzyAuto: effectiveAutomatic,
         rubricComponentId: effectiveComp?.id,
         rubricComponentName: effectiveComp?.name,
         gradeWeightPercent: effectiveComp?.weightPercent,
@@ -362,7 +470,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
       physics: const BouncingScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
         context.rSpacing(20),
-        context.rSpacing(12),
+        context.rSpacing(20),
         context.rSpacing(20),
         context.rSpacing(32),
       ),
@@ -373,7 +481,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
           children: [
                   // Top Navigation Bar (Back Button + Avatar Initials)
                   _buildTopHeader(context),
-                  SizedBox(height: context.rSpacing(18)),
+                  SizedBox(height: context.rSpacing(24)),
 
                   // Header Row with Title & Alert Bell Toggle Button (Direct page layout without card)
                   Row(
@@ -401,27 +509,15 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
 
                   // Task Name Field
                   _buildSectionLabel(context, 'Task Name'),
-                  SizedBox(height: context.rSpacing(8)),
+                  const SizedBox(height: 6),
                   _buildInputField(
                     context,
                     controller: _taskNameController,
-                    hintText: 'e.g. Design System Implementation',
+                    hintText: 'Enter task title...',
                     minLines: 1,
                     maxLines: 1,
                   ),
-                  SizedBox(height: context.rSpacing(16)),
-
-                  // Description Field
-                  _buildSectionLabel(context, 'Description'),
-                  SizedBox(height: context.rSpacing(8)),
-                  _buildInputField(
-                    context,
-                    controller: _descriptionController,
-                    hintText: 'Write a description here',
-                    minLines: 4,
-                    maxLines: 5,
-                  ),
-                  SizedBox(height: context.rSpacing(16)),
+                  SizedBox(height: context.rSpacing(14)),
 
                   // Submission Deadline (Date & Time)
                   SubmissionDeadlinePicker(
@@ -430,7 +526,7 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
                     onDateChanged: (d) => setState(() => _selectedDate = d),
                     onTimeChanged: (t) => setState(() => _selectedTime = t),
                   ),
-                  SizedBox(height: context.rSpacing(16)),
+                  SizedBox(height: context.rSpacing(14)),
 
                   // Assign To Dropdown (Multi-Select)
                   AssigneeDropdown(
@@ -439,47 +535,102 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
                     onMembersChanged: (members) =>
                         setState(() => _selectedMembers = members),
                   ),
-                  SizedBox(height: context.rSpacing(16)),
+                  SizedBox(height: context.rSpacing(14)),
 
-                  TeamRubricLinkSection(
-                    teamCode: widget.teamCode,
-                    teamName: widget.teamName,
-                    overrideComponentId: _overrideRubricComponent?.id,
-                    onOverrideChanged: (comp) =>
-                        setState(() => _overrideRubricComponent = comp),
+                  // Task Grade Weight (Automatic Rubric Dropdown or Manual Priority Chips)
+                  ListenableBuilder(
+                    listenable: CourseRubricRepository(),
+                    builder: (context, _) {
+                      final linked = CourseRubricRepository().getLinkedRubricForTeam(
+                        teamId: widget.teamCode,
+                        teamName: widget.teamName,
+                      );
+                      final components = linked?.course.components ?? const <RubricComponentModel>[];
+                      final hasRubric = linked != null && components.isNotEmpty;
+                      final activeCompId = _overrideRubricComponent?.id;
+
+                      return CourseGradeWeightChips(
+                        selectedPriority: _selectedPriority,
+                        isAutomatic: _isAutomaticWeight,
+                        isCollegeTask: hasRubric,
+                        rubricComponents: components,
+                        selectedComponentId: activeCompId,
+                        onComponentSelected: (comp) => setState(() {
+                          _overrideRubricComponent = comp;
+                        }),
+                        onPriorityChanged: (p) =>
+                            setState(() => _selectedPriority = p),
+                        onAutomaticChanged: (a) =>
+                            setState(() => _isAutomaticWeight = a),
+                      );
+                    },
                   ),
-                  SizedBox(height: context.rSpacing(16)),
+                  SizedBox(height: context.rSpacing(14)),
 
-                  // Milestone Selector (Optional)
-                  _buildSectionLabel(context, 'Milestone (Optional)'),
-                  SizedBox(height: context.rSpacing(8)),
-                  _buildMilestoneSelector(context),
-                  SizedBox(height: context.rSpacing(16)),
+                  // Collapsible Additional Details (Milestone, Tags, Description)
+                  _buildAdditionalDetailsToggle(context),
+                  AnimatedCrossFade(
+                    duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    crossFadeState: _showAdditionalDetails
+                        ? CrossFadeState.showFirst
+                        : CrossFadeState.showSecond,
+                    firstChild: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(height: context.rSpacing(12)),
+                        _buildSectionLabel(context, 'Milestone (Optional)'),
+                        const SizedBox(height: 6),
+                        _buildMilestoneSelector(context),
+                        SizedBox(height: context.rSpacing(14)),
 
-                  TaskTagSelectorSection(
-                    selectedTags: _selectedTagLabels,
-                    onTagsChanged: (next) =>
-                        setState(() => _selectedTagLabels = next),
+                        TaskTagSelectorSection(
+                          selectedTags: _selectedTagLabels,
+                          teamCodeOrId: widget.teamCode,
+                          onTagsChanged: (next) =>
+                              setState(() => _selectedTagLabels = next),
+                        ),
+                        SizedBox(height: context.rSpacing(14)),
+
+                        _buildSectionLabel(context, 'Description'),
+                        const SizedBox(height: 6),
+                        _buildInputField(
+                          context,
+                          controller: _descriptionController,
+                          hintText: 'Add assignment details or links...',
+                          minLines: 2,
+                          maxLines: 4,
+                        ),
+                      ],
+                    ),
+                    secondChild: const SizedBox(
+                      width: double.infinity,
+                      height: 0,
+                    ),
                   ),
-                  SizedBox(height: context.rSpacing(24)),
-
-                  // Submit Button (Dynamic: "Save Changes" or "Create Task")
-                  _buildSubmitButton(context),
-                  if (_isEditing) ...[
-                    SizedBox(height: context.rSpacing(12)),
-                    _buildDeleteButton(context),
-                  ],
                 ],
               ),
             ),
           );
+
+    final footerActions = Row(
+      children: [
+        if (_isEditing && widget.canDelete) ...[
+          _buildDeleteButton(context),
+          const SizedBox(width: 10),
+        ],
+        Expanded(child: _buildSubmitButton(context)),
+      ],
+    );
 
     return Scaffold(
       backgroundColor: AppColors.bgPrimary,
       body: UnfocusOnTap(
         child: SafeArea(
           top: true,
-          bottom: true,
+          bottom: false,
           child: isMobile
               ? pageBody
               : Center(
@@ -490,72 +641,89 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
                 ),
         ),
       ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: EdgeInsets.fromLTRB(
+            context.rSpacing(20),
+            context.rSpacing(10),
+            context.rSpacing(20),
+            context.rSpacing(14),
+          ),
+          decoration: const BoxDecoration(
+            color: AppColors.bgPrimary,
+            border: Border(
+              top: BorderSide(color: AppColors.borderSubtle, width: 0.8),
+            ),
+          ),
+          child: isMobile
+              ? footerActions
+              : Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 440),
+                    child: footerActions,
+                  ),
+                ),
+        ),
+      ),
     );
   }
 
   Widget _buildTopHeader(BuildContext context) {
+    final isDesktopPopup = DesktopMobileFormPopupScope.isPopupContext(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         // Back Button & Page Title
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: const Color(0xFF323846),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFF3B4150), width: 1.0),
-              ),
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                icon: const Icon(
-                  Icons.arrow_back_ios_new_rounded,
-                  color: Colors.white,
-                  size: 16,
+        Expanded(
+          child: Row(
+            children: [
+              if (!isDesktopPopup) ...[
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF323846),
+                    borderRadius: BorderRadius.circular(10),
+                    border:
+                        Border.all(color: const Color(0xFF3B4150), width: 1.0),
+                  ),
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(
+                      Icons.arrow_back_ios_new_rounded,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                    onPressed:
+                        widget.onBack ?? () => Navigator.of(context).maybePop(),
+                  ),
                 ),
-                onPressed: widget.onBack ?? () => Navigator.of(context).maybePop(),
+                SizedBox(width: context.rSpacing(12)),
+              ],
+              Flexible(
+                child: Text(
+                  widget.existingTask != null
+                      ? 'Edit Team Task'
+                      : 'Create Team Task',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: context.rFont(20, min: 18, max: 24),
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
-            ),
-            SizedBox(width: context.rSpacing(12)),
-            Text(
-              widget.existingTask != null ? 'Edit Team Task' : 'Create Team Task',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: context.rFont(20, min: 18, max: 24),
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-
-        // User Avatar Initials Badge
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: AppColors.bgCard,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: AppColors.borderSubtle.withValues(alpha: 0.6),
-              width: 1,
-            ),
-          ),
-          child: Center(
-            child: Text(
-              widget.userInitials,
-              style: TextStyle(
-                color: AppColors.textMuted,
-                fontSize: context.rFont(14, min: 13, max: 15),
-                fontFamily: 'Inter',
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            ],
           ),
         ),
+        if (isDesktopPopup) ...[
+          const SizedBox(width: 8),
+          DesktopPopupCloseButton(onClose: widget.onBack),
+        ],
       ],
     );
   }
@@ -565,10 +733,100 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
       title,
       style: TextStyle(
         color: AppColors.textWhite,
-        fontSize: context.rFont(14.75, min: 13, max: 17),
+        fontSize: context.rFont(13, min: 11, max: 15),
         fontFamily: 'Inter',
-        fontWeight: FontWeight.w700,
-        letterSpacing: -0.2,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+  }
+
+  Widget _buildAdditionalDetailsToggle(BuildContext context) {
+    final disableMotion =
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final tagCount = _selectedTagLabels.length;
+    final hasDesc = _descriptionController.text.trim().isNotEmpty;
+    final hasMilestone = _selectedMilestoneId != null;
+    final summaryParts = <String>[
+      if (hasMilestone) 'Milestone',
+      if (tagCount > 0) '$tagCount tag${tagCount > 1 ? 's' : ''}',
+      if (hasDesc) 'Description',
+    ];
+    final subtitle =
+        summaryParts.isEmpty ? 'Optional' : summaryParts.join(' • ');
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: const ValueKey('team_task_additional_details_toggle'),
+        onTap: () =>
+            setState(() => _showAdditionalDetails = !_showAdditionalDetails),
+        borderRadius: BorderRadius.circular(10),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.tune_rounded,
+                  size: 16,
+                  color: _showAdditionalDetails || summaryParts.isNotEmpty
+                      ? AppColors.primaryAccent
+                      : AppColors.textMuted,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Row(
+                    children: [
+                      Text(
+                        'Additional Details',
+                        style: TextStyle(
+                          color: AppColors.textWhite,
+                          fontSize: context.rFont(13, min: 11.5, max: 14.5),
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: summaryParts.isNotEmpty
+                                ? AppColors.primaryAccent
+                                : AppColors.textMuted,
+                            fontSize: context.rFont(11, min: 10, max: 12),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w500,
+                            fontFeatures: tagCount > 0
+                                ? const [FontFeature.tabularFigures()]
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                AnimatedRotation(
+                  turns: _showAdditionalDetails ? 0.5 : 0.0,
+                  duration: disableMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 20,
+                    color: _showAdditionalDetails
+                        ? AppColors.primaryAccent
+                        : AppColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -752,77 +1010,64 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
   Widget _buildMilestoneSelector(BuildContext context) {
     final milestones = TeamTaskRepository().getMilestones(widget.teamCode);
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: AppColors.bgCard,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF434A59), width: 1),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String?>(
-          value: _selectedMilestoneId,
-          isExpanded: true,
-          dropdownColor: const Color(0xFF282D37),
-          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: AppColors.textMuted),
-          items: [
-            const DropdownMenuItem<String?>(
-              value: null,
-              child: Text(
-                'None (No Milestone)',
-                style: TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: 13.5,
-                  fontFamily: 'Inter',
-                ),
-              ),
+    return ImpalDropdownField<String?>(
+      value: _selectedMilestoneId,
+      hintText: 'None (No Milestone)',
+      items: [
+        const DropdownMenuItem<String?>(
+          value: null,
+          child: Text(
+            'None (No Milestone)',
+            style: TextStyle(
+              color: AppColors.textMuted,
+              fontSize: 13.5,
+              fontFamily: 'Inter',
             ),
-            for (final m in milestones)
-              DropdownMenuItem<String?>(
-                value: m.id,
-                child: Row(
-                  children: [
-                    const Icon(Icons.flag_rounded, size: 14, color: AppColors.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        m.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13.5,
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      m.effectiveDueBadge,
-                      style: const TextStyle(
-                        color: Color(0xFF8E95A5),
-                        fontSize: 11,
-                        fontFamily: 'Inter',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-          onChanged: (val) {
-            setState(() => _selectedMilestoneId = val);
-          },
+          ),
         ),
-      ),
+        for (final m in milestones)
+          DropdownMenuItem<String?>(
+            value: m.id,
+            child: Row(
+              children: [
+                const Icon(Icons.flag_rounded, size: 14, color: AppColors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    m.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  m.effectiveDueBadge,
+                  style: const TextStyle(
+                    color: Color(0xFF8E95A5),
+                    fontSize: 11,
+                    fontFamily: 'Inter',
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+      onChanged: (val) {
+        setState(() => _selectedMilestoneId = val);
+      },
     );
   }
 
   Widget _buildDeleteButton(BuildContext context) {
     return SizedBox(
-      width: double.infinity,
       height: 48,
-      child: OutlinedButton.icon(
+      child: OutlinedButton(
         onPressed: () async {
           final confirmed = await PopUpKonfirmasiDelete.show(
             context,
@@ -838,24 +1083,20 @@ class _CreateTaskTeamPageState extends State<CreateTaskTeamPage> {
             Navigator.of(context).pop();
           }
         },
-        icon: const Icon(
-          Icons.delete_outline_rounded,
-          color: Color(0xFFFF5E4D),
-          size: 18,
-        ),
-        label: const Text(
-          'Delete Task',
-          style: TextStyle(
-            color: Color(0xFFFF5E4D),
-            fontSize: 14,
-            fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-          ),
-        ),
         style: OutlinedButton.styleFrom(
           side: const BorderSide(color: Color(0xFFFF5E4D), width: 1),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+        child: const Text(
+          'Delete',
+          style: TextStyle(
+            color: Color(0xFFFF5E4D),
+            fontSize: 13,
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),

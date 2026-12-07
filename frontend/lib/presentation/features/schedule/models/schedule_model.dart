@@ -159,6 +159,7 @@ class ScheduleModel {
     String? timeZone,
     String? notes,
     String? meetingUrl,
+    bool clearMeetingUrl = false,
     bool? repeat,
     bool? isAlertEnabled,
   }) {
@@ -175,10 +176,38 @@ class ScheduleModel {
       timeEnd: timeEnd ?? this.timeEnd,
       timeZone: timeZone ?? this.timeZone,
       notes: notes ?? this.notes,
-      meetingUrl: meetingUrl ?? this.meetingUrl,
+      meetingUrl: clearMeetingUrl ? null : (meetingUrl ?? this.meetingUrl),
       repeat: repeat ?? this.repeat,
       isAlertEnabled: isAlertEnabled ?? this.isAlertEnabled,
     );
+  }
+
+  static final RegExp _whitespaceRegex = RegExp(r'\s');
+
+  /// Validates an optional meeting link. Empty strings are valid (optional).
+  static bool isValidMeetingUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return true;
+    if (trimmed.contains(_whitespaceRegex)) return false;
+    final normalized =
+        trimmed.startsWith('http://') || trimmed.startsWith('https://')
+            ? trimmed
+            : 'https://$trimmed';
+    final uri = Uri.tryParse(normalized);
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.contains('.') &&
+        uri.host.length >= 4;
+  }
+
+  /// Normalizes an optional meeting link, returning null when empty.
+  static String? normalizeMeetingUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    return 'https://$trimmed';
   }
 
   Map<String, dynamic> toMap() {
@@ -197,6 +226,7 @@ class ScheduleModel {
       'notes': notes,
       'meetingUrl': meetingUrl,
       'repeat': repeat,
+      'isAlertEnabled': isAlertEnabled,
     };
   }
 
@@ -225,6 +255,14 @@ class ScheduleModel {
     return today.add(Duration(days: (targetWeekday - today.weekday + 7) % 7));
   }
 
+  static bool parseAlertFlag(dynamic raw) {
+    if (raw == null) return true;
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    final s = raw.toString().trim().toLowerCase();
+    return s != 'false' && s != '0' && s != 'f';
+  }
+
   factory ScheduleModel.fromMap(Map<String, dynamic> map) {
     final rawType = (map['type'] ?? 'Lecture').toString();
     final parsedDate = _parseLocalDate(map['date']) ??
@@ -245,8 +283,11 @@ class ScheduleModel {
       timeEnd: map['timeEnd'] ?? '11:30',
       timeZone: map['timeZone'] ?? 'WIB',
       notes: map['notes'],
-      meetingUrl: map['meetingUrl'],
+      meetingUrl: map['meetingUrl'] ?? map['meeting_url'],
       repeat: map['repeat'] == true,
+      isAlertEnabled: parseAlertFlag(
+        map['isAlertEnabled'] ?? map['is_alert_enabled'],
+      ),
     );
   }
 

@@ -33,9 +33,10 @@ Setiap kartu jadwal harus mematuhi token desain Figma IMPAL:
 - **Waktu & Jam**:
   - Ikon jam (`Icons.access_time_filled_rounded`, size 10) di dalam lingkaran berlatar `accentColor.withValues(alpha: 0.2)`.
   - Teks waktu format: `HH:mm - HH:mm WIB` (Inter 11px medium `#8E95A5`).
-- **Quick Action Buttons**:
-  - Edit: `Icons.edit_outlined`, warna `#8E95A5`, size 15.
-  - Delete: `Icons.delete_outline_rounded`, warna Coral `#FA6144`, size 15.
+- **Quick Action Buttons & Card Interaction**:
+  - **Edit**: Cukup menekan area card (`onTap`) untuk membuka form edit; dilarang menampilkan tombol ikon pensil terpisah di card schedule.
+  - **Delete**: `Icons.delete_outline_rounded`, warna Coral `#FA6144`, size 15 — hanya ditampilkan pada card di **Schedule Page** dan **Dashboard Team** (tidak ditampilkan di card Home).
+  - **Join Call**: Hanya muncul jika `schedule.hasMeetingUrl` bernilai `true`.
 
 ---
 
@@ -106,3 +107,10 @@ Setiap tindakan penghapusan atau perubahan jadwal WAJIB memiliki alur konfirmasi
 - **Create Meeting**: `PopUpPemberitahuan.meetingCreated(context)` (Badge Hijau)
 - **Edit Meeting**: `PopUpPemberitahuan.meetingUpdated(context)` (Badge Hijau)
 - **Delete Meeting**: `PopUpPemberitahuan.meetingDeleted(context)` (Badge Coral `#FA6144`)
+
+---
+
+## 7. Aturan Tombol `Join Call` Kondisional (`hasMeetingUrl`)
+
+- Seluruh kartu jadwal dan team meeting (Mobile [`ImpalScheduleCard`](../../frontend/lib/presentation/common_widgets/impal_schedule_card.dart), Desktop [`DesktopTeamScheduleBanner`](../../frontend/lib/presentation/features/team/widgets/desktop/desktop_team_schedule_banner.dart), dan Desktop [`DesktopScheduleMatrixCard`](../../frontend/lib/presentation/features/schedule/widgets/desktop/desktop_schedule_matrix_card.dart)) **wajib menampilkan tombol `Join Call`** (pill hijau `#10B981` + ikon `Icons.videocam_rounded` untuk membuka tautan via `url_launcher`) **hanya jika `schedule.hasMeetingUrl` bernilai `true`** (`meetingUrl != null && meetingUrl!.trim().isNotEmpty`).
+- **Dilarang** memunculkan tombol `Join Call` apabila pengguna tidak mengisi field `Meeting Link / URL (Optional)` (tidak boleh mengandalkan status `Ongoing` atau teks lokasi seperti `"meet"`/`"discord"`/`"zoom"` ketika URL kosong).

@@ -10,13 +10,18 @@ import '../models/tag_repository.dart';
 /// Unified modal dialog to create a new Custom Task Tag with color preset.
 /// Used across Mobile & Desktop Home Categories AND inline inside Task/Team Forms.
 class AddCustomTagDialog extends StatefulWidget {
-  const AddCustomTagDialog({super.key});
+  final String? teamCodeOrId;
 
-  static Future<CustomTagModel?> show(BuildContext context) {
+  const AddCustomTagDialog({super.key, this.teamCodeOrId});
+
+  static Future<CustomTagModel?> show(
+    BuildContext context, {
+    String? teamCodeOrId,
+  }) {
     return showDialog<CustomTagModel>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => const AddCustomTagDialog(),
+      builder: (_) => AddCustomTagDialog(teamCodeOrId: teamCodeOrId),
     );
   }
 
@@ -48,10 +53,17 @@ class _AddCustomTagDialogState extends State<AddCustomTagDialog> {
       _errorText = null;
     });
 
-    final res = await TaskTagRepository().addTag(
-      label: _nameController.text,
-      colorPreset: _selectedPreset,
-    );
+    final res = widget.teamCodeOrId != null &&
+            widget.teamCodeOrId!.trim().isNotEmpty
+        ? await TaskTagRepository().addTeamTag(
+            widget.teamCodeOrId!,
+            label: _nameController.text,
+            colorPreset: _selectedPreset,
+          )
+        : await TaskTagRepository().addTag(
+            label: _nameController.text,
+            colorPreset: _selectedPreset,
+          );
 
     if (!mounted) return;
     setState(() => _isSubmitting = false);
@@ -285,9 +297,10 @@ class _AddCustomTagDialogState extends State<AddCustomTagDialog> {
   }
 }
 
-Future<void> _confirmAndDeleteTag(
+Future<void> confirmAndDeleteTag(
   BuildContext context, {
   required CustomTagModel tag,
+  String? teamCodeOrId,
   VoidCallback? onDeleted,
 }) async {
   final confirmed = await PopUpKonfirmasiDelete.show(
@@ -297,7 +310,11 @@ Future<void> _confirmAndDeleteTag(
         'Remove tag "${tag.label}" from quick filters & task forms? Existing tasks keep their label.',
   );
   if (confirmed == true) {
-    await TaskTagRepository().deleteTag(tag.id);
+    if (teamCodeOrId != null && teamCodeOrId.trim().isNotEmpty) {
+      await TaskTagRepository().deleteTeamTag(teamCodeOrId, tag.id);
+    } else {
+      await TaskTagRepository().deleteTag(tag.id);
+    }
     onDeleted?.call();
     if (context.mounted) {
       PopUpPemberitahuan.show(
@@ -319,12 +336,14 @@ class TaskTagSelectorSection extends StatelessWidget {
   final List<String> selectedTags;
   final ValueChanged<List<String>> onTagsChanged;
   final bool darkSurface;
+  final String? teamCodeOrId;
 
   const TaskTagSelectorSection({
     super.key,
     required this.selectedTags,
     required this.onTagsChanged,
     this.darkSurface = false,
+    this.teamCodeOrId,
   });
 
   void _toggleTag(String label) {
@@ -340,9 +359,10 @@ class TaskTagSelectorSection extends StatelessWidget {
   }
 
   void _handleDeleteTag(BuildContext context, CustomTagModel tag) {
-    _confirmAndDeleteTag(
+    confirmAndDeleteTag(
       context,
       tag: tag,
+      teamCodeOrId: teamCodeOrId,
       onDeleted: () {
         final lower = tag.label.toLowerCase();
         if (selectedTags.any((t) => t.toLowerCase() == lower)) {
@@ -361,7 +381,9 @@ class TaskTagSelectorSection extends StatelessWidget {
     return ListenableBuilder(
       listenable: TaskTagRepository(),
       builder: (context, _) {
-        final tags = TaskTagRepository().tags;
+        final tags = teamCodeOrId != null && teamCodeOrId!.trim().isNotEmpty
+            ? TaskTagRepository().getTeamTags(teamCodeOrId!)
+            : TaskTagRepository().tags;
         final pillBg = darkSurface ? AppColors.bgPrimary : AppColors.bgCard;
 
         return Column(
@@ -482,7 +504,10 @@ class TaskTagSelectorSection extends StatelessWidget {
                 InkWell(
                   key: const ValueKey('task_form_add_tag_btn'),
                   onTap: () async {
-                    final created = await AddCustomTagDialog.show(context);
+                    final created = await AddCustomTagDialog.show(
+                      context,
+                      teamCodeOrId: teamCodeOrId,
+                    );
                     if (created != null) {
                       onTagsChanged([...selectedTags, created.label]);
                     }
@@ -534,29 +559,65 @@ class TaskTagSelectorSection extends StatelessWidget {
 /// used on Mobile Home, Mobile `TaskPage`, and Desktop `DesktopTasksManagementView`.
 class TagFilterStrip extends StatelessWidget {
   final String? selectedTag;
-  final ValueChanged<String?> onTagSelected;
+  final ValueChanged<String?>? onTagSelected;
+
+  /// Optional multi-select state. When [selectedTags] and
+  /// [onSelectedTagsChanged] are provided, tapping tags toggles them in the
+  /// list rather than replacing a single selection.
+  final List<String>? selectedTags;
+  final ValueChanged<List<String>>? onSelectedTagsChanged;
+  final VoidCallback? onAllTagsCleared;
+
   final bool includeAllOption;
   final bool showAddButton;
   final bool scrollable;
   final List<Widget> leadingChips;
 
+  /// Optional surface fill for unselected filter chips and the `+ Add Tag` chip.
+  /// Defaults to [AppColors.bgCard]. Pass [AppColors.bgPrimary] when placed
+  /// inside an [AppColors.bgCard] floating container.
+  final Color? chipSurfaceColor;
+
+  /// When non-null, only tags whose lowercase label appears in this set
+  /// (or matches [selectedTag] / [selectedTags]) are displayed.
+  final Set<String>? visibleTagLabels;
+  final String? teamCodeOrId;
+
   const TagFilterStrip({
     super.key,
-    required this.selectedTag,
-    required this.onTagSelected,
+    this.selectedTag,
+    this.onTagSelected,
+    this.selectedTags,
+    this.onSelectedTagsChanged,
+    this.onAllTagsCleared,
     this.includeAllOption = false,
     this.showAddButton = false,
     this.scrollable = false,
     this.leadingChips = const [],
+    this.chipSurfaceColor,
+    this.visibleTagLabels,
+    this.teamCodeOrId,
   });
 
+  bool get _isMultiSelect =>
+      selectedTags != null && onSelectedTagsChanged != null;
+
   void _handleDeleteTag(BuildContext context, CustomTagModel tag) {
-    _confirmAndDeleteTag(
+    confirmAndDeleteTag(
       context,
       tag: tag,
+      teamCodeOrId: teamCodeOrId,
       onDeleted: () {
-        if (selectedTag?.toLowerCase() == tag.label.toLowerCase()) {
-          onTagSelected(null);
+        final lower = tag.label.trim().toLowerCase();
+        if (_isMultiSelect) {
+          final current = selectedTags!;
+          if (current.any((t) => t.trim().toLowerCase() == lower)) {
+            onSelectedTagsChanged!(
+              current.where((t) => t.trim().toLowerCase() != lower).toList(),
+            );
+          }
+        } else if (selectedTag?.toLowerCase() == lower) {
+          onTagSelected?.call(null);
         }
       },
     );
@@ -569,13 +630,38 @@ class TagFilterStrip extends StatelessWidget {
     return ListenableBuilder(
       listenable: TaskTagRepository(),
       builder: (context, _) {
-        final tags = TaskTagRepository().tags;
+        final allTags = TaskTagRepository().tags;
+        final normalizedVisible = visibleTagLabels
+            ?.map((e) => e.trim().toLowerCase())
+            .toSet();
+        final activeSet = _isMultiSelect
+            ? selectedTags!.map((e) => e.trim().toLowerCase()).toSet()
+            : {
+                if (selectedTag != null && selectedTag!.trim().isNotEmpty)
+                  selectedTag!.trim().toLowerCase(),
+              };
+        final tags = normalizedVisible == null
+            ? allTags
+            : allTags.where((tag) {
+                final lower = tag.label.trim().toLowerCase();
+                return normalizedVisible.contains(lower) ||
+                    activeSet.contains(lower);
+              }).toList();
+        final chipSurface = chipSurfaceColor ?? AppColors.bgCard;
+        final isAllActive = activeSet.isEmpty;
         final chipWidgets = <Widget>[
           ...leadingChips,
           if (includeAllOption)
             InkWell(
               key: const ValueKey('tag_filter_all'),
-              onTap: () => onTagSelected(null),
+              onTap: () {
+                if (_isMultiSelect) {
+                  onSelectedTagsChanged!(const []);
+                  onAllTagsCleared?.call();
+                } else {
+                  onTagSelected?.call(null);
+                }
+              },
               borderRadius: BorderRadius.circular(999),
               child: Container(
                 padding: const EdgeInsets.symmetric(
@@ -583,22 +669,22 @@ class TagFilterStrip extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: selectedTag == null
-                      ? AppColors.primary.withValues(alpha: 0.18)
-                      : AppColors.bgCard,
+                  color: isAllActive
+                      ? Color.alphaBlend(
+                          AppColors.primary.withValues(alpha: 0.22),
+                          chipSurface,
+                        )
+                      : chipSurface,
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: selectedTag == null
-                        ? AppColors.primary
-                        : AppColors.borderSubtle,
+                    color:
+                        isAllActive ? AppColors.primary : AppColors.borderSubtle,
                   ),
                 ),
                 child: Text(
                   'All Tags',
                   style: TextStyle(
-                    color: selectedTag == null
-                        ? Colors.white
-                        : AppColors.textMuted,
+                    color: isAllActive ? Colors.white : AppColors.textMuted,
                     fontSize: context.rFont(11, min: 10, max: 12.5),
                     fontWeight: FontWeight.w600,
                   ),
@@ -606,11 +692,23 @@ class TagFilterStrip extends StatelessWidget {
               ),
             ),
           ...tags.map((tag) {
-            final isSelected =
-                selectedTag?.toLowerCase() == tag.label.toLowerCase();
+            final lower = tag.label.trim().toLowerCase();
+            final isSelected = activeSet.contains(lower);
             return InkWell(
               key: ValueKey('tag_filter_chip_${tag.id}'),
-              onTap: () => onTagSelected(isSelected ? null : tag.label),
+              onTap: () {
+                if (_isMultiSelect) {
+                  final updated = List<String>.from(selectedTags!);
+                  if (isSelected) {
+                    updated.removeWhere((t) => t.trim().toLowerCase() == lower);
+                  } else {
+                    updated.add(tag.label);
+                  }
+                  onSelectedTagsChanged!(updated);
+                } else {
+                  onTagSelected?.call(isSelected ? null : tag.label);
+                }
+              },
               onLongPress:
                   !isDesktop ? () => _handleDeleteTag(context, tag) : null,
               borderRadius: BorderRadius.circular(999),
@@ -623,8 +721,11 @@ class TagFilterStrip extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? tag.backgroundColor.withValues(alpha: 0.25)
-                      : AppColors.bgCard,
+                      ? Color.alphaBlend(
+                          tag.backgroundColor.withValues(alpha: 0.24),
+                          chipSurface,
+                        )
+                      : chipSurface,
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
                     color: isSelected
@@ -681,7 +782,16 @@ class TagFilterStrip extends StatelessWidget {
               onTap: () async {
                 final created = await AddCustomTagDialog.show(context);
                 if (created != null) {
-                  onTagSelected(created.label);
+                  if (_isMultiSelect) {
+                    final lower = created.label.trim().toLowerCase();
+                    final updated = List<String>.from(selectedTags!);
+                    if (!updated.any((t) => t.trim().toLowerCase() == lower)) {
+                      updated.add(created.label);
+                    }
+                    onSelectedTagsChanged!(updated);
+                  } else {
+                    onTagSelected?.call(created.label);
+                  }
                 }
               },
               borderRadius: BorderRadius.circular(999),
@@ -691,7 +801,7 @@ class TagFilterStrip extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.bgCard,
+                  color: chipSurface,
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(color: AppColors.borderSubtle),
                 ),

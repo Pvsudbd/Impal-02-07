@@ -587,19 +587,21 @@ class _PopUpPemberitahuanWidgetState extends State<_PopUpPemberitahuanWidget>
 
   @override
   Widget build(BuildContext context) {
-    final topPadding = MediaQuery.of(context).padding.top;
+    final topPadding = MediaQuery.paddingOf(context).top;
+    final isDesktop = MediaQuery.sizeOf(context).width >= 1024;
 
     return Positioned(
-      top: topPadding + 14,
-      left: 16,
-      right: 16,
+      top: topPadding + (isDesktop ? 16 : 14),
+      left: isDesktop ? null : 16,
+      right: isDesktop ? 24 : 16,
       child: SlideTransition(
         position: _slideAnim,
         child: FadeTransition(
           opacity: _fadeAnim,
-          child: Center(
+          child: Align(
+            alignment: isDesktop ? Alignment.topRight : Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
+              constraints: BoxConstraints(maxWidth: isDesktop ? 400 : 440),
               child: Material(
                 color: Colors.transparent,
                 child: GestureDetector(

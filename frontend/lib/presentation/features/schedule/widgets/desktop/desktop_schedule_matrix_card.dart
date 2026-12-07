@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
+import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../models/schedule_model.dart';
 
 /// Tonal badge categories matching FigCraft `Master Component — Card Schedule Matrix` (node 5245)
@@ -265,6 +267,48 @@ class DesktopScheduleMatrixCard extends StatelessWidget {
                                 ),
                               ),
                             ),
+                            if (item.linkedSchedule?.hasMeetingUrl ?? false) ...[
+                              InkWell(
+                                key: ValueKey('desktop_schedule_join_${item.id}'),
+                                onTap: () => _launchMeetingUrl(
+                                  context,
+                                  item.linkedSchedule!.meetingUrl!,
+                                ),
+                                borderRadius: BorderRadius.circular(999),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF10B981),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.videocam_rounded,
+                                        color: Colors.white,
+                                        size: 9.5,
+                                      ),
+                                      SizedBox(width: 2.5),
+                                      Text(
+                                        'Join Call',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 8.5,
+                                          fontFamily: 'Inter',
+                                          fontWeight: FontWeight.w700,
+                                          height: 1.0,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                            ],
                             if (onToggleAlert != null)
                               InkWell(
                                 key: ValueKey('desktop_schedule_alert_${item.id}'),
@@ -311,6 +355,33 @@ class DesktopScheduleMatrixCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Future<void> _launchMeetingUrl(BuildContext context, String rawUrl) async {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return;
+    final normalized =
+        trimmed.startsWith('http://') || trimmed.startsWith('https://')
+            ? trimmed
+            : 'https://$trimmed';
+    final uri = Uri.tryParse(normalized);
+    var launched = false;
+    if (uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty) {
+      try {
+        launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        launched = false;
+      }
+    }
+    if (!launched && context.mounted) {
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Unable to Open Link',
+        message: 'Meeting link could not be opened: $trimmed',
+      );
+    }
   }
 }
 

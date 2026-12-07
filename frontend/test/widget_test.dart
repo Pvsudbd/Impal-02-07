@@ -9,6 +9,7 @@ import 'package:impal_smart_todolist/presentation/features/team/team_list_page.d
 import 'package:impal_smart_todolist/presentation/features/schedule/schedule_form_page.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_time_picker_dialog.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_date_picker_dialog.dart';
+import 'package:impal_smart_todolist/presentation/common_widgets/impal_liquid_toggle.dart';
 import 'package:impal_smart_todolist/presentation/features/team/pop_up_create_team.dart';
 import 'package:impal_smart_todolist/presentation/features/team/pop_up_join_team.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_bottom_nav_bar.dart';
@@ -179,7 +180,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text("Team's Schedule"), findsOneWidget);
+    expect(find.text("Team's schedule"), findsOneWidget);
     expect(find.text('MEETING IMPAL'), findsOneWidget);
     expect(find.text('Discord - Group IMPAL'), findsOneWidget);
     expect(find.text('Today • 19:00 - 20:30 WIB'), findsOneWidget);
@@ -204,7 +205,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.groups_outlined));
     await tester.pumpAndSettle();
 
-    expect(find.text("Team's Schedule"), findsOneWidget);
+    expect(find.text("Team's schedule"), findsOneWidget);
     expect(find.text('Kelompok - IMPAL'), findsOneWidget);
   });
 
@@ -793,13 +794,13 @@ void main() {
 
     // 3. Toggle Repeat Weekly OFF:
     // Date field remains visible
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(ImpalLiquidToggle));
     await tester.pumpAndSettle();
     expect(find.text('Date'), findsOneWidget);
 
     // 4. Toggle Repeat Weekly back ON:
     // Date field remains visible
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(ImpalLiquidToggle));
     await tester.pumpAndSettle();
     expect(find.text('Date'), findsOneWidget);
 
@@ -845,7 +846,7 @@ void main() {
     expect(find.text('Date'), findsOneWidget);
 
     // Toggle repeat weekly to false: Date remains visible
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(ImpalLiquidToggle));
     await tester.pumpAndSettle();
     expect(find.text('Date'), findsOneWidget);
 
@@ -1050,7 +1051,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify dynamic schedule title, location, and time from repository
-    expect(find.text("Team's Schedule"), findsOneWidget);
+    expect(find.text("Team's schedule"), findsOneWidget);
     expect(find.text('SPRINT RETROSPECTIVE IMPAL'), findsOneWidget);
     expect(find.text('Ruang Lab 2 TULT'), findsOneWidget);
     expect(find.text('Today • 14:00 - 16:00 WIB'), findsOneWidget);
@@ -1187,7 +1188,7 @@ void main() {
     expect(find.text('7X29'), findsOneWidget);
 
     // Verifikasi Section Header
-    expect(find.text("Team's Schedule"), findsOneWidget);
+    expect(find.text("Team's schedule"), findsOneWidget);
     expect(find.text('Team Task'), findsOneWidget);
 
     // Verifikasi Default Task
@@ -1287,7 +1288,7 @@ void main() {
 
     // Verifikasi sekarang berada di DashboardTeamPage
     expect(find.byType(DashboardTeamPage), findsOneWidget);
-    expect(find.text("Team's Schedule"), findsOneWidget);
+    expect(find.text("Team's schedule"), findsOneWidget);
     expect(find.text('Team Task'), findsOneWidget);
   });
 
@@ -1369,7 +1370,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text("Team's Schedule"), findsOneWidget);
+    expect(find.text("Team's schedule"), findsOneWidget);
     expect(find.text("+ Create Meeting"), findsOneWidget);
     expect(find.text("Team Task"), findsOneWidget);
 
@@ -1877,7 +1878,9 @@ void main() {
     expect(find.text('Room 302'), findsOneWidget);
     expect(find.text('$startH:00 - $endH:00 WIB'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.edit_outlined));
+    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+
+    await tester.tap(find.byType(ImpalScheduleCard));
     await tester.pumpAndSettle();
     expect(editCalled, isTrue);
 

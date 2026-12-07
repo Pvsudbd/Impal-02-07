@@ -10,8 +10,9 @@ import '../../../common_widgets/impal_time_picker_dialog.dart';
 /// Features side-by-side recessed containers with tabular number rendering,
 /// complying with AGENTS.md Section 1 & Section 3 requirements.
 class SubmissionDeadlinePicker extends StatelessWidget {
-  final DateTime selectedDate;
-  final TimeOfDay selectedTime;
+  static final DateFormat _dateFormat = DateFormat('EEE dd MMM yyyy');
+  final DateTime? selectedDate;
+  final TimeOfDay? selectedTime;
   final ValueChanged<DateTime> onDateChanged;
   final ValueChanged<TimeOfDay> onTimeChanged;
 
@@ -26,7 +27,7 @@ class SubmissionDeadlinePicker extends StatelessWidget {
   Future<void> _pickDate(BuildContext context) async {
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: selectedDate,
+      initialDate: selectedDate ?? DateTime.now(),
       firstDate: DateTime(2024),
       lastDate: DateTime(2035),
       title: 'Select Submission Date',
@@ -39,7 +40,7 @@ class SubmissionDeadlinePicker extends StatelessWidget {
   Future<void> _pickTime(BuildContext context) async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: selectedTime,
+      initialTime: selectedTime ?? const TimeOfDay(hour: 23, minute: 59),
       title: 'Select Submission Time',
     );
     if (picked != null) {
@@ -49,7 +50,7 @@ class SubmissionDeadlinePicker extends StatelessWidget {
 
   String _formatDate(DateTime date) {
     // Format: Sat 18 Oct 2026
-    return DateFormat('EEE dd MMM yyyy').format(date);
+    return _dateFormat.format(date);
   }
 
   String _formatTime(TimeOfDay time) {
@@ -68,29 +69,36 @@ class SubmissionDeadlinePicker extends StatelessWidget {
           'Submission Deadline',
           style: TextStyle(
             color: AppColors.textWhite,
-            fontSize: context.rFont(14.5, min: 13, max: 17),
+            fontSize: context.rFont(13, min: 11, max: 15),
             fontFamily: 'Inter',
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.2,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        SizedBox(height: context.rSpacing(8)),
+        SizedBox(height: context.rSpacing(6)),
         Row(
           children: [
-            // Date Picker Tile
+            // Date Picker Tile (full half-width, slim 38dp box)
             Expanded(
               child: _PickerTile(
+                key: const ValueKey('deadline_date_picker_tile'),
                 icon: Icons.calendar_today_outlined,
-                text: _formatDate(selectedDate),
+                text: selectedDate != null
+                    ? _formatDate(selectedDate!)
+                    : 'Select date...',
+                isPlaceholder: selectedDate == null,
                 onTap: () => _pickDate(context),
               ),
             ),
             SizedBox(width: context.rSpacing(8)),
-            // Time Picker Tile
+            // Time Picker Tile (full half-width, slim 38dp box)
             Expanded(
               child: _PickerTile(
+                key: const ValueKey('deadline_time_picker_tile'),
                 icon: Icons.access_time_rounded,
-                text: _formatTime(selectedTime),
+                text: selectedTime != null
+                    ? _formatTime(selectedTime!)
+                    : 'Select time...',
+                isPlaceholder: selectedTime == null,
                 onTap: () => _pickTime(context),
               ),
             ),
@@ -104,11 +112,14 @@ class SubmissionDeadlinePicker extends StatelessWidget {
 class _PickerTile extends StatelessWidget {
   final IconData icon;
   final String text;
+  final bool isPlaceholder;
   final VoidCallback onTap;
 
   const _PickerTile({
+    super.key,
     required this.icon,
     required this.text,
+    this.isPlaceholder = false,
     required this.onTap,
   });
 
@@ -118,41 +129,47 @@ class _PickerTile extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          height: 44,
-          padding: EdgeInsets.symmetric(horizontal: context.rSpacing(10)),
-          decoration: BoxDecoration(
-            color: AppColors.bgCard,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: AppColors.borderSubtle,
-              width: 1,
+        borderRadius: BorderRadius.circular(9),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Container(
+            height: 38,
+            padding: EdgeInsets.symmetric(horizontal: context.rSpacing(10)),
+            decoration: BoxDecoration(
+              color: AppColors.bgCard,
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(
+                color: AppColors.borderSubtle,
+                width: 1,
+              ),
             ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                color: AppColors.textMuted,
-                size: context.rIcon(14),
-              ),
-              SizedBox(width: context.rSpacing(6)),
-              Flexible(
-                child: Text(
-                  text,
-                  style: TextStyle(
-                    color: AppColors.textWhite,
-                    fontSize: context.rFont(12, min: 11, max: 14),
-                    fontFamily: 'Inter',
-                    fontWeight: FontWeight.w500,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                  overflow: TextOverflow.ellipsis,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  color: AppColors.textMuted,
+                  size: context.rIcon(13.5),
                 ),
-              ),
-            ],
+                SizedBox(width: context.rSpacing(6)),
+                Flexible(
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isPlaceholder
+                          ? AppColors.textMuted
+                          : AppColors.textWhite,
+                      fontSize: context.rFont(11.5, min: 10.5, max: 13),
+                      fontFamily: 'Inter',
+                      fontWeight: FontWeight.w500,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

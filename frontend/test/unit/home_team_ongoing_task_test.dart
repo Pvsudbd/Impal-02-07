@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/home_page.dart';
-import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/desktop/desktop_ongoing_tasks_section.dart';
-import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/desktop/desktop_task_grid_card.dart';
+import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/desktop/desktop_home_three_pane_view.dart';
 import 'package:impal_smart_todolist/presentation/features/dashboard/widgets/home_task_card.dart';
 import 'package:impal_smart_todolist/presentation/features/task/models/task_item_model.dart';
 import 'package:impal_smart_todolist/presentation/features/task/models/task_repository.dart';
@@ -142,7 +141,7 @@ void main() {
     expect(find.byType(HomeTaskCard), findsNWidgets(5));
   });
 
-  testWidgets('Desktop Home Ongoing Tasks displays team tasks, caps at 5, and preserves See all count', (tester) async {
+  testWidgets('Desktop Home Three-Pane View displays joined team tasks and excludes overdue', (tester) async {
     tester.view.physicalSize = const Size(1440, 980);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -170,6 +169,20 @@ void main() {
         isDone: false,
       ),
     );
+    TeamTaskRepository().addTask(
+      'CHY01',
+      TeamTaskModel(
+        id: 'chy_desk_overdue',
+        title: 'Desktop Cihuy Overdue Task',
+        priority: TaskPriority.high,
+        assignedTo: 'Yoga',
+        assigneeColor: const Color(0xFF63CDDA),
+        timeRange: '08:00 WIB',
+        deadline: now.subtract(const Duration(days: 2)),
+        dueBadge: 'Overdue',
+        isDone: false,
+      ),
+    );
     for (int i = 1; i <= 5; i++) {
       TaskRepository().addTask(
         TaskItemModel(
@@ -186,10 +199,10 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: HomePage(userName: 'Jarvis')));
     await tester.pumpAndSettle();
 
-    expect(find.byType(DesktopOngoingTasksSection), findsOneWidget);
-    expect(find.text('See all (6)'), findsOneWidget);
+    expect(find.byType(DesktopHomeThreePaneView), findsOneWidget);
     expect(find.text('Desktop Cihuy Team Task'), findsWidgets);
-    expect(find.byType(DesktopTaskGridCard), findsNWidgets(5));
+    expect(find.text('Desktop Cihuy Overdue Task'), findsNothing);
+    expect(find.text('6'), findsWidgets);
   });
 }
 

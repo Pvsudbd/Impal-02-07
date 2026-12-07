@@ -12,7 +12,8 @@ void main() {
         startTime: DateTime(1970, 1, 1, 9, 30),
         endTime: DateTime(1970, 1, 1, 11, 30),
         agendaType: 'COURSE',
-        courseCode: 'SSIF-04',
+        idCourse: 'course-1',
+        courseName: 'Software Testing',
         day: 'Senin',
         room: 'KTT B-106',
       );

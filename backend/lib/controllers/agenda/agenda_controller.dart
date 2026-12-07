@@ -2,15 +2,19 @@ import 'dart:convert';
 import 'package:shelf/shelf.dart';
 import 'package:uuid/uuid.dart';
 import '../../config/db.dart';
+import '../../models/agenda/agenda.dart';
 import '../../models/agenda/course_schedule.dart';
 import '../../models/agenda/personal_schedule.dart';
+import '../../models/course/course_model.dart';
 
 class AgendaController {
   static const _uuid = Uuid();
+  static const _jsonHeaders = {'Content-Type': 'application/json'};
 
   // Helper untuk mengambil idUser dari context JWT (dengan fallback idStudent)
   static String? _getUserId(Request req) {
-    final user = (req.context['user'] ?? req.context['student']) as Map<String, dynamic>?;
+    final user =
+        (req.context['user'] ?? req.context['student']) as Map<String, dynamic>?;
     return (user?['idUser'] ?? user?['idStudent']) as String?;
   }
 
@@ -20,9 +24,11 @@ class AgendaController {
     try {
       final idUser = _getUserId(req);
       if (idUser == null) {
-        return Response(401,
-            body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: _jsonHeaders,
+        );
       }
 
       final courses = await CourseSchedule.findByUser(idUser);
@@ -134,13 +140,16 @@ class AgendaController {
           'count': combined.length,
           'data': combined,
         }),
-        headers: {'Content-Type': 'application/json'},
+        headers: _jsonHeaders,
       );
     } catch (e, stack) {
       print('[AGENDA] getAllSchedules error: $e\n$stack');
       return Response.internalServerError(
-        body: jsonEncode({'status': 'error', 'message': e.toString()}),
-        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal mengambil daftar jadwal.',
+        }),
+        headers: _jsonHeaders,
       );
     }
   }
@@ -152,9 +161,11 @@ class AgendaController {
     try {
       final idUser = _getUserId(req);
       if (idUser == null) {
-        return Response(401,
-            body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: _jsonHeaders,
+        );
       }
 
       final schedules = await CourseSchedule.findByUser(idUser);
@@ -165,13 +176,16 @@ class AgendaController {
           'count': schedules.length,
           'data': schedules.map((s) => s.toJson()).toList(),
         }),
-        headers: {'Content-Type': 'application/json'},
+        headers: _jsonHeaders,
       );
     } catch (e, stack) {
       print('[AGENDA] getCourseSchedules error: $e\n$stack');
       return Response.internalServerError(
-        body: jsonEncode({'status': 'error', 'message': e.toString()}),
-        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal mengambil jadwal kuliah.',
+        }),
+        headers: _jsonHeaders,
       );
     }
   }
@@ -181,58 +195,128 @@ class AgendaController {
     try {
       final idUser = _getUserId(req);
       if (idUser == null) {
-        return Response(401,
-            body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: _jsonHeaders,
+        );
       }
 
       final bodyText = await req.readAsString();
       if (bodyText.isEmpty) {
         return Response.badRequest(
-          body: jsonEncode({'status': 'error', 'message': 'Request body tidak boleh kosong'}),
-          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Request body tidak boleh kosong',
+          }),
+          headers: _jsonHeaders,
         );
       }
 
-      final body = jsonDecode(bodyText) as Map<String, dynamic>;
-      final title = body['title'] as String?;
-      final startTime = (body['timeStart'] ?? body['startTime']) as String?;
-      final endTime = (body['timeEnd'] ?? body['endTime']) as String?;
-      final courseCode = (body['courseCode'] ?? body['course'] ?? body['title']) as String?;
-      final day = (body['day'] ?? _getDayNameFromDate(body['date']?.toString())) as String?;
-      final room = (body['room'] ?? body['location'] ?? 'Classroom').toString();
-
-      if (title == null || startTime == null || endTime == null || courseCode == null || day == null) {
+      final decoded = jsonDecode(bodyText);
+      if (decoded is! Map<String, dynamic>) {
         return Response.badRequest(
           body: jsonEncode({
             'status': 'error',
-            'message': 'Field wajib diisi: title, timeStart, timeEnd, courseCode, day, room'
+            'message': 'Format JSON tidak valid.',
           }),
-          headers: {'Content-Type': 'application/json'},
+          headers: _jsonHeaders,
         );
       }
 
-      if (!_isValidTimeRange(startTime, endTime)) {
+      final title = (decoded['title'] as String?)?.trim();
+      final rawStart = (decoded['timeStart'] ?? decoded['startTime'])?.toString();
+      final rawEnd = (decoded['timeEnd'] ?? decoded['endTime'])?.toString();
+      final idCourse = decoded['idCourse']?.toString().trim();
+      final courseName =
+          (decoded['courseName'] ?? decoded['course'] ?? decoded['title'])
+              ?.toString()
+              .trim();
+      final day = (decoded['day'] ??
+              _getDayNameFromDate(decoded['date']?.toString()))
+          ?.toString()
+          .trim();
+      final room =
+          (decoded['room'] ?? decoded['location'] ?? 'Classroom').toString().trim();
+      final meetingUrl =
+          (decoded['meetingUrl'] ?? decoded['meeting_url'])?.toString().trim();
+
+      final hasCourseRef = (idCourse != null && idCourse.isNotEmpty) ||
+          (courseName != null && courseName.isNotEmpty);
+
+      if (title == null ||
+          title.isEmpty ||
+          rawStart == null ||
+          rawEnd == null ||
+          !hasCourseRef ||
+          day == null ||
+          day.isEmpty) {
         return Response.badRequest(
           body: jsonEncode({
             'status': 'error',
-            'message': 'Jam selesai ($endTime) harus lebih besar dari jam mulai ($startTime).',
+            'message':
+                'Field wajib diisi: title, timeStart, timeEnd, courseName/idCourse, day, room',
           }),
-          headers: {'Content-Type': 'application/json'},
+          headers: _jsonHeaders,
+        );
+      }
+
+      if (title.length > 150 ||
+          room.length > 50 ||
+          (meetingUrl != null && meetingUrl.length > 255)) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message':
+                'Panjang title maksimal 150, room maksimal 50, dan meetingUrl maksimal 255 karakter.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final startTime = _parseAndValidateTime(rawStart);
+      final endTime = _parseAndValidateTime(rawEnd);
+      if (startTime == null || endTime == null) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Format waktu tidak valid. Gunakan format HH:MM (00:00 - 23:59).',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      if (!_isStartBeforeEnd(startTime, endTime)) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Waktu mulai harus lebih awal dari waktu selesai.',
+          }),
+          headers: _jsonHeaders,
         );
       }
 
       final idAgenda = _uuid.v4();
 
+      final isAlertEnabled = decoded.containsKey('isAlertEnabled') ||
+              decoded.containsKey('is_alert_enabled')
+          ? Agenda.parseAlertFlag(
+              decoded['isAlertEnabled'] ?? decoded['is_alert_enabled'],
+            )
+          : true;
+
       await CourseSchedule.create(
         idAgenda: idAgenda,
         idUser: idUser,
         title: title,
-        startTime: _normalizeTime(startTime),
-        endTime: _normalizeTime(endTime),
-        courseCode: courseCode,
+        startTime: startTime,
+        endTime: endTime,
+        idCourse: idCourse,
+        courseName: courseName,
         day: day,
         room: room,
+        meetingUrl: meetingUrl,
+        isAlertEnabled: isAlertEnabled,
       );
 
       final created = await CourseSchedule.findById(idAgenda, idUser);
@@ -244,55 +328,158 @@ class AgendaController {
           'message': 'Jadwal kuliah berhasil dibuat',
           'data': created?.toJson(),
         }),
-        headers: {'Content-Type': 'application/json'},
+        headers: _jsonHeaders,
+      );
+    } on CourseLimitExceededException catch (e) {
+      return Response.badRequest(
+        body: jsonEncode({
+          'status': 'error',
+          'message': e.message,
+        }),
+        headers: _jsonHeaders,
+      );
+    } on CourseNotFoundException catch (e) {
+      return Response(
+        404,
+        body: jsonEncode({
+          'status': 'error',
+          'message': e.message,
+        }),
+        headers: _jsonHeaders,
+      );
+    } on FormatException {
+      return Response.badRequest(
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Format JSON tidak valid.',
+        }),
+        headers: _jsonHeaders,
       );
     } catch (e, stack) {
       print('[AGENDA] createCourseSchedule error: $e\n$stack');
       return Response.internalServerError(
-        body: jsonEncode({'status': 'error', 'message': e.toString()}),
-        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal membuat jadwal kuliah.',
+        }),
+        headers: _jsonHeaders,
       );
     }
   }
 
   // PUT /api/agenda/course/<idAgenda>
-  static Future<Response> updateCourseSchedule(Request req, String idAgenda) async {
+  static Future<Response> updateCourseSchedule(
+    Request req,
+    String idAgenda,
+  ) async {
     try {
       final idUser = _getUserId(req);
       if (idUser == null) {
-        return Response(401,
-            body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: _jsonHeaders,
+        );
       }
 
       final existing = await CourseSchedule.findById(idAgenda, idUser);
       if (existing == null) {
-        return Response(404,
-            body: jsonEncode({'status': 'error', 'message': 'Jadwal kuliah tidak ditemukan'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          404,
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Jadwal kuliah tidak ditemukan',
+          }),
+          headers: _jsonHeaders,
+        );
       }
 
       final bodyText = await req.readAsString();
-      final body = bodyText.isNotEmpty ? jsonDecode(bodyText) as Map<String, dynamic> : <String, dynamic>{};
-
-      final title = body['title'] as String?;
-      final startTime = body['timeStart'] != null ? _normalizeTime(body['timeStart'] as String) : null;
-      final endTime = body['timeEnd'] != null ? _normalizeTime(body['timeEnd'] as String) : null;
-      final courseCode = (body['courseCode'] ?? body['course']) as String?;
-      final day = body['day'] as String?;
-      final room = (body['room'] ?? body['location']) as String?;
-
-      final effectiveStart = startTime ?? existing.startTime;
-      final effectiveEnd = endTime ?? existing.endTime;
-      if (!_isValidTimeRange(effectiveStart, effectiveEnd)) {
+      final decoded = bodyText.isNotEmpty
+          ? jsonDecode(bodyText)
+          : <String, dynamic>{};
+      if (decoded is! Map<String, dynamic>) {
         return Response.badRequest(
           body: jsonEncode({
             'status': 'error',
-            'message': 'Jam selesai ($effectiveEnd) harus lebih besar dari jam mulai ($effectiveStart).',
+            'message': 'Format JSON tidak valid.',
           }),
-          headers: {'Content-Type': 'application/json'},
+          headers: _jsonHeaders,
         );
       }
+
+      final title = (decoded['title'] as String?)?.trim();
+      final rawStart = (decoded['timeStart'] ?? decoded['startTime'])?.toString();
+      final rawEnd = (decoded['timeEnd'] ?? decoded['endTime'])?.toString();
+      final idCourse = decoded['idCourse']?.toString().trim();
+      final courseName =
+          (decoded['courseName'] ?? decoded['course'])?.toString().trim();
+      final day = decoded['day']?.toString().trim();
+      final room = (decoded['room'] ?? decoded['location'])?.toString().trim();
+      final hasMeetingUrlKey = decoded.containsKey('meetingUrl') ||
+          decoded.containsKey('meeting_url');
+      final meetingUrl =
+          (decoded['meetingUrl'] ?? decoded['meeting_url'])?.toString().trim();
+
+      if ((title != null && title.length > 150) ||
+          (room != null && room.length > 50) ||
+          (meetingUrl != null && meetingUrl.length > 255)) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message':
+                'Panjang title maksimal 150, room maksimal 50, dan meetingUrl maksimal 255 karakter.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      String? startTime;
+      if (rawStart != null) {
+        startTime = _parseAndValidateTime(rawStart);
+        if (startTime == null) {
+          return Response.badRequest(
+            body: jsonEncode({
+              'status': 'error',
+              'message': 'Format waktu mulai tidak valid.',
+            }),
+            headers: _jsonHeaders,
+          );
+        }
+      }
+
+      String? endTime;
+      if (rawEnd != null) {
+        endTime = _parseAndValidateTime(rawEnd);
+        if (endTime == null) {
+          return Response.badRequest(
+            body: jsonEncode({
+              'status': 'error',
+              'message': 'Format waktu selesai tidak valid.',
+            }),
+            headers: _jsonHeaders,
+          );
+        }
+      }
+
+      final effectiveStart = startTime ?? _fmtTime(existing.startTime);
+      final effectiveEnd = endTime ?? _fmtTime(existing.endTime);
+      if (!_isStartBeforeEnd(effectiveStart, effectiveEnd)) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Waktu mulai harus lebih awal dari waktu selesai.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final bool? isAlertEnabled = decoded.containsKey('isAlertEnabled') ||
+              decoded.containsKey('is_alert_enabled')
+          ? Agenda.parseAlertFlag(
+              decoded['isAlertEnabled'] ?? decoded['is_alert_enabled'],
+            )
+          : null;
 
       await CourseSchedule.update(
         idAgenda: idAgenda,
@@ -300,9 +487,14 @@ class AgendaController {
         title: title,
         startTime: startTime,
         endTime: endTime,
-        courseCode: courseCode,
+        idCourse: idCourse,
+        courseName: courseName,
         day: day,
         room: room,
+        meetingUrl: meetingUrl,
+        clearMeetingUrl:
+            hasMeetingUrlKey && (meetingUrl == null || meetingUrl.isEmpty),
+        isAlertEnabled: isAlertEnabled,
       );
 
       final updated = await CourseSchedule.findById(idAgenda, idUser);
@@ -313,45 +505,89 @@ class AgendaController {
           'message': 'Jadwal kuliah berhasil diperbarui',
           'data': updated?.toJson(),
         }),
-        headers: {'Content-Type': 'application/json'},
+        headers: _jsonHeaders,
+      );
+    } on CourseLimitExceededException catch (e) {
+      return Response.badRequest(
+        body: jsonEncode({
+          'status': 'error',
+          'message': e.message,
+        }),
+        headers: _jsonHeaders,
+      );
+    } on CourseNotFoundException catch (e) {
+      return Response(
+        404,
+        body: jsonEncode({
+          'status': 'error',
+          'message': e.message,
+        }),
+        headers: _jsonHeaders,
+      );
+    } on FormatException {
+      return Response.badRequest(
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Format JSON tidak valid.',
+        }),
+        headers: _jsonHeaders,
       );
     } catch (e, stack) {
       print('[AGENDA] updateCourseSchedule error: $e\n$stack');
       return Response.internalServerError(
-        body: jsonEncode({'status': 'error', 'message': e.toString()}),
-        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal memperbarui jadwal kuliah.',
+        }),
+        headers: _jsonHeaders,
       );
     }
   }
 
   // DELETE /api/agenda/course/<idAgenda>
-  static Future<Response> deleteCourseSchedule(Request req, String idAgenda) async {
+  static Future<Response> deleteCourseSchedule(
+    Request req,
+    String idAgenda,
+  ) async {
     try {
       final idUser = _getUserId(req);
       if (idUser == null) {
-        return Response(401,
-            body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: _jsonHeaders,
+        );
       }
 
       final existing = await CourseSchedule.findById(idAgenda, idUser);
       if (existing == null) {
-        return Response(404,
-            body: jsonEncode({'status': 'error', 'message': 'Jadwal kuliah tidak ditemukan'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          404,
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Jadwal kuliah tidak ditemukan',
+          }),
+          headers: _jsonHeaders,
+        );
       }
 
       await CourseSchedule.delete(idAgenda, idUser);
 
       return Response.ok(
-        jsonEncode({'status': 'success', 'message': 'Jadwal kuliah berhasil dihapus'}),
-        headers: {'Content-Type': 'application/json'},
+        jsonEncode({
+          'status': 'success',
+          'message': 'Jadwal kuliah berhasil dihapus',
+        }),
+        headers: _jsonHeaders,
       );
     } catch (e, stack) {
       print('[AGENDA] deleteCourseSchedule error: $e\n$stack');
       return Response.internalServerError(
-        body: jsonEncode({'status': 'error', 'message': e.toString()}),
-        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal menghapus jadwal kuliah.',
+        }),
+        headers: _jsonHeaders,
       );
     }
   }
@@ -363,9 +599,11 @@ class AgendaController {
     try {
       final idUser = _getUserId(req);
       if (idUser == null) {
-        return Response(401,
-            body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: _jsonHeaders,
+        );
       }
 
       final schedules = await PersonalSchedule.findByUser(idUser);
@@ -376,13 +614,16 @@ class AgendaController {
           'count': schedules.length,
           'data': schedules.map((s) => s.toJson()).toList(),
         }),
-        headers: {'Content-Type': 'application/json'},
+        headers: _jsonHeaders,
       );
     } catch (e, stack) {
       print('[AGENDA] getPersonalSchedules error: $e\n$stack');
       return Response.internalServerError(
-        body: jsonEncode({'status': 'error', 'message': e.toString()}),
-        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal mengambil jadwal personal.',
+        }),
+        headers: _jsonHeaders,
       );
     }
   }
@@ -392,65 +633,131 @@ class AgendaController {
     try {
       final idUser = _getUserId(req);
       if (idUser == null) {
-        return Response(401,
-            body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: _jsonHeaders,
+        );
       }
 
       final bodyText = await req.readAsString();
       if (bodyText.isEmpty) {
         return Response.badRequest(
-          body: jsonEncode({'status': 'error', 'message': 'Request body tidak boleh kosong'}),
-          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Request body tidak boleh kosong',
+          }),
+          headers: _jsonHeaders,
         );
       }
 
-      final body = jsonDecode(bodyText) as Map<String, dynamic>;
-      final title = body['title'] as String?;
-      final startTime = (body['timeStart'] ?? body['startTime']) as String?;
-      final endTime = (body['timeEnd'] ?? body['endTime']) as String?;
-      final date = (body['date']?.toString().split('T')[0]) ?? _getTodayDateString();
-      final rawType = (body['type'] ?? body['agendaType'] ?? '').toString().toLowerCase();
-      var category = (body['category'] ?? 'Personal') as String?;
-      if ((rawType == 'meeting' || rawType.contains('meet')) && (category == null || category == 'Personal')) {
+      final decoded = jsonDecode(bodyText);
+      if (decoded is! Map<String, dynamic>) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Format JSON tidak valid.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final title = (decoded['title'] as String?)?.trim();
+      final rawStart = (decoded['timeStart'] ?? decoded['startTime'])?.toString();
+      final rawEnd = (decoded['timeEnd'] ?? decoded['endTime'])?.toString();
+      final rawDate = decoded['date']?.toString().split('T')[0];
+      final date = rawDate ?? _getTodayDateString();
+      final rawType =
+          (decoded['type'] ?? decoded['agendaType'] ?? '').toString().toLowerCase();
+      var category = (decoded['category'] ?? 'Personal').toString().trim();
+      if ((rawType == 'meeting' || rawType.contains('meet')) &&
+          (category.isEmpty || category == 'Personal')) {
         category = 'Meeting';
-      } else if (rawType == 'external' && (category == null || category == 'Personal')) {
+      } else if (rawType == 'external' &&
+          (category.isEmpty || category == 'Personal')) {
         category = 'External';
       }
-      final location = (body['location'] ?? body['meetingUrl'] ?? '') as String?;
-      final notes = body['notes'] as String?;
+      final location = (decoded['location'] ?? '').toString().trim();
+      final meetingUrl =
+          (decoded['meetingUrl'] ?? decoded['meeting_url'])?.toString().trim();
+      final notes = decoded['notes']?.toString();
 
-      if (title == null || startTime == null || endTime == null) {
+      if (title == null || title.isEmpty || rawStart == null || rawEnd == null) {
         return Response.badRequest(
           body: jsonEncode({
             'status': 'error',
-            'message': 'Field wajib diisi: title, timeStart, timeEnd, date'
+            'message': 'Field wajib diisi: title, timeStart, timeEnd, date',
           }),
-          headers: {'Content-Type': 'application/json'},
+          headers: _jsonHeaders,
         );
       }
 
-      if (!_isValidTimeRange(startTime, endTime)) {
+      if (title.length > 150 ||
+          location.length > 100 ||
+          category.length > 50 ||
+          (meetingUrl != null && meetingUrl.length > 255)) {
         return Response.badRequest(
           body: jsonEncode({
             'status': 'error',
-            'message': 'Jam selesai ($endTime) harus lebih besar dari jam mulai ($startTime).',
+            'message':
+                'Panjang title maksimal 150, location maksimal 100, category maksimal 50, dan meetingUrl maksimal 255 karakter.',
           }),
-          headers: {'Content-Type': 'application/json'},
+          headers: _jsonHeaders,
+        );
+      }
+
+      if (DateTime.tryParse(date) == null) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Format tanggal tidak valid. Gunakan YYYY-MM-DD.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final startTime = _parseAndValidateTime(rawStart);
+      final endTime = _parseAndValidateTime(rawEnd);
+      if (startTime == null || endTime == null) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Format waktu tidak valid. Gunakan format HH:MM (00:00 - 23:59).',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      if (!_isStartBeforeEnd(startTime, endTime)) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Waktu mulai harus lebih awal dari waktu selesai.',
+          }),
+          headers: _jsonHeaders,
         );
       }
 
       final idAgenda = _uuid.v4();
 
+      final isAlertEnabled = decoded.containsKey('isAlertEnabled') ||
+              decoded.containsKey('is_alert_enabled')
+          ? Agenda.parseAlertFlag(
+              decoded['isAlertEnabled'] ?? decoded['is_alert_enabled'],
+            )
+          : true;
+
       await PersonalSchedule.create(
         idAgenda: idAgenda,
         idUser: idUser,
         title: title,
-        startTime: _normalizeTime(startTime),
-        endTime: _normalizeTime(endTime),
+        startTime: startTime,
+        endTime: endTime,
         date: date,
-        category: category ?? 'Personal',
+        category: category.isEmpty ? 'Personal' : category,
         location: location,
+        meetingUrl: meetingUrl,
+        isAlertEnabled: isAlertEnabled,
         notes: notes,
       );
 
@@ -463,56 +770,152 @@ class AgendaController {
           'message': 'Jadwal personal berhasil dibuat',
           'data': created?.toJson(),
         }),
-        headers: {'Content-Type': 'application/json'},
+        headers: _jsonHeaders,
+      );
+    } on FormatException {
+      return Response.badRequest(
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Format JSON tidak valid.',
+        }),
+        headers: _jsonHeaders,
       );
     } catch (e, stack) {
       print('[AGENDA] createPersonalSchedule error: $e\n$stack');
       return Response.internalServerError(
-        body: jsonEncode({'status': 'error', 'message': e.toString()}),
-        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal membuat jadwal personal.',
+        }),
+        headers: _jsonHeaders,
       );
     }
   }
 
   // PUT /api/agenda/personal/<idAgenda>
-  static Future<Response> updatePersonalSchedule(Request req, String idAgenda) async {
+  static Future<Response> updatePersonalSchedule(
+    Request req,
+    String idAgenda,
+  ) async {
     try {
       final idUser = _getUserId(req);
       if (idUser == null) {
-        return Response(401,
-            body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: _jsonHeaders,
+        );
       }
 
       final existing = await PersonalSchedule.findById(idAgenda, idUser);
       if (existing == null) {
-        return Response(404,
-            body: jsonEncode({'status': 'error', 'message': 'Jadwal personal tidak ditemukan'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          404,
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Jadwal personal tidak ditemukan',
+          }),
+          headers: _jsonHeaders,
+        );
       }
 
       final bodyText = await req.readAsString();
-      final body = bodyText.isNotEmpty ? jsonDecode(bodyText) as Map<String, dynamic> : <String, dynamic>{};
-
-      final title = body['title'] as String?;
-      final startTime = body['timeStart'] != null ? _normalizeTime(body['timeStart'] as String) : null;
-      final endTime = body['timeEnd'] != null ? _normalizeTime(body['timeEnd'] as String) : null;
-      final date = body['date']?.toString().split('T')[0];
-      final category = body['category'] as String?;
-      final location = (body['location'] ?? body['room']) as String?;
-      final notes = body['notes'] as String?;
-
-      final effectiveStart = startTime ?? existing.startTime;
-      final effectiveEnd = endTime ?? existing.endTime;
-      if (!_isValidTimeRange(effectiveStart, effectiveEnd)) {
+      final decoded = bodyText.isNotEmpty
+          ? jsonDecode(bodyText)
+          : <String, dynamic>{};
+      if (decoded is! Map<String, dynamic>) {
         return Response.badRequest(
           body: jsonEncode({
             'status': 'error',
-            'message': 'Jam selesai ($effectiveEnd) harus lebih besar dari jam mulai ($effectiveStart).',
+            'message': 'Format JSON tidak valid.',
           }),
-          headers: {'Content-Type': 'application/json'},
+          headers: _jsonHeaders,
         );
       }
+
+      final title = (decoded['title'] as String?)?.trim();
+      final rawStart = (decoded['timeStart'] ?? decoded['startTime'])?.toString();
+      final rawEnd = (decoded['timeEnd'] ?? decoded['endTime'])?.toString();
+      final date = decoded['date']?.toString().split('T')[0];
+      final category = decoded['category']?.toString().trim();
+      final location =
+          (decoded['location'] ?? decoded['room'])?.toString().trim();
+      final hasMeetingUrlKey = decoded.containsKey('meetingUrl') ||
+          decoded.containsKey('meeting_url');
+      final meetingUrl =
+          (decoded['meetingUrl'] ?? decoded['meeting_url'])?.toString().trim();
+      final notes = decoded['notes']?.toString();
+
+      if ((title != null && title.length > 150) ||
+          (location != null && location.length > 100) ||
+          (category != null && category.length > 50) ||
+          (meetingUrl != null && meetingUrl.length > 255)) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message':
+                'Panjang title maksimal 150, location maksimal 100, category maksimal 50, dan meetingUrl maksimal 255 karakter.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      if (date != null && DateTime.tryParse(date) == null) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Format tanggal tidak valid. Gunakan YYYY-MM-DD.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      String? startTime;
+      if (rawStart != null) {
+        startTime = _parseAndValidateTime(rawStart);
+        if (startTime == null) {
+          return Response.badRequest(
+            body: jsonEncode({
+              'status': 'error',
+              'message': 'Format waktu mulai tidak valid.',
+            }),
+            headers: _jsonHeaders,
+          );
+        }
+      }
+
+      String? endTime;
+      if (rawEnd != null) {
+        endTime = _parseAndValidateTime(rawEnd);
+        if (endTime == null) {
+          return Response.badRequest(
+            body: jsonEncode({
+              'status': 'error',
+              'message': 'Format waktu selesai tidak valid.',
+            }),
+            headers: _jsonHeaders,
+          );
+        }
+      }
+
+      final effectiveStart = startTime ?? _fmtTime(existing.startTime);
+      final effectiveEnd = endTime ?? _fmtTime(existing.endTime);
+      if (!_isStartBeforeEnd(effectiveStart, effectiveEnd)) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Waktu mulai harus lebih awal dari waktu selesai.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final bool? isAlertEnabled = decoded.containsKey('isAlertEnabled') ||
+              decoded.containsKey('is_alert_enabled')
+          ? Agenda.parseAlertFlag(
+              decoded['isAlertEnabled'] ?? decoded['is_alert_enabled'],
+            )
+          : null;
 
       await PersonalSchedule.update(
         idAgenda: idAgenda,
@@ -523,6 +926,10 @@ class AgendaController {
         date: date,
         category: category,
         location: location,
+        meetingUrl: meetingUrl,
+        clearMeetingUrl:
+            hasMeetingUrlKey && (meetingUrl == null || meetingUrl.isEmpty),
+        isAlertEnabled: isAlertEnabled,
         notes: notes,
       );
 
@@ -534,45 +941,72 @@ class AgendaController {
           'message': 'Jadwal personal berhasil diperbarui',
           'data': updated?.toJson(),
         }),
-        headers: {'Content-Type': 'application/json'},
+        headers: _jsonHeaders,
+      );
+    } on FormatException {
+      return Response.badRequest(
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Format JSON tidak valid.',
+        }),
+        headers: _jsonHeaders,
       );
     } catch (e, stack) {
       print('[AGENDA] updatePersonalSchedule error: $e\n$stack');
       return Response.internalServerError(
-        body: jsonEncode({'status': 'error', 'message': e.toString()}),
-        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal memperbarui jadwal personal.',
+        }),
+        headers: _jsonHeaders,
       );
     }
   }
 
   // DELETE /api/agenda/personal/<idAgenda>
-  static Future<Response> deletePersonalSchedule(Request req, String idAgenda) async {
+  static Future<Response> deletePersonalSchedule(
+    Request req,
+    String idAgenda,
+  ) async {
     try {
       final idUser = _getUserId(req);
       if (idUser == null) {
-        return Response(401,
-            body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: _jsonHeaders,
+        );
       }
 
       final existing = await PersonalSchedule.findById(idAgenda, idUser);
       if (existing == null) {
-        return Response(404,
-            body: jsonEncode({'status': 'error', 'message': 'Jadwal personal tidak ditemukan'}),
-            headers: {'Content-Type': 'application/json'});
+        return Response(
+          404,
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Jadwal personal tidak ditemukan',
+          }),
+          headers: _jsonHeaders,
+        );
       }
 
       await PersonalSchedule.delete(idAgenda, idUser);
 
       return Response.ok(
-        jsonEncode({'status': 'success', 'message': 'Jadwal personal berhasil dihapus'}),
-        headers: {'Content-Type': 'application/json'},
+        jsonEncode({
+          'status': 'success',
+          'message': 'Jadwal personal berhasil dihapus',
+        }),
+        headers: _jsonHeaders,
       );
     } catch (e, stack) {
       print('[AGENDA] deletePersonalSchedule error: $e\n$stack');
       return Response.internalServerError(
-        body: jsonEncode({'status': 'error', 'message': e.toString()}),
-        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal menghapus jadwal personal.',
+        }),
+        headers: _jsonHeaders,
       );
     }
   }
@@ -580,126 +1014,189 @@ class AgendaController {
   // ─── UNIFIED CREATE, UPDATE & DELETE ROUTER ──────────────────────────────────
   // POST /api/agenda (Auto-detect type 'Lecture' / 'External' dari payload)
   static Future<Response> createAgenda(Request req) async {
-    final bodyText = await req.readAsString();
-    if (bodyText.isEmpty) {
+    try {
+      final bodyText = await req.readAsString();
+      if (bodyText.isEmpty) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Request body tidak boleh kosong',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final decoded = jsonDecode(bodyText);
+      if (decoded is! Map<String, dynamic>) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Format JSON tidak valid.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final type =
+          (decoded['type'] ?? decoded['agendaType'] ?? '').toString().toLowerCase();
+
+      final clonedRequest = req.change(body: bodyText);
+      if (type == 'lecture' || type == 'course') {
+        return await createCourseSchedule(clonedRequest);
+      } else {
+        return await createPersonalSchedule(clonedRequest);
+      }
+    } on FormatException {
       return Response.badRequest(
-        body: jsonEncode({'status': 'error', 'message': 'Request body tidak boleh kosong'}),
-        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Format JSON tidak valid.',
+        }),
+        headers: _jsonHeaders,
       );
-    }
-
-    final body = jsonDecode(bodyText) as Map<String, dynamic>;
-    final type = (body['type'] ?? body['agendaType'] ?? '').toString().toLowerCase();
-
-    final clonedRequest = req.change(body: bodyText);
-    if (type == 'lecture' || type == 'course') {
-      return createCourseSchedule(clonedRequest);
-    } else {
-      return createPersonalSchedule(clonedRequest);
     }
   }
 
   // PUT /api/agenda/<idAgenda> (Cek apakah Course atau Personal, lalu perbarui)
   static Future<Response> updateAgenda(Request req, String idAgenda) async {
-    final idUser = _getUserId(req);
-    if (idUser == null) {
-      return Response(401,
+    try {
+      final idUser = _getUserId(req);
+      if (idUser == null) {
+        return Response(
+          401,
           body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
-          headers: {'Content-Type': 'application/json'});
-    }
+          headers: _jsonHeaders,
+        );
+      }
 
-    final bodyText = await req.readAsString();
-    if (bodyText.isEmpty) {
-      return Response.badRequest(
-        body: jsonEncode({'status': 'error', 'message': 'Request body tidak boleh kosong'}),
-        headers: {'Content-Type': 'application/json'},
+      final bodyText = await req.readAsString();
+      if (bodyText.isEmpty) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Request body tidak boleh kosong',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final clonedRequest = req.change(body: bodyText);
+
+      final course = await CourseSchedule.findById(idAgenda, idUser);
+      if (course != null) {
+        return await updateCourseSchedule(clonedRequest, idAgenda);
+      }
+
+      final personal = await PersonalSchedule.findById(idAgenda, idUser);
+      if (personal != null) {
+        return await updatePersonalSchedule(clonedRequest, idAgenda);
+      }
+
+      return Response(
+        404,
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Jadwal tidak ditemukan',
+        }),
+        headers: _jsonHeaders,
+      );
+    } catch (e, stack) {
+      print('[AGENDA] updateAgenda error: $e\n$stack');
+      return Response.internalServerError(
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal memperbarui jadwal.',
+        }),
+        headers: _jsonHeaders,
       );
     }
-
-    final clonedRequest = req.change(body: bodyText);
-
-    final course = await CourseSchedule.findById(idAgenda, idUser);
-    if (course != null) {
-      return updateCourseSchedule(clonedRequest, idAgenda);
-    }
-
-    final personal = await PersonalSchedule.findById(idAgenda, idUser);
-    if (personal != null) {
-      return updatePersonalSchedule(clonedRequest, idAgenda);
-    }
-
-    return Response(404,
-        body: jsonEncode({'status': 'error', 'message': 'Jadwal tidak ditemukan'}),
-        headers: {'Content-Type': 'application/json'});
   }
 
   // DELETE /api/agenda/<idAgenda> (Cek apakah Course atau Personal, lalu hapus)
   static Future<Response> deleteAgenda(Request req, String idAgenda) async {
-    final idUser = _getUserId(req);
-    if (idUser == null) {
-      return Response(401,
+    try {
+      final idUser = _getUserId(req);
+      if (idUser == null) {
+        return Response(
+          401,
           body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
-          headers: {'Content-Type': 'application/json'});
-    }
+          headers: _jsonHeaders,
+        );
+      }
 
-    // Coba hapus dari course
-    final course = await CourseSchedule.findById(idAgenda, idUser);
-    if (course != null) {
-      await CourseSchedule.delete(idAgenda, idUser);
-      return Response.ok(
-        jsonEncode({'status': 'success', 'message': 'Jadwal kuliah berhasil dihapus'}),
-        headers: {'Content-Type': 'application/json'},
+      final course = await CourseSchedule.findById(idAgenda, idUser);
+      if (course != null) {
+        await CourseSchedule.delete(idAgenda, idUser);
+        return Response.ok(
+          jsonEncode({
+            'status': 'success',
+            'message': 'Jadwal kuliah berhasil dihapus',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final personal = await PersonalSchedule.findById(idAgenda, idUser);
+      if (personal != null) {
+        await PersonalSchedule.delete(idAgenda, idUser);
+        return Response.ok(
+          jsonEncode({
+            'status': 'success',
+            'message': 'Jadwal personal berhasil dihapus',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      return Response(
+        404,
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Jadwal tidak ditemukan',
+        }),
+        headers: _jsonHeaders,
+      );
+    } catch (e, stack) {
+      print('[AGENDA] deleteAgenda error: $e\n$stack');
+      return Response.internalServerError(
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal menghapus jadwal.',
+        }),
+        headers: _jsonHeaders,
       );
     }
-
-    // Coba hapus dari personal
-    final personal = await PersonalSchedule.findById(idAgenda, idUser);
-    if (personal != null) {
-      await PersonalSchedule.delete(idAgenda, idUser);
-      return Response.ok(
-        jsonEncode({'status': 'success', 'message': 'Jadwal personal berhasil dihapus'}),
-        headers: {'Content-Type': 'application/json'},
-      );
-    }
-
-    return Response(404,
-        body: jsonEncode({'status': 'error', 'message': 'Jadwal tidak ditemukan'}),
-        headers: {'Content-Type': 'application/json'});
   }
 
   // ─── UTILITY HELPERS ─────────────────────────────────────────────────────────
 
-  // Validasi apakah waktu selesai strictly lebih besar dari waktu mulai
-  static bool _isValidTimeRange(dynamic startTime, dynamic endTime) {
-    if (startTime == null || endTime == null) return true;
-    int? toMinutes(dynamic t) {
-      final clean = t.toString().trim();
-      final match = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(clean);
-      if (match != null) {
-        final h = int.parse(match.group(1)!);
-        final m = int.parse(match.group(2)!);
-        return h * 60 + m;
-      }
-      return null;
-    }
+  static String? _parseAndValidateTime(String raw) {
+    final trimmed = raw.trim();
+    final match = RegExp(r'^(\d{1,2}):(\d{2})(?::(\d{2}))?$').firstMatch(trimmed);
+    if (match == null) return null;
 
-    final start = toMinutes(startTime);
-    final end = toMinutes(endTime);
-    if (start != null && end != null) {
-      return end > start;
-    }
-    return true;
+    final h = int.tryParse(match.group(1)!);
+    final m = int.tryParse(match.group(2)!);
+    final s = match.group(3) != null ? int.tryParse(match.group(3)!) : 0;
+    if (h == null || m == null || s == null) return null;
+    if (h < 0 || h > 23 || m < 0 || m > 59 || s < 0 || s > 59) return null;
+
+    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
-  // Pastikan format TIME MySQL adalah "HH:MM:SS"
-  static String _normalizeTime(String timeStr) {
-    final trimmed = timeStr.trim();
-    final parts = trimmed.split(':');
-    final h = parts[0].padLeft(2, '0');
-    final m = parts.length > 1 ? parts[1].padLeft(2, '0') : '00';
-    final s = parts.length > 2 ? parts[2].padLeft(2, '0') : '00';
-    return '$h:$m:$s';
+  static bool _isStartBeforeEnd(String start, String end) {
+    int toSeconds(String t) {
+      final parts = t.split(':');
+      return int.parse(parts[0]) * 3600 +
+          int.parse(parts[1]) * 60 +
+          int.parse(parts[2]);
+    }
+
+    return toSeconds(start) < toSeconds(end);
   }
+
+  static String _fmtTime(DateTime dt) =>
+      '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}:00';
 
   static String _getTodayDateString() {
     final now = DateTime.now();
@@ -710,7 +1207,15 @@ class AgendaController {
     if (rawDate == null || rawDate.isEmpty) return 'Monday';
     try {
       final dt = DateTime.parse(rawDate);
-      const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+      const days = [
+        'Monday',
+        'Tuesday',
+        'Wednesday',
+        'Thursday',
+        'Friday',
+        'Saturday',
+        'Sunday',
+      ];
       return days[dt.weekday - 1];
     } catch (_) {
       return 'Monday';

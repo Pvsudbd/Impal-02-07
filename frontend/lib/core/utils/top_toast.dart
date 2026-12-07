@@ -180,7 +180,7 @@ class _TopToastWidgetState extends State<_TopToastWidget>
 
   @override
   Widget build(BuildContext context) {
-    final topPadding = MediaQuery.of(context).padding.top;
+    final topPadding = MediaQuery.paddingOf(context).top;
 
     final (Color defaultBg, IconData defaultIcon) = switch (widget.type) {
       ToastType.error => (const Color(0xFFFA6144), Icons.error_outline_rounded),

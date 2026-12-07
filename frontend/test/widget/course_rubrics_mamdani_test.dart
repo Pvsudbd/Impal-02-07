@@ -160,7 +160,13 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('smart_tab_rubrics')));
         await tester.pumpAndSettle();
 
-        expect(find.text('Course Grading Rubrics'), findsOneWidget);
+        expect(find.text('Course Rubrics'), findsWidgets);
+        // Tap the first course card to expand and reveal its rubric components
+        final firstCourseChevron =
+            find.byIcon(Icons.keyboard_arrow_down_rounded).first;
+        await tester.ensureVisible(firstCourseChevron);
+        await tester.tap(firstCourseChevron);
+        await tester.pumpAndSettle();
         expect(find.text('Midterm (UTS)'), findsOneWidget);
       },
     );
@@ -195,7 +201,7 @@ void main() {
     );
 
     testWidgets(
-      'Mobile SmartPriorityPage opens DetailCardSmartPriority bottom sheet on card tap',
+      'Mobile SmartPriorityPage toggles inline XAI accordion one at a time on card tap',
       (tester) async {
         setViewport(tester, const Size(390, 844));
 
@@ -207,20 +213,22 @@ void main() {
         await tester.pumpAndSettle();
 
         final firstCard = find.byType(SmartPriorityTaskCard).first;
-        expect(find.byType(DetailCardSmartPriority), findsNothing);
+        final secondCard = find.byType(SmartPriorityTaskCard).at(1);
+        expect(find.byType(SmartPriorityExplainabilityDetails), findsNothing);
 
         await tester.ensureVisible(firstCard);
         await tester.tap(firstCard);
         await tester.pumpAndSettle();
 
-        expect(find.byType(DetailCardSmartPriority), findsOneWidget);
+        expect(find.byType(SmartPriorityExplainabilityDetails), findsOneWidget);
         expect(find.text('1. INPUT PARAMETER FUZZIFICATION'), findsOneWidget);
         expect(find.text('2. CENTROID DEFUZZIFICATION'), findsOneWidget);
 
-        await tester.tap(find.text('Close'));
+        await tester.ensureVisible(secondCard);
+        await tester.tap(secondCard);
         await tester.pumpAndSettle();
 
-        expect(find.byType(DetailCardSmartPriority), findsNothing);
+        expect(find.byType(SmartPriorityExplainabilityDetails), findsOneWidget);
       },
     );
 

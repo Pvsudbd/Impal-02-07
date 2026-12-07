@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../../core/widgets/task_accordion_reveal.dart';
 import '../models/notification_model.dart';
 import '../models/notification_repository.dart';
 
@@ -18,13 +19,24 @@ class NotificationCard extends StatefulWidget {
   State<NotificationCard> createState() => _NotificationCardState();
 }
 
-class _NotificationCardState extends State<NotificationCard> {
-  bool _isExpanded = false;
+class _NotificationCardState extends State<NotificationCard>
+    with
+        SingleTickerProviderStateMixin,
+        OneAtATimeAccordionMixin<NotificationCard> {
+  @override
+  void initState() {
+    super.initState();
+    initAccordion();
+  }
+
+  @override
+  void dispose() {
+    disposeAccordion();
+    super.dispose();
+  }
 
   void _handleCardTap() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-    });
+    toggleAccordion();
 
     if (!widget.notification.isRead) {
       NotificationRepository.instance.markAsRead(widget.notification.id);
@@ -42,12 +54,6 @@ class _NotificationCardState extends State<NotificationCard> {
       decoration: BoxDecoration(
         color: AppColors.bgCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: notif.isRead
-              ? AppColors.borderSubtle
-              : accent.withValues(alpha: 0.35),
-          width: 1,
-        ),
         boxShadow: const [
           BoxShadow(
             color: Color(0x22000000),
@@ -212,7 +218,7 @@ class _NotificationCardState extends State<NotificationCard> {
                     // Title
                     Text(
                       notif.title,
-                      maxLines: _isExpanded ? 4 : 2,
+                      maxLines: isAccordionExpanded ? 4 : 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: Colors.white,
@@ -225,10 +231,10 @@ class _NotificationCardState extends State<NotificationCard> {
 
                     SizedBox(height: context.rSpacing(8)),
 
-                    // Animated detail description (Only in expanded state)
-                    AnimatedCrossFade(
-                      firstChild: const SizedBox(width: double.infinity),
-                      secondChild: Column(
+                    // Animated detail description (One-at-a-Time Accordion)
+                    TaskAccordionReveal(
+                      animation: accordionAnimation,
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Container(
@@ -258,10 +264,6 @@ class _NotificationCardState extends State<NotificationCard> {
                           SizedBox(height: context.rSpacing(10)),
                         ],
                       ),
-                      crossFadeState: _isExpanded
-                          ? CrossFadeState.showSecond
-                          : CrossFadeState.showFirst,
-                      duration: const Duration(milliseconds: 220),
                     ),
 
                     // Bottom Row: Timestamp + Action Button / Expand Chevron
@@ -303,7 +305,7 @@ class _NotificationCardState extends State<NotificationCard> {
                         SizedBox(width: context.rSpacing(8)),
 
                         // Right action button (shown when expanded) OR expand chevron hint
-                        if (_isExpanded)
+                        if (isAccordionExpanded)
                           Flexible(
                             child: ElevatedButton(
                               onPressed: () {

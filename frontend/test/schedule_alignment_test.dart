@@ -205,6 +205,8 @@ void main() {
     expect(find.text('Software Testing Lecture'), findsOneWidget);
     expect(find.text('Dentist Appointment'), findsOneWidget);
     expect(find.text('Cihuy Prototype Review'), findsOneWidget);
+    // Allow ScheduleRepository._persist 400ms debounce timer to complete.
+    await tester.pump(const Duration(milliseconds: 500));
   });
 
   test('Add Schedule with Meeting + Team assigns into that specific TeamSchedule', () async {

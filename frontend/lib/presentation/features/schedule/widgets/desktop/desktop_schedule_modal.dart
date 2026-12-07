@@ -3,7 +3,11 @@ import 'package:intl/intl.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/utils/responsive_context.dart';
 import '../../../../../core/widgets/unfocus_on_tap.dart';
+import '../../../../common_widgets/desktop_mobile_form_popup.dart';
+import '../../../../common_widgets/form_additional_details_section.dart';
+import '../../schedule_form_page.dart';
 import '../../../../common_widgets/impal_date_picker_dialog.dart';
+import '../../../../common_widgets/impal_liquid_toggle.dart';
 import '../../../../common_widgets/impal_time_picker_dialog.dart';
 import '../../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../../models/schedule_model.dart';
@@ -23,6 +27,8 @@ import '../team_meeting_autocomplete.dart';
 class DesktopScheduleModal extends StatefulWidget {
   final ScheduleModel? schedule;
   final DateTime? initialDate;
+  final TimeOfDay? initialStartTime;
+  final TimeOfDay? initialEndTime;
   final String? initialType;
   final bool embeddedPanel;
   final VoidCallback? onClose;
@@ -31,6 +37,8 @@ class DesktopScheduleModal extends StatefulWidget {
     super.key,
     this.schedule,
     this.initialDate,
+    this.initialStartTime,
+    this.initialEndTime,
     this.initialType,
     this.embeddedPanel = false,
     this.onClose,
@@ -42,10 +50,12 @@ class DesktopScheduleModal extends StatefulWidget {
     DateTime? initialDate,
     String? initialType,
   }) {
-    return showDialog<bool>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.65),
-      builder: (_) => DesktopScheduleModal(
+    return showDesktopMobileFormPopup<bool>(
+      context,
+      width: 500.0,
+      height: 620.0,
+      maxHeightFactor: 0.88,
+      child: ScheduleFormPage(
         schedule: schedule,
         initialDate: initialDate,
         initialType: initialType,
@@ -69,12 +79,13 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
 
   late String _selectedType;
   late bool _isTeamMeeting;
-  late DateTime _selectedDate;
-  late TimeOfDay _startTime;
-  late TimeOfDay _endTime;
+  DateTime? _selectedDate;
+  TimeOfDay? _startTime;
+  TimeOfDay? _endTime;
   late bool _repeatWeekly;
   late bool _isAlertEnabled;
   bool _isSubmitting = false;
+  bool _showAdditionalDetails = false;
 
   @override
   void initState() {
@@ -118,12 +129,27 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
       } else {
         _selectedType = 'Lecture';
       }
-      _selectedDate = widget.initialDate ?? DateTime.now();
-      _startTime = const TimeOfDay(hour: 9, minute: 30);
-      _endTime = const TimeOfDay(hour: 11, minute: 30);
+      _selectedDate = widget.initialDate;
+      _startTime = widget.initialStartTime;
+      _endTime = widget.initialEndTime;
       _repeatWeekly = _selectedType == 'Lecture';
       _isAlertEnabled = true;
       _isTeamMeeting = false;
+    }
+    _showAdditionalDetails = _meetingUrlController.text.trim().isNotEmpty ||
+        _notesController.text.trim().isNotEmpty;
+  }
+
+  @override
+  void didUpdateWidget(covariant DesktopScheduleModal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.schedule == null &&
+        (widget.initialDate != oldWidget.initialDate ||
+            widget.initialStartTime != oldWidget.initialStartTime ||
+            widget.initialEndTime != oldWidget.initialEndTime)) {
+      _selectedDate = widget.initialDate;
+      _startTime = widget.initialStartTime;
+      _endTime = widget.initialEndTime;
     }
   }
 
@@ -158,16 +184,20 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   }
 
   int get _durationMinutes {
-    final startMin = _startTime.hour * 60 + _startTime.minute;
-    final endMin = _endTime.hour * 60 + _endTime.minute;
+    if (_startTime == null || _endTime == null) return 0;
+    final startMin = _startTime!.hour * 60 + _startTime!.minute;
+    final endMin = _endTime!.hour * 60 + _endTime!.minute;
     return endMin - startMin;
   }
 
   List<ScheduleModel> get _currentConflicts {
+    if (_selectedDate == null || _startTime == null || _endTime == null) {
+      return const [];
+    }
     return ScheduleRepository().findConflicts(
-      date: _selectedDate,
-      timeStart: _formatTime(_startTime),
-      timeEnd: _formatTime(_endTime),
+      date: _selectedDate!,
+      timeStart: _formatTime(_startTime!),
+      timeEnd: _formatTime(_endTime!),
       excludeId: widget.schedule?.id,
     );
   }
@@ -175,7 +205,7 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   Future<void> _selectDate() async {
     final picked = await showImpalDatePicker(
       context: context,
-      initialDate: _selectedDate,
+      initialDate: _selectedDate ?? DateTime.now(),
       firstDate: DateTime(2020),
       lastDate: DateTime(2035),
       title: 'Select Date',
@@ -188,7 +218,7 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   Future<void> _selectStartTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _startTime,
+      initialTime: _startTime ?? const TimeOfDay(hour: 9, minute: 0),
       title: 'Select Start Time',
     );
     if (picked != null && mounted) {
@@ -199,7 +229,7 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   Future<void> _selectEndTime() async {
     final picked = await showImpalTimePicker(
       context: context,
-      initialTime: _endTime,
+      initialTime: _endTime ?? (_startTime ?? const TimeOfDay(hour: 10, minute: 0)),
       title: 'Select End Time',
     );
     if (picked != null && mounted) {
@@ -239,6 +269,14 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   Future<void> _submitForm() async {
     if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
+    if (_selectedDate == null || _startTime == null || _endTime == null) {
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Incomplete Date & Time',
+        message: 'Please select a date, start time, and end time.',
+      );
+      return;
+    }
     if (_durationMinutes <= 0) {
       PopUpPemberitahuan.show(
         context,
@@ -289,9 +327,19 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
 
     if (!mounted) return;
 
-    final meetingUrlValue = _meetingUrlController.text.trim().isNotEmpty
-        ? _meetingUrlController.text.trim()
-        : null;
+    final rawMeetingUrl = _meetingUrlController.text.trim();
+    if (!ScheduleModel.isValidMeetingUrl(rawMeetingUrl)) {
+      setState(() => _showAdditionalDetails = true);
+      PopUpPemberitahuan.warning(
+        context,
+        title: 'Invalid Meeting Link',
+        message:
+            'Please enter a valid meeting link starting with http:// or https://, or leave it empty.',
+      );
+      return;
+    }
+
+    final meetingUrlValue = ScheduleModel.normalizeMeetingUrl(rawMeetingUrl);
     final notesValue = _notesController.text.trim().isNotEmpty
         ? _notesController.text.trim()
         : null;
@@ -310,17 +358,18 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
         title: enteredText,
         type: _selectedType,
         status: ScheduleModel.calculateStatus(
-          date: _selectedDate,
-          timeStart: _formatTime(_startTime),
-          timeEnd: _formatTime(_endTime),
+          date: _selectedDate!,
+          timeStart: _formatTime(_startTime!),
+          timeEnd: _formatTime(_endTime!),
         ),
         course: _selectedType == 'Lecture' ? enteredText : null,
         teamName: teamNameValue,
         location: locationValue,
         meetingUrl: meetingUrlValue,
-        date: _selectedDate,
-        timeStart: _formatTime(_startTime),
-        timeEnd: _formatTime(_endTime),
+        clearMeetingUrl: meetingUrlValue == null,
+        date: _selectedDate!,
+        timeStart: _formatTime(_startTime!),
+        timeEnd: _formatTime(_endTime!),
         notes: notesValue,
         repeat: _repeatWeekly,
         isAlertEnabled: _isAlertEnabled,
@@ -355,13 +404,13 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
         location: locationValue,
         meetingUrl: meetingUrlValue,
         status: ScheduleModel.calculateStatus(
-          date: _selectedDate,
-          timeStart: _formatTime(_startTime),
-          timeEnd: _formatTime(_endTime),
+          date: _selectedDate!,
+          timeStart: _formatTime(_startTime!),
+          timeEnd: _formatTime(_endTime!),
         ),
-        date: _selectedDate,
-        timeStart: _formatTime(_startTime),
-        timeEnd: _formatTime(_endTime),
+        date: _selectedDate!,
+        timeStart: _formatTime(_startTime!),
+        timeEnd: _formatTime(_endTime!),
         notes: notesValue,
         repeat: _repeatWeekly,
         isAlertEnabled: _isAlertEnabled,
@@ -462,15 +511,10 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
                               controller: _titleController,
                               maxLength: 80,
                               hint: isLecture
-                                  ? 'e.g. SSIF-04-REG • Software Testing & Implementation'
+                                  ? 'Enter course name...'
                                   : (isMeeting
-                                      ? 'e.g. Weekly Standup IMPAL Team'
-                                      : 'e.g. IMPAL Team 7 Sync'),
-                              prefixIcon: isLecture
-                                  ? Icons.school_outlined
-                                  : (isMeeting
-                                      ? Icons.groups_outlined
-                                      : Icons.event_note_rounded),
+                                      ? 'Enter meeting title...'
+                                      : 'Enter schedule title...'),
                               validator: (val) {
                                 if (val == null || val.trim().isEmpty) {
                                   if (isLecture) return 'Please enter course name';
@@ -506,12 +550,7 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
                               ),
                               controller: _locationController,
                               maxLength: 80,
-                              hint: isLecture
-                                  ? 'e.g. KTT B-106 • SSIF-04-REG-GAB02'
-                                  : (isMeeting
-                                      ? 'e.g. Ruang Rapat / Google Meet / Zoom'
-                                      : 'Location'),
-                              prefixIcon: Icons.location_on_rounded,
+                              hint: 'Enter location or room...',
                             ),
                             const SizedBox(height: 14),
                             _buildDateSection(context),
@@ -524,47 +563,68 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
                             const SizedBox(height: 14),
                             _buildRepeatToggleCard(context),
                             const SizedBox(height: 14),
-                            _buildFieldLabel(
-                                context, 'Meeting Link / URL (Optional)'),
-                            const SizedBox(height: 8),
-                            _buildTextField(
-                              key: const ValueKey('schedule_meeting_url_input'),
-                              controller: _meetingUrlController,
-                              maxLength: 250,
-                              hint: 'https://meet.google.com/... or Zoom link',
-                              prefixIcon: Icons.videocam_outlined,
-                            ),
-                            const SizedBox(height: 14),
-                            _buildFieldLabel(context, 'Notes (Optional)'),
-                            const SizedBox(height: 8),
-                            _buildTextField(
-                              key: ValueKey(
-                                isMeeting
-                                    ? 'create_meeting_desc_input'
-                                    : 'desktop_schedule_notes_input',
+                            FormAdditionalDetailsSection(
+                              toggleKey: const ValueKey(
+                                  'desktop_schedule_additional_details_toggle'),
+                              isExpanded: _showAdditionalDetails,
+                              onToggle: () => setState(() =>
+                                  _showAdditionalDetails =
+                                      !_showAdditionalDetails),
+                              summaryParts: [
+                                if (_meetingUrlController.text
+                                    .trim()
+                                    .isNotEmpty)
+                                  'Meeting Link',
+                                if (_notesController.text.trim().isNotEmpty)
+                                  'Notes',
+                              ],
+                              titleFontSize:
+                                  context.rFont(13, min: 11.5, max: 14.5),
+                              subtitleFontSize:
+                                  context.rFont(11, min: 10, max: 12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox(height: 12),
+                                  _buildFieldLabel(
+                                      context, 'Meeting Link / URL (Optional)'),
+                                  const SizedBox(height: 8),
+                                  _buildTextField(
+                                    key: const ValueKey(
+                                        'schedule_meeting_url_input'),
+                                    controller: _meetingUrlController,
+                                    maxLength: 250,
+                                    hint: 'Enter meeting link...',
+                                  ),
+                                  const SizedBox(height: 14),
+                                  _buildFieldLabel(
+                                      context, 'Notes (Optional)'),
+                                  const SizedBox(height: 8),
+                                  _buildTextField(
+                                    key: ValueKey(
+                                      isMeeting
+                                          ? 'create_meeting_desc_input'
+                                          : 'desktop_schedule_notes_input',
+                                    ),
+                                    controller: _notesController,
+                                    maxLength: 500,
+                                    hint: 'Add notes or reminders...',
+                                    maxLines: 3,
+                                  ),
+                                ],
                               ),
-                              controller: _notesController,
-                              maxLength: 500,
-                              hint:
-                                  'Add reminders, assignment info, or topics...',
-                              maxLines: 3,
                             ),
-                            if (!widget.embeddedPanel) ...[
-                              const SizedBox(height: 20),
-                              _buildFooterActions(context),
-                            ],
                           ],
                         ),
                       ),
                     ),
                   ),
-        if (widget.embeddedPanel) ...[
-          const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
-            child: _buildFooterActions(context),
-          ),
-        ],
+        const Divider(height: 1, thickness: 1, color: AppColors.borderSubtle),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 22),
+          child: _buildFooterActions(context),
+        ),
       ],
     );
 
@@ -907,7 +967,9 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
   }
 
   Widget _buildDateSection(BuildContext context) {
-    final formattedDate = DateFormat('d MMM yyyy').format(_selectedDate);
+    final formattedDate = _selectedDate != null
+        ? DateFormat('d MMM yyyy').format(_selectedDate!)
+        : 'Select date...';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -941,12 +1003,14 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
                       formattedDate,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: _selectedDate != null
+                            ? Colors.white
+                            : AppColors.textMuted,
                         fontSize: 13.5,
                         fontFamily: 'Inter',
                         fontWeight: FontWeight.w500,
-                        fontFeatures: [FontFeature.tabularFigures()],
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -975,7 +1039,9 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
             Expanded(
               child: _buildTimeButton(
                 key: const ValueKey('desktop_schedule_start_time_btn'),
-                label: _formatTime(_startTime),
+                label: _startTime != null
+                    ? _formatTime(_startTime!)
+                    : 'Start time...',
                 onTap: _selectStartTime,
               ),
             ),
@@ -989,7 +1055,7 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
             Expanded(
               child: _buildTimeButton(
                 key: const ValueKey('desktop_schedule_end_time_btn'),
-                label: _formatTime(_endTime),
+                label: _endTime != null ? _formatTime(_endTime!) : 'End time...',
                 onTap: _selectEndTime,
               ),
             ),
@@ -1077,16 +1143,11 @@ class _DesktopScheduleModalState extends State<DesktopScheduleModal> {
               ),
             ),
           ),
-          Transform.scale(
-            scale: 0.85,
-            child: Switch(
-              key: const ValueKey('desktop_schedule_repeat_switch'),
-              value: _repeatWeekly,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              activeTrackColor: AppColors.primary.withValues(alpha: 0.5),
-              activeThumbColor: AppColors.primary,
-              onChanged: (val) => setState(() => _repeatWeekly = val),
-            ),
+          ImpalLiquidToggle(
+            key: const ValueKey('desktop_schedule_repeat_switch'),
+            value: _repeatWeekly,
+            activeColor: AppColors.primary,
+            onChanged: (val) => setState(() => _repeatWeekly = val),
           ),
         ],
       ),

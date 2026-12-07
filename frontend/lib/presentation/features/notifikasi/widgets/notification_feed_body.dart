@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../../../common_widgets/pop_up_pemberitahuan.dart';
+import '../../profile/models/user_profile_model.dart';
+import '../../schedule/schedule_page.dart';
 import '../../smart_system/detail_card_smart_priority.dart';
 import '../../smart_system/models/smart_priority_model.dart';
 import '../../smart_system/models/smart_priority_repository.dart';
+import '../../task/task_page.dart';
+import '../../team/dashboard_team_page.dart';
+import '../../team/team_list_page.dart';
 import '../models/notification_model.dart';
-import 'notification_banner.dart';
 import 'notification_card.dart';
 import 'notification_filter_bar.dart';
 
@@ -40,14 +45,13 @@ class NotificationFeedBody extends StatelessWidget {
       groups.putIfAbsent(item.dateGroup, () => []).add(item);
     }
 
-    final listView = ListView(
-      shrinkWrap: showScrollbar,
-      physics: const BouncingScrollPhysics(),
-      padding: listPadding,
-      children: [
-        const NotificationBanner(),
-        SizedBox(height: context.rSpacing(16)),
-        if (filtered.isEmpty)
+    final Widget listView;
+    if (filtered.isEmpty) {
+      listView = ListView(
+        shrinkWrap: showScrollbar,
+        physics: const BouncingScrollPhysics(),
+        padding: listPadding,
+        children: [
           Padding(
             padding: EdgeInsets.symmetric(vertical: context.rSpacing(40)),
             child: Center(
@@ -81,68 +85,84 @@ class NotificationFeedBody extends StatelessWidget {
                 ],
               ),
             ),
-          )
-        else
-          ...groups.entries.map((entry) {
-            final dateGroup = entry.key;
-            final items = entry.value;
-            final dateFormatted = items.first.dateFormatted;
+          ),
+          SizedBox(height: context.rSpacing(16)),
+        ],
+      );
+    } else {
+      final flatRows = <Object>[];
+      for (final entry in groups.entries) {
+        flatRows.add((entry.key, entry.value.first.dateFormatted));
+        flatRows.addAll(entry.value);
+        flatRows.add(const _NotificationGroupSpacer());
+      }
+      flatRows.add(const _NotificationBottomSpacer());
 
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: EdgeInsets.only(
-                    bottom: context.rSpacing(10),
-                    top: context.rSpacing(6),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          dateGroup,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.textMuted,
-                            fontSize: context.rFont(11.5, min: 10, max: 13),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
+      listView = ListView.builder(
+        shrinkWrap: showScrollbar,
+        physics: const BouncingScrollPhysics(),
+        padding: listPadding,
+        itemCount: flatRows.length,
+        itemBuilder: (context, index) {
+          final row = flatRows[index];
+          if (row is _NotificationGroupSpacer) {
+            return SizedBox(height: context.rSpacing(10));
+          }
+          if (row is _NotificationBottomSpacer) {
+            return SizedBox(height: context.rSpacing(16));
+          }
+          if (row is (String, String)) {
+            final (dateGroup, dateFormatted) = row;
+            return Padding(
+              padding: EdgeInsets.only(
+                bottom: context.rSpacing(10),
+                top: context.rSpacing(6),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      dateGroup,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: context.rFont(11.5, min: 10, max: 13),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
                       ),
-                      SizedBox(width: context.rSpacing(8)),
-                      Flexible(
-                        child: Text(
-                          dateFormatted,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.textMuted.withValues(alpha: 0.8),
-                            fontSize: context.rFont(11, min: 9.5, max: 12),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w500,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
+                    ),
+                  ),
+                  SizedBox(width: context.rSpacing(8)),
+                  Flexible(
+                    child: Text(
+                      dateFormatted,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: AppColors.textMuted.withValues(alpha: 0.8),
+                        fontSize: context.rFont(11, min: 9.5, max: 12),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                    ],
+                    ),
                   ),
-                ),
-                ...items.map(
-                  (notif) => NotificationCard(
-                    key: ValueKey(notif.id),
-                    notification: notif,
-                    onActionPressed: onActionPressed,
-                  ),
-                ),
-                SizedBox(height: context.rSpacing(10)),
-              ],
+                ],
+              ),
             );
-          }),
-        SizedBox(height: context.rSpacing(16)),
-      ],
-    );
+          }
+          final notif = row as NotificationModel;
+          return RepaintBoundary(
+            child: NotificationCard(
+              key: ValueKey(notif.id),
+              notification: notif,
+              onActionPressed: onActionPressed,
+            ),
+          );
+        },
+      );
+    }
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -164,11 +184,11 @@ class NotificationFeedBody extends StatelessWidget {
 
 /// Shared action dispatcher for notification cards on both Mobile (bottom sheet)
 /// and Desktop (centered dialog).
-void handleNotificationAction(
+Future<void> handleNotificationAction(
   BuildContext context,
   NotificationModel notif, {
   required bool isDesktop,
-}) {
+}) async {
   switch (notif.actionType) {
     case NotificationActionType.aiReason:
       if (!SmartPriorityRepository.instance.isScoreExplainabilityActive) {
@@ -192,13 +212,16 @@ void handleNotificationAction(
       } else if (topItem != null) {
         DetailCardSmartPriority.show(context, item: topItem);
       } else {
-        showModalBottomSheet<void>(
+        showImpalModalBottomSheet<void>(
           context: context,
-          backgroundColor: Colors.transparent,
-          isScrollControlled: true,
-          builder: (ctx) => const _MobileBottomSheetShell(
-            accentColor: Color(0xFF10B981),
-            child: _XaiExplainabilityContent(topItem: null),
+          initialChildSize: 0.56,
+          maxChildSize: 0.88,
+          snapSizes: const [0.45, 0.70, 0.88],
+          backgroundColor: AppColors.bgPrimary,
+          builder: (ctx, scrollController) => _MobileBottomSheetShell(
+            accentColor: const Color(0xFF10B981),
+            scrollController: scrollController,
+            child: const _XaiExplainabilityContent(topItem: null),
           ),
         );
       }
@@ -212,25 +235,102 @@ void handleNotificationAction(
           child: const _SessionDetailsContent(),
         );
       } else {
-        showModalBottomSheet<void>(
+        showImpalModalBottomSheet<void>(
           context: context,
-          backgroundColor: Colors.transparent,
-          builder: (ctx) => const _MobileBottomSheetShell(
-            accentColor: Color(0xFF64748B),
-            child: _SessionDetailsContent(),
+          initialChildSize: 0.44,
+          maxChildSize: 0.72,
+          snapSizes: const [0.40, 0.64],
+          backgroundColor: AppColors.bgPrimary,
+          builder: (ctx, scrollController) => _MobileBottomSheetShell(
+            accentColor: const Color(0xFF64748B),
+            scrollController: scrollController,
+            child: const _SessionDetailsContent(),
           ),
         );
       }
       break;
     case NotificationActionType.viewTask:
+      final userName = UserProfileRepository().profile.fullName;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => TaskPage(
+            userName: userName,
+            isStandalone: !isDesktop,
+            initialFocusTaskId: notif.targetId,
+            initialFocusTitle: notif.title,
+          ),
+        ),
+      );
+      break;
     case NotificationActionType.classroom:
+      final userName = UserProfileRepository().profile.fullName;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SchedulePage(
+            userName: userName,
+            isStandalone: true,
+            showBackButton: true,
+            initialFocusScheduleId: notif.targetId,
+            initialFocusTitle: notif.title,
+          ),
+        ),
+      );
+      break;
     case NotificationActionType.openTeam:
-      PopUpPemberitahuan.show(
-        context,
-        title: notif.categoryLabel,
-        message: 'Redirecting to ${notif.title}...',
-        icon: notif.icon,
-        iconBgColor: notif.accentColor,
+      final userName = UserProfileRepository().profile.fullName;
+      if (TeamRepository().teams.isEmpty) {
+        await TeamRepository().fetchTeamsFromApi();
+      }
+      if (!context.mounted) return;
+      final teams = TeamRepository().teams;
+      final targetId = notif.targetId?.trim();
+      final catLower = notif.categoryLabel.trim().toLowerCase();
+      final titleLower = notif.title.trim().toLowerCase();
+      final descLower = notif.description.trim().toLowerCase();
+      TeamModel? matchedTeam;
+      for (final t in teams) {
+        if (targetId != null &&
+            targetId.isNotEmpty &&
+            (t.id == targetId || t.inviteCode == targetId)) {
+          matchedTeam = t;
+          break;
+        }
+        final tName = t.name.trim().toLowerCase();
+        if (tName.isNotEmpty &&
+            (catLower.contains(tName) ||
+                tName.contains(catLower) ||
+                titleLower.contains(tName) ||
+                descLower.contains(tName))) {
+          matchedTeam = t;
+          break;
+        }
+      }
+      final fallbackTeamName = notif.categoryLabel.trim().isNotEmpty
+          ? notif.categoryLabel.trim()
+          : 'Team';
+      final teamName = matchedTeam?.name ?? fallbackTeamName;
+      final teamId = matchedTeam?.id ?? (targetId ?? fallbackTeamName);
+      final teamCode = (matchedTeam?.inviteCode != null &&
+              matchedTeam!.inviteCode!.isNotEmpty)
+          ? matchedTeam.inviteCode!
+          : (matchedTeam?.id ?? (targetId ?? '7X29'));
+      final memberColors = matchedTeam?.memberColors ??
+          const [
+            Color(0xFFF3A683),
+            Color(0xFF786FA6),
+            Color(0xFF63CDDA),
+          ];
+
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => DashboardTeamPage(
+            userName: userName,
+            teamName: teamName,
+            teamId: teamId,
+            teamCode: teamCode,
+            memberColors: memberColors,
+          ),
+        ),
       );
       break;
   }
@@ -272,41 +372,31 @@ void _showDesktopCenteredDialog(
 
 class _MobileBottomSheetShell extends StatelessWidget {
   final Color accentColor;
+  final ScrollController? scrollController;
   final Widget child;
 
   const _MobileBottomSheetShell({
     required this.accentColor,
+    this.scrollController,
     required this.child,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: EdgeInsets.all(context.rSpacing(20)),
+      padding: EdgeInsets.fromLTRB(
+        context.rSpacing(20),
+        context.rSpacing(4),
+        context.rSpacing(20),
+        context.rSpacing(20),
+      ),
       decoration: BoxDecoration(
         color: AppColors.bgPrimary,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         border: Border(top: BorderSide(color: accentColor, width: 2)),
       ),
       child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.textMuted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-            ),
-            SizedBox(height: context.rSpacing(16)),
-            child,
-          ],
-        ),
+        controller: scrollController,
+        child: child,
       ),
     );
   }
@@ -527,4 +617,12 @@ class _SessionDetailsContent extends StatelessWidget {
       ],
     );
   }
+}
+
+class _NotificationGroupSpacer {
+  const _NotificationGroupSpacer();
+}
+
+class _NotificationBottomSpacer {
+  const _NotificationBottomSpacer();
 }

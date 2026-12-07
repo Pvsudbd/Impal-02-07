@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import '../../../../core/services/session_logout_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/page_transitions.dart';
 import '../../../../core/utils/responsive_context.dart';
@@ -7,11 +7,10 @@ import '../../common_widgets/pop_up_pemberitahuan.dart';
 import '../auth/forgot_password_page.dart';
 import '../auth/login_page.dart';
 import '../auth/terms_privacy_page.dart';
-import '../dashboard/widgets/desktop/desktop_top_header.dart';
+import '../smart_system/models/course_rubric_repository.dart';
 import '../smart_system/smart_priority_page.dart';
 import 'edit_profile_page.dart';
 import 'models/user_profile_model.dart';
-import 'widgets/desktop/desktop_profile_modals.dart';
 import 'widgets/desktop/desktop_profile_settings_view.dart';
 import 'widgets/profile_account_integration_group.dart';
 import 'widgets/profile_fuzzy_card.dart';
@@ -21,8 +20,6 @@ import 'widgets/profile_stats_row.dart';
 import '../team/models/team_repository.dart';
 import '../task/models/task_repository.dart';
 import '../team/models/team_task_repository.dart';
-import '../notifikasi/models/notification_repository.dart';
-import '../../../../core/services/reminder_notification_service.dart';
 
 // Aliases for backwards compatibility with Figma exports
 typedef Profile = ProfilePage;
@@ -54,23 +51,85 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   final UserProfileRepository _repo = UserProfileRepository();
-  String _desktopSearchQuery = '';
+  final TaskRepository _taskRepo = TaskRepository();
+  final TeamTaskRepository _teamTaskRepo = TeamTaskRepository();
+  final CourseRubricRepository _courseRepo = CourseRubricRepository();
+  String? _currentUserId;
+  UserProfileModel? _cachedLiveProfile;
 
   @override
   void initState() {
     super.initState();
     _repo.init(userName: widget.userName);
+    _taskRepo.init();
+    _teamTaskRepo.init();
+    _courseRepo.init();
     _repo.addListener(_onRepoChanged);
+    _taskRepo.addListener(_onRepoChanged);
+    _teamTaskRepo.addListener(_onRepoChanged);
+    _courseRepo.addListener(_onRepoChanged);
+    _teamTaskRepo.resolveCurrentUserId().then((id) {
+      if (!mounted || id == null || id.isEmpty) return;
+      setState(() {
+        _currentUserId = id;
+        _cachedLiveProfile = null;
+      });
+    });
   }
 
   @override
   void dispose() {
     _repo.removeListener(_onRepoChanged);
+    _taskRepo.removeListener(_onRepoChanged);
+    _teamTaskRepo.removeListener(_onRepoChanged);
+    _courseRepo.removeListener(_onRepoChanged);
     super.dispose();
   }
 
+  UserProfileModel _withLiveStats(UserProfileModel base) {
+    if (_cachedLiveProfile != null) return _cachedLiveProfile!;
+    final now = DateTime.now();
+    final visibleTasks = _teamTaskRepo.mergeVisibleTasksForUser(
+      userName: base.fullName,
+      userId: _currentUserId,
+      baseTasks: _taskRepo.tasks,
+      teams: TeamRepository().teams,
+    );
+
+    int doneCount = 0;
+    int pendingCount = 0;
+    int overduePending = 0;
+    for (final t in visibleTasks) {
+      if (t.isCompleted) {
+        doneCount++;
+      } else {
+        pendingCount++;
+        if (t.deadlineDate.isBefore(now)) overduePending++;
+      }
+    }
+
+    final totalEvaluated = doneCount + overduePending;
+    final onTimePercent = totalEvaluated == 0
+        ? (doneCount > 0 ? 100 : 0)
+        : ((doneCount / totalEvaluated) * 100).round().clamp(0, 100);
+
+    final courses = _courseRepo.courses;
+    final courseCount = courses.length;
+    final sksCount = courses.fold<int>(0, (sum, c) => sum + c.credits);
+
+    return _cachedLiveProfile = base.copyWith(
+      tasksDoneCount: doneCount,
+      tasksPendingCount: pendingCount,
+      courseCount: courseCount,
+      sksCount: sksCount,
+      onTimeRatePercent: onTimePercent,
+    );
+  }
+
   void _onRepoChanged() {
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() => _cachedLiveProfile = null);
+    }
   }
 
   Future<void> _openEditProfile() async {
@@ -89,107 +148,145 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   void _showChangePasswordModal(BuildContext context) {
-    showModalBottomSheet(
+    showDialog<void>(
       context: context,
-      backgroundColor: AppColors.bgCard,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: context.rSpacing(20),
-            vertical: context.rSpacing(20),
+      barrierColor: Colors.black.withValues(alpha: 0.65),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+        child: Container(
+          width: 336,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          decoration: BoxDecoration(
+            color: const Color(0xFF323846),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              width: 1,
+              color: const Color(0xFF3B4150),
+            ),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x99000000),
+                blurRadius: 35,
+                offset: Offset(0, 20),
+                spreadRadius: -4,
+              ),
+            ],
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
+              Container(
+                width: 60,
+                height: 60,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFA6144),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFFA6144).withValues(alpha: 0.5),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: const Center(
+                  child: Icon(
+                    Icons.lock_outline_rounded,
+                    color: Colors.white,
+                    size: 28,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Change Password?',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'You will be redirected to verify and reset the password for ${_repo.profile.email}.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFFD1D5DB),
+                  fontSize: 12.5,
+                  fontFamily: 'Inter',
+                  fontWeight: FontWeight.w400,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 20),
               Row(
                 children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF38BDF8).withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.lock_outline_rounded,
-                      color: Color(0xFF38BDF8),
-                      size: 20,
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: const Color(0xFF8E95A5),
+                          foregroundColor: Colors.white,
+                          side: BorderSide.none,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: const Text(
+                          'Cancel',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.5,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(
-                      'Change Password',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: context.rFont(18, min: 16, max: 20),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
+                    child: SizedBox(
+                      height: 44,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFFA6144),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => ForgotPassword(
+                                initialEmail: _repo.profile.email,
+                              ),
+                            ),
+                          );
+                        },
+                        child: const Text(
+                          'Continue',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.5,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'To change your password, you will be redirected to the secure verification and password reset flow for your registered account (${_repo.profile.email}).',
-                style: TextStyle(
-                  color: AppColors.textMuted,
-                  fontSize: context.rFont(13, min: 11.5, max: 14),
-                  fontFamily: 'Inter',
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => ForgotPassword(
-                          initialEmail: _repo.profile.email,
-                        ),
-                      ),
-                    );
-                  },
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Continue to Reset Password',
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: 8),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 16,
-                        color: Colors.white,
-                      ),
-                    ],
-                  ),
-                ),
               ),
             ],
           ),
@@ -241,17 +338,7 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             onPressed: () async {
               Navigator.pop(ctx);
-              final prefs = await SharedPreferences.getInstance();
-              await prefs.setBool('is_logged_in', false);
-              await prefs.remove('auth_token');
-              await prefs.remove('jwt_token');
-              await prefs.remove('auth_user');
-              TeamRepository().clear();
-              TaskRepository().clear();
-              TeamTaskRepository().clear();
-              await UserProfileRepository().resetForLogout();
-              await NotificationRepository.instance.clearForLogout();
-              await ReminderNotificationService().stopAndReset();
+              await SessionLogoutService.logout();
               if (context.mounted) {
                 Navigator.pushReplacement(
                   context,
@@ -271,47 +358,18 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final profile = _repo.profile;
+    final profile = _withLiveStats(_repo.profile);
     if (context.isDesktop) {
-      return Scaffold(
+      return const Scaffold(
         backgroundColor: AppColors.bgPrimary,
         body: SafeArea(
-          child: Column(
-            children: [
-              DesktopTopHeader(
-                title: 'Profile & Settings',
-                subtitle:
-                    'Manage your student identity, reminders, AI preferences, and account security',
-                searchQuery: _desktopSearchQuery,
-                searchHint: 'Search settings...',
-                searchBgColor: AppColors.bgSidebar,
-                showLeadingSearchIcon: true,
-                showShortcutHint: true,
-                addButtonLabel: 'Edit Profile',
-                addButtonColor: AppColors.primaryAccent,
-                showNotificationBell: true,
-                titleFontSize: 22,
-                horizontalPadding: 32,
-                onSearchChanged: (value) {
-                  setState(() => _desktopSearchQuery = value);
-                },
-                onAddTaskTap: () => DesktopEditProfileModal.show(
-                  context,
-                  profile: profile,
-                ),
-              ),
-              Expanded(
-                child: DesktopProfileSettingsView(
-                  key: const ValueKey('desktop_profile_settings_view'),
-                  searchQuery: _desktopSearchQuery,
-                ),
-              ),
-            ],
+          child: DesktopProfileSettingsView(
+            key: ValueKey('desktop_profile_settings_view'),
           ),
         ),
       );
     }
-    final screenWidth = MediaQuery.of(context).size.width;
+    final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobile = screenWidth < 600;
 
     final scrollContent = CustomScrollView(
@@ -326,65 +384,96 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
-              // 1. Top Bar: Back button, Title, Edit action
+              // 1. Top Bar: Back button, Left-aligned Title & Subtitle (matching HomeHeader), Edit action
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: widget.onBack ?? () => Navigator.of(context).maybePop(),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: AppColors.bgCard,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: AppColors.borderSubtle,
-                            width: 1,
-                          ),
-                        ),
-                        child: const Center(
-                          child: Icon(
-                            Icons.arrow_back_ios_new_rounded,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
                   Expanded(
-                    child: Text(
-                      'Profile & Settings',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: context.rFont(18, min: 16, max: 22),
-                        fontFamily: 'Inter',
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.3,
-                      ),
+                    child: Row(
+                      children: [
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: widget.onBack ??
+                                () => Navigator.of(context).maybePop(),
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: AppColors.bgCard,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: AppColors.borderSubtle,
+                                  width: 1,
+                                ),
+                              ),
+                              child: const Center(
+                                child: Icon(
+                                  Icons.arrow_back_ios_new_rounded,
+                                  color: Colors.white,
+                                  size: 16,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Profile & Settings',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: context.rFont(22, min: 18, max: 26),
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                              SizedBox(height: context.rSpacing(3)),
+                              Text(
+                                'Profile',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: AppColors.primaryAccent,
+                                  fontSize:
+                                      context.rFont(12.5, min: 11, max: 14),
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.15,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  InkWell(
-                    onTap: _openEditProfile,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
-                      child: Text(
-                        'Edit',
-                        style: TextStyle(
-                          color: AppColors.primaryAccent,
-                          fontSize: context.rFont(14, min: 12.5, max: 16),
-                          fontFamily: 'Inter',
-                          fontWeight: FontWeight.w700,
+                  const SizedBox(width: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: InkWell(
+                      onTap: _openEditProfile,
+                      borderRadius: BorderRadius.circular(8),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 12,
+                        ),
+                        child: Text(
+                          'Edit',
+                          style: TextStyle(
+                            color: AppColors.primaryAccent,
+                            fontSize: context.rFont(13.5, min: 12, max: 15),
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
+import '../../../common_widgets/impal_motion_bottom_sheet.dart';
 import '../models/team_milestone_model.dart';
 import '../models/team_task_model.dart';
 
@@ -36,7 +37,7 @@ class TeamMilestoneCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // If cardWidth is not passed, calculate width matching Home Categories (2 cards + 48dp add button + 2x12dp gaps)
     final effectiveWidth = cardWidth ??
-        ((MediaQuery.of(context).size.width - 40 - 48 - 24) / 2);
+        ((MediaQuery.sizeOf(context).width - 40 - 48 - 24) / 2);
 
     final totalCount = milestone.getTotalCount(allTasks);
     final completedCount = milestone.getCompletedCount(allTasks);
@@ -69,7 +70,7 @@ class TeamMilestoneCard extends StatelessWidget {
                   : isAllDone
                       ? const Color(0xFF10B981).withValues(alpha: 0.5)
                       : const Color(0xFF3B4150),
-              width: isSelected ? 1.5 : 0.8,
+              width: 1.5,
             ),
             boxShadow: const [
               BoxShadow(
@@ -157,30 +158,23 @@ class TeamMilestoneCard extends StatelessWidget {
   }
 
   void _showOptionsBottomSheet(BuildContext context) {
-    showModalBottomSheet(
+    showImpalModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-        decoration: const BoxDecoration(
-          color: Color(0xFF282D37),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      initialChildSize: 0.36,
+      maxChildSize: 0.60,
+      snapSizes: const [0.36, 0.56],
+      builder: (ctx, scrollController) => SingleChildScrollView(
+        controller: scrollController,
+        padding: EdgeInsets.fromLTRB(
+          20,
+          4,
+          20,
+          24 + MediaQuery.viewPaddingOf(ctx).bottom,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF434A59),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
             Text(
               milestone.title,
               style: const TextStyle(
