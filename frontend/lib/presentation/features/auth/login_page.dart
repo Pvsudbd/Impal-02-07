@@ -153,7 +153,7 @@ class _LoginState extends State<Login> {
               AuthTextField(
                 label: 'Username or Email',
                 controller: _usernameController,
-                hintText: 'Enter student ID or email...',
+                hintText: 'Enter username or email...',
                 textInputAction: TextInputAction.next,
                 errorText: _usernameError,
                 onTap: TopToast.dismiss,
