@@ -266,9 +266,14 @@ class TeamTaskModel {
         ? (parsedWeightPercent != null && parsedWeightPercent > 0)
         : (rawFuzzy == true || rawFuzzy == 1 || rawFuzzy == 'true');
 
+    final rawAlert = map['is_alert_enabled'] ?? map['isAlertEnabled'];
+    final parsedAlert = rawAlert == null
+        ? true
+        : (rawAlert == true || rawAlert == 1 || rawAlert == 'true');
+
     return TeamTaskModel(
-      id: (map['id_group_task'] ?? '').toString(),
-      title: (map['task_title'] ?? map['title'] ?? '').toString(),
+      id: (map['id_group_task'] ?? map['idGroupTask'] ?? '').toString(),
+      title: (map['task_title'] ?? map['taskTitle'] ?? map['title'] ?? '').toString(),
       priority: priority,
       assignedTo: assignedName,
       assignedMemberId: rawIdAssignedTo,
@@ -276,11 +281,16 @@ class TeamTaskModel {
       timeRange: deadline != null
           ? '${deadline.hour.toString().padLeft(2, '0')}:${deadline.minute.toString().padLeft(2, '0')} WIB'
           : '--:-- WIB',
-      isDone: (map['is_completed'] == true || map['is_completed'] == 1 || map['is_completed'] == 'true'),
+      isDone: (map['is_completed'] == true || map['is_completed'] == 1 || map['is_completed'] == 'true' || map['isCompleted'] == true),
       description: map['description']?.toString(),
       deadline: deadline,
-      isAlertEnabled: true,
+      isAlertEnabled: parsedAlert,
       isFuzzyAuto: parsedFuzzyAuto,
+      rubricComponentId:
+          (map['rubric_component_id'] ?? map['rubricComponentId'])?.toString(),
+      rubricComponentName:
+          (map['rubric_component_name'] ?? map['rubricComponentName'])
+              ?.toString(),
       gradeWeightPercent: parsedWeightPercent,
       tags: parsedTags,
     );
@@ -295,6 +305,11 @@ class TeamTaskModel {
       'deadline': deadline?.toIso8601String() ?? DateTime.now().toIso8601String(),
       'grade_weight': gradeWeightPercent != null ? gradeWeightPercent! / 100.0 : 0.0,
       'is_fuzzy_auto': isFuzzyAuto,
+      'is_alert_enabled': isAlertEnabled,
+      if (rubricComponentId != null && rubricComponentId!.isNotEmpty)
+        'rubric_component_id': rubricComponentId,
+      if (rubricComponentName != null && rubricComponentName!.isNotEmpty)
+        'rubric_component_name': rubricComponentName,
       'priority': priority.name.toUpperCase(),
       'is_completed': isDone ? 1 : 0,
       if (assignedMemberId != null && assignedMemberId!.trim().isNotEmpty)

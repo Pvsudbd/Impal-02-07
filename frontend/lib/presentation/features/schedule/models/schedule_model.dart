@@ -263,6 +263,14 @@ class ScheduleModel {
     return s != 'false' && s != '0' && s != 'f';
   }
 
+  static bool parseRepeatFlag(dynamic raw) {
+    if (raw == null) return false;
+    if (raw is bool) return raw;
+    if (raw is num) return raw != 0;
+    final s = raw.toString().trim().toLowerCase();
+    return s == 'true' || s == '1' || s == 't';
+  }
+
   factory ScheduleModel.fromMap(Map<String, dynamic> map) {
     final rawType = (map['type'] ?? 'Lecture').toString();
     final parsedDate = _parseLocalDate(map['date']) ??
@@ -284,7 +292,9 @@ class ScheduleModel {
       timeZone: map['timeZone'] ?? 'WIB',
       notes: map['notes'],
       meetingUrl: map['meetingUrl'] ?? map['meeting_url'],
-      repeat: map['repeat'] == true,
+      repeat: parseRepeatFlag(
+        map['repeat'] ?? map['is_repeat'] ?? map['isRepeat'],
+      ),
       isAlertEnabled: parseAlertFlag(
         map['isAlertEnabled'] ?? map['is_alert_enabled'],
       ),

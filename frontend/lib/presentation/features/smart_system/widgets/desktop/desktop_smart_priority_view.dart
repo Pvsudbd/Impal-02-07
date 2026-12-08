@@ -48,6 +48,7 @@ class _DesktopSmartPriorityViewState extends State<DesktopSmartPriorityView> {
   void initState() {
     super.initState();
     _rubricRepo.init();
+    _repo.fetchFromApi();
     _repo.addListener(_onChanged);
     _rubricRepo.addListener(_onChanged);
   }
@@ -65,6 +66,9 @@ class _DesktopSmartPriorityViewState extends State<DesktopSmartPriorityView> {
 
   void _toggleEngine() {
     _repo.toggleEngineActive();
+    if (_repo.isEngineActive) {
+      _repo.recalculateFromApi();
+    }
     PopUpPemberitahuan.show(
       context,
       title: _repo.isEngineActive

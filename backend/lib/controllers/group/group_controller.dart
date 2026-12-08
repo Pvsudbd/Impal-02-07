@@ -148,6 +148,7 @@ class GroupController {
         idLeader: idUser,
         groupName: groupName,
         description: (body['description'] ?? '').toString(),
+        inviteCode: (body['inviteCode'] ?? body['invite_code'])?.toString(),
       );
 
       return Response(
@@ -161,6 +162,30 @@ class GroupController {
       );
     } catch (e, stack) {
       return _mapError(e, stack, 'createGroup');
+    }
+  }
+
+  // GET /api/groups/lookup?inviteCode=
+  static Future<Response> lookupGroup(Request req) async {
+    try {
+      final idUser = _getUserId(req);
+      if (idUser == null) return _unauthorized();
+
+      final qp = req.url.queryParameters;
+      final code =
+          (qp['inviteCode'] ?? qp['invite_code'] ?? qp['code'])?.trim();
+      if (code == null || code.isEmpty) {
+        return _badRequest('Query parameter inviteCode wajib diisi.');
+      }
+
+      final found = await GroupRepository.lookupByInviteCode(code, idUser);
+
+      return Response.ok(
+        jsonEncode({'status': 'success', 'data': found}),
+        headers: _jsonHeaders,
+      );
+    } catch (e, stack) {
+      return _mapError(e, stack, 'lookupGroup');
     }
   }
 
@@ -417,12 +442,25 @@ class GroupController {
         return _badRequest('Panjang title maksimal 150 karakter.');
       }
 
+      final rawTaskIds = body['taskIds'] ?? body['task_ids'];
+      List<String>? taskIds;
+      if (rawTaskIds is List) {
+        taskIds = rawTaskIds
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+      }
+
       final created = await GroupRepository.createMilestone(
         idGroup: idGroup,
         idUser: idUser,
+        idMilestone:
+            (body['id'] ?? body['idMilestone'] ?? body['id_milestone'])
+                ?.toString(),
         title: title,
         description: (body['description'] ?? '').toString(),
         deadline: deadline,
+        taskIds: taskIds,
       );
 
       return Response(
@@ -468,6 +506,17 @@ class GroupController {
         }
       }
 
+      List<String>? taskIds;
+      if (body.containsKey('taskIds') || body.containsKey('task_ids')) {
+        final rawTaskIds = body['taskIds'] ?? body['task_ids'];
+        if (rawTaskIds is List) {
+          taskIds = rawTaskIds
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
+        }
+      }
+
       final updated = await GroupRepository.updateMilestone(
         idGroup: idGroup,
         idMilestone: idMilestone,
@@ -477,6 +526,7 @@ class GroupController {
             ? (body['description'] ?? '').toString()
             : null,
         deadline: deadline,
+        taskIds: taskIds,
       );
 
       return Response.ok(
@@ -615,9 +665,19 @@ class GroupController {
         tags = parsedTags;
       }
 
+      final rawAlert = body['isAlertEnabled'] ?? body['is_alert_enabled'];
+      final isAlertEnabled = rawAlert == null
+          ? true
+          : (rawAlert == true ||
+              rawAlert == 1 ||
+              rawAlert.toString().trim().toLowerCase() == 'true');
+
       final created = await GroupRepository.createGroupTask(
         idGroup: idGroup,
         idUser: idUser,
+        idGroupTask:
+            (body['id'] ?? body['idGroupTask'] ?? body['id_group_task'])
+                ?.toString(),
         taskTitle: title,
         description: (body['description'] ?? '').toString(),
         deadline: deadline,
@@ -628,6 +688,13 @@ class GroupController {
             ?.toString(),
         idMilestone:
             (body['idMilestone'] ?? body['id_milestone'])?.toString(),
+        isAlertEnabled: isAlertEnabled,
+        rubricComponentId: (body['rubricComponentId'] ??
+                body['rubric_component_id'])
+            ?.toString(),
+        rubricComponentName: (body['rubricComponentName'] ??
+                body['rubric_component_name'])
+            ?.toString(),
         tags: tags,
       );
 
@@ -721,6 +788,18 @@ class GroupController {
         }
       }
 
+      bool? isAlertEnabled;
+      if (body.containsKey('isAlertEnabled') ||
+          body.containsKey('is_alert_enabled')) {
+        final rawAlert = body['isAlertEnabled'] ?? body['is_alert_enabled'];
+        isAlertEnabled = rawAlert == true ||
+            rawAlert == 1 ||
+            rawAlert?.toString().trim().toLowerCase() == 'true';
+      }
+
+      final clearRubricComponent = body['clearRubricComponent'] == true ||
+          body['clear_rubric_component'] == true;
+
       final updated = await GroupRepository.updateGroupTask(
         idGroup: idGroup,
         idGroupTask: idGroupTask,
@@ -740,6 +819,14 @@ class GroupController {
             (body['idMilestone'] ?? body['id_milestone'])?.toString(),
         clearMilestone: body['clearMilestone'] == true,
         isCompleted: isCompleted,
+        isAlertEnabled: isAlertEnabled,
+        rubricComponentId: (body['rubricComponentId'] ??
+                body['rubric_component_id'])
+            ?.toString(),
+        clearRubricComponent: clearRubricComponent,
+        rubricComponentName: (body['rubricComponentName'] ??
+                body['rubric_component_name'])
+            ?.toString(),
         tags: tags,
       );
 
@@ -1191,6 +1278,93 @@ class GroupController {
       );
     } catch (e, stack) {
       return _mapError(e, stack, 'deleteMeeting');
+    }
+  }
+
+  // ─── GROUP TAGS ───────────────────────────────────────────────────────────
+
+  static Future<Response> listGroupTags(Request req, String idGroup) async {
+    try {
+      final idUser = _getUserId(req);
+      if (idUser == null) return _unauthorized();
+
+      final tags = await GroupRepository.listGroupTags(idGroup, idUser);
+      return Response.ok(
+        jsonEncode({'status': 'success', 'count': tags.length, 'data': tags}),
+        headers: _jsonHeaders,
+      );
+    } catch (e, stack) {
+      return _mapError(e, stack, 'listGroupTags');
+    }
+  }
+
+  static Future<Response> createGroupTag(Request req, String idGroup) async {
+    try {
+      final idUser = _getUserId(req);
+      if (idUser == null) return _unauthorized();
+
+      final body = await _readJsonObject(req);
+      final label = body['label']?.toString().trim() ?? '';
+      if (label.isEmpty) {
+        return _badRequest('Field label wajib diisi.');
+      }
+
+      final rawBg = body['backgroundColor'] ?? body['background_color'];
+      final rawFg = body['textColor'] ?? body['text_color'];
+      final bg = rawBg is num
+          ? rawBg.toInt()
+          : (int.tryParse(rawBg?.toString() ?? '') ?? 0xFFE8EDFF);
+      final fg = rawFg is num
+          ? rawFg.toInt()
+          : (int.tryParse(rawFg?.toString() ?? '') ?? 0xFF335CFF);
+
+      final created = await GroupRepository.createGroupTag(
+        idGroup: idGroup,
+        idUser: idUser,
+        idTag: (body['id'] ?? body['idTag'] ?? body['id_tag'])?.toString(),
+        label: label,
+        backgroundColor: bg,
+        textColor: fg,
+      );
+
+      return Response(
+        201,
+        body: jsonEncode({
+          'status': 'success',
+          'message': 'Tag kelompok berhasil dibuat.',
+          'data': created,
+        }),
+        headers: _jsonHeaders,
+      );
+    } catch (e, stack) {
+      return _mapError(e, stack, 'createGroupTag');
+    }
+  }
+
+  static Future<Response> deleteGroupTag(
+    Request req,
+    String idGroup,
+    String idTag,
+  ) async {
+    try {
+      final idUser = _getUserId(req);
+      if (idUser == null) return _unauthorized();
+
+      await GroupRepository.deleteGroupTag(
+        idGroup: idGroup,
+        idTag: idTag,
+        idUser: idUser,
+      );
+
+      return Response.ok(
+        jsonEncode({
+          'status': 'success',
+          'message': 'Tag kelompok berhasil dihapus.',
+        }),
+        headers: _jsonHeaders,
+      );
+    } catch (e, stack) {
+      return _mapError(e, stack, 'deleteGroupTag');
     }
   }
 }

@@ -24,6 +24,9 @@ class ProfileModel {
   final String idUser;
   final String name;
   final String email;
+  final String phone;
+  final String bio;
+  final String? avatarUrl;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -33,12 +36,17 @@ class ProfileModel {
   final int schedulesCount;
   final int coursesCount;
   final int groupsCount;
+  final int sksCount;
+  final int onTimeRatePercent;
   final Map<String, dynamic>? preferences;
 
   ProfileModel({
     required this.idUser,
     required this.name,
     required this.email,
+    this.phone = '',
+    this.bio = '',
+    this.avatarUrl,
     this.createdAt,
     this.updatedAt,
     this.tasksDoneCount = 0,
@@ -46,6 +54,8 @@ class ProfileModel {
     this.schedulesCount = 0,
     this.coursesCount = 0,
     this.groupsCount = 0,
+    this.sksCount = 0,
+    this.onTimeRatePercent = 0,
     this.preferences,
   });
 
@@ -63,6 +73,10 @@ class ProfileModel {
       'name': name,
       'fullName': name,
       'email': email,
+      'phone': phone,
+      'bio': bio,
+      'avatarUrl': avatarUrl,
+      'avatar_url': avatarUrl,
       'createdAt': createdAt?.toIso8601String(),
       'updatedAt': updatedAt?.toIso8601String(),
       'statistics': {
@@ -71,6 +85,8 @@ class ProfileModel {
         'schedulesCount': schedulesCount,
         'coursesCount': coursesCount,
         'groupsCount': groupsCount,
+        'sksCount': sksCount,
+        'onTimeRatePercent': onTimeRatePercent,
       },
       if (preferences != null) 'preferences': preferences,
     };
@@ -85,17 +101,41 @@ class ProfileModel {
     });
   }
 
+  static bool _extendedUserColsAvailable = false;
+
+  static Future<bool> _supportsExtendedUserColumns() async {
+    if (_extendedUserColsAvailable) return true;
+    final res = await Database.query(
+      '''
+      SELECT COUNT(*) FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'users'
+        AND column_name IN ('phone', 'bio', 'avatar_url')
+      ''',
+      {},
+    );
+    final cnt = res.rows.isNotEmpty
+        ? (int.tryParse(res.rows.first.colAt(0)?.toString() ?? '0') ?? 0)
+        : 0;
+    if (cnt >= 3) _extendedUserColsAvailable = true;
+    return _extendedUserColsAvailable;
+  }
+
   // ─── GET USER PROFILE BY ID (Single Aggregated Query) ──────────────────────
   static Future<ProfileModel?> getProfile(String idUser) async {
-    const sql = '''
+    final hasExtCols = await _supportsExtendedUserColumns();
+    final extCols = hasExtCols ? 'u.phone, u.bio, u.avatar_url,' : '';
+    final sql = '''
       SELECT
         u.id_user,
         u.name,
         u.email,
+        $extCols
         u.created_at,
         u.updated_at,
         (SELECT COUNT(*) FROM task t WHERE t.id_user = u.id_user AND t.is_completed = 1) AS tasks_done,
         (SELECT COUNT(*) FROM task t WHERE t.id_user = u.id_user AND t.is_completed = 0) AS tasks_pending,
+        (SELECT COUNT(*) FROM task t WHERE t.id_user = u.id_user AND t.is_completed = 1 AND t.updated_at <= t.deadline) AS tasks_on_time,
         (SELECT COUNT(*) FROM agenda a WHERE a.id_user = u.id_user) AS schedules_count,
         (
           SELECT COUNT(DISTINCT cs.id_course)
@@ -103,6 +143,16 @@ class ProfileModel {
           JOIN agenda a ON cs.id_agenda = a.id_agenda
           WHERE a.id_user = u.id_user
         ) AS courses_count,
+        COALESCE((
+          SELECT SUM(c.credits)
+          FROM course c
+          WHERE c.id_course IN (
+            SELECT DISTINCT cs.id_course
+            FROM course_schedule cs
+            JOIN agenda a ON cs.id_agenda = a.id_agenda
+            WHERE a.id_user = u.id_user
+          )
+        ), 0) AS sks_count,
         (SELECT COUNT(*) FROM group_member gm WHERE gm.id_user = u.id_user) AS groups_count
       FROM users u
       WHERE u.id_user = :idUser
@@ -115,6 +165,11 @@ class ProfileModel {
     final row = results.rows.first.assoc();
     int toInt(dynamic val) => int.tryParse(val?.toString() ?? '0') ?? 0;
 
+    final tasksDone = toInt(row['tasks_done']);
+    final tasksOnTime = toInt(row['tasks_on_time']);
+    final onTimeRate =
+        tasksDone <= 0 ? 0 : ((tasksOnTime * 100.0) / tasksDone).round().clamp(0, 100);
+
     Map<String, dynamic>? preferences;
     try {
       preferences = await getPreferences(idUser);
@@ -124,17 +179,22 @@ class ProfileModel {
       idUser: row['id_user']?.toString() ?? '',
       name: row['name']?.toString() ?? '',
       email: row['email']?.toString() ?? '',
+      phone: hasExtCols ? (row['phone']?.toString() ?? '') : '',
+      bio: hasExtCols ? (row['bio']?.toString() ?? '') : '',
+      avatarUrl: hasExtCols ? row['avatar_url']?.toString() : null,
       createdAt: row['created_at'] != null
           ? DateTime.tryParse(row['created_at'].toString())
           : null,
       updatedAt: row['updated_at'] != null
           ? DateTime.tryParse(row['updated_at'].toString())
           : null,
-      tasksDoneCount: toInt(row['tasks_done']),
+      tasksDoneCount: tasksDone,
       tasksPendingCount: toInt(row['tasks_pending']),
       schedulesCount: toInt(row['schedules_count']),
       coursesCount: toInt(row['courses_count']),
       groupsCount: toInt(row['groups_count']),
+      sksCount: toInt(row['sks_count']),
+      onTimeRatePercent: onTimeRate,
       preferences: preferences,
     );
   }
@@ -411,12 +471,15 @@ class ProfileModel {
     return getPreferences(idUser);
   }
 
-  // ─── UPDATE PROFILE (NAME & EMAIL) ─────────────────────────────────────────
+  // ─── UPDATE PROFILE (NAME, EMAIL, PHONE & BIO) ────────────────────────────
   static Future<bool> updateProfile(
     String idUser, {
     required String name,
     String? email,
+    String? phone,
+    String? bio,
   }) async {
+    final hasExtCols = await _supportsExtendedUserColumns();
     final params = <String, dynamic>{
       'idUser': idUser,
       'name': name.trim(),
@@ -436,8 +499,29 @@ class ProfileModel {
       params['email'] = normalizedEmail;
     }
 
+    if (hasExtCols) {
+      if (phone != null) {
+        sql += ', phone = :phone';
+        params['phone'] = phone.trim();
+      }
+      if (bio != null) {
+        sql += ', bio = :bio';
+        params['bio'] = bio.trim();
+      }
+    }
+
     sql += ', updated_at = NOW() WHERE id_user = :idUser';
     await Database.query(sql, params);
+    return true;
+  }
+
+  // ─── UPDATE AVATAR ─────────────────────────────────────────────────────────
+  static Future<bool> updateAvatar(String idUser, String? avatarUrl) async {
+    if (!await _supportsExtendedUserColumns()) return false;
+    await Database.query(
+      'UPDATE users SET avatar_url = :avatarUrl, updated_at = NOW() WHERE id_user = :idUser',
+      {'idUser': idUser, 'avatarUrl': avatarUrl},
+    );
     return true;
   }
 

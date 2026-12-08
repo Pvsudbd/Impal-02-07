@@ -6,7 +6,7 @@ import '../lib/middleware/database_provider.dart';
 import '../lib/routes/auth/auth_routes.dart';
 import '../lib/routes/agenda/agenda_routes.dart';
 import '../lib/routes/course/course_routes.dart';
-import '../lib/routes/kelompok/group_routes.dart';
+import '../lib/routes/group/group_routes.dart';
 import '../lib/routes/notifications/notification_routes.dart';
 import '../lib/routes/profile/profile_routes.dart';
 import '../lib/routes/smart_priority/smart_priority_routes.dart';

@@ -1,8 +1,33 @@
 import 'dart:convert';
 import 'package:shelf/shelf.dart';
 import '../../config/db.dart';
+import '../../models/kelompok/group_repository.dart';
 import '../../models/task/task.dart';
 import '../../services/fuzzy_mamdani_service.dart';
+
+class _SmartPriorityCandidate {
+  final String id;
+  final String title;
+  final String? courseName;
+  final String? teamName;
+  final String source;
+  final String categoryTag;
+  final DateTime deadline;
+  final double gradeWeight;
+  final bool isFuzzyAuto;
+
+  const _SmartPriorityCandidate({
+    required this.id,
+    required this.title,
+    this.courseName,
+    this.teamName,
+    required this.source,
+    required this.categoryTag,
+    required this.deadline,
+    required this.gradeWeight,
+    required this.isFuzzyAuto,
+  });
+}
 
 class SmartPriorityController {
   static const _jsonHeaders = {'Content-Type': 'application/json'};
@@ -50,22 +75,66 @@ class SmartPriorityController {
 
   static List<Map<String, dynamic>> _rankAndFormat(
     List<Task> activeTasks, {
+    List<Map<String, dynamic>> activeGroupTasks = const [],
     DateTime? now,
     String? levelFilter,
   }) {
-    final evaluated = activeTasks.map((t) {
+    final candidates = <_SmartPriorityCandidate>[];
+
+    for (final t in activeTasks) {
+      if (!t.isFuzzyAuto) continue;
+      final tagLabels = t.tags
+          .map((e) => e is Map ? (e['label'] ?? '').toString() : e.toString())
+          .where((s) => s.trim().isNotEmpty)
+          .toList();
+      final categoryTag = (t.courseName != null && t.courseName!.trim().isNotEmpty)
+          ? '${t.courseName} • College'
+          : (tagLabels.isNotEmpty ? tagLabels.join(' • ') : 'Personal Task');
+
+      candidates.add(
+        _SmartPriorityCandidate(
+          id: t.taskId,
+          title: t.taskTitle,
+          courseName: t.courseName,
+          source: 'personal',
+          categoryTag: categoryTag,
+          deadline: t.deadline,
+          gradeWeight: t.gradeWeight,
+          isFuzzyAuto: t.isFuzzyAuto,
+        ),
+      );
+    }
+
+    for (final gt in activeGroupTasks) {
+      if (gt['isFuzzyAuto'] != true) continue;
+      final groupName = (gt['groupName'] ?? 'Team').toString();
+      candidates.add(
+        _SmartPriorityCandidate(
+          id: 'team_task_${gt['idGroupTask']}',
+          title: (gt['taskTitle'] ?? '').toString(),
+          teamName: groupName,
+          source: 'team',
+          categoryTag: '$groupName • Team',
+          deadline: gt['deadline'] as DateTime,
+          gradeWeight: (gt['gradeWeight'] as num?)?.toDouble() ?? 0.0,
+          isFuzzyAuto: true,
+        ),
+      );
+    }
+
+    final evaluated = candidates.map((c) {
       final eval = FuzzyMamdaniService.evaluate(
-        deadline: t.deadline,
-        gradeWeight: t.gradeWeight,
+        deadline: c.deadline,
+        gradeWeight: c.gradeWeight,
         now: now,
       );
-      return (task: t, eval: eval);
+      return (candidate: c, eval: eval);
     }).toList();
 
     evaluated.sort((a, b) {
       final byScore = b.eval.score.compareTo(a.eval.score);
       if (byScore != 0) return byScore;
-      return a.task.deadline.compareTo(b.task.deadline);
+      return a.candidate.deadline.compareTo(b.candidate.deadline);
     });
 
     final ranked = <Map<String, dynamic>>[];
@@ -80,22 +149,21 @@ class SmartPriorityController {
               ? 'MODERATE PRIORITY'
               : 'LOW PRIORITY');
 
-      final tagList = entry.task.tags;
-      final categoryTag = tagList.isNotEmpty
-          ? tagList.join(' • ')
-          : (entry.task.courseName ?? 'Personal Task');
-
       ranked.add({
-        'id': entry.task.taskId,
-        'idTask': entry.task.taskId,
+        'id': entry.candidate.id,
+        'idTask': entry.candidate.id,
         'rank': rank,
         'rankLabel': '#$rank $levelDesc',
-        'title': entry.task.taskTitle,
-        'courseName': entry.task.courseName,
-        'categoryTag': categoryTag,
-        'deadline': entry.task.deadline.toIso8601String(),
-        'gradeWeight': entry.task.gradeWeight,
-        'isFuzzyAuto': entry.task.isFuzzyAuto,
+        'title': entry.candidate.title,
+        'source': entry.candidate.source,
+        if (entry.candidate.courseName != null)
+          'courseName': entry.candidate.courseName,
+        if (entry.candidate.teamName != null)
+          'teamName': entry.candidate.teamName,
+        'categoryTag': entry.candidate.categoryTag,
+        'deadline': entry.candidate.deadline.toIso8601String(),
+        'gradeWeight': entry.candidate.gradeWeight,
+        'isFuzzyAuto': entry.candidate.isFuzzyAuto,
         ...entry.eval.toJson(),
       });
     }
@@ -122,10 +190,16 @@ class SmartPriorityController {
       }
 
       final activeTasks = await Task.findByUser(idUser, isCompleted: false);
+      final activeGroupTasks =
+          await GroupRepository.findAssignedActiveTasksForUser(idUser);
       final prefs = await _loadPrefs(idUser);
       final now = DateTime.now();
 
-      final allRanked = _rankAndFormat(activeTasks, now: now);
+      final allRanked = _rankAndFormat(
+        activeTasks,
+        activeGroupTasks: activeGroupTasks,
+        now: now,
+      );
       final filtered = (rawLevel != null && rawLevel.isNotEmpty)
           ? allRanked.where((e) => e['level'] == rawLevel).toList()
           : allRanked;
@@ -255,10 +329,18 @@ class SmartPriorityController {
       final idUser = _getUserId(req);
       if (idUser == null) return _unauthorized();
 
-      final updatedCount = await Task.recalculateAllForUser(idUser);
+      final updatedTasksCount = await Task.recalculateAllForUser(idUser);
+      final updatedGroupCount =
+          await GroupRepository.recalculateAssignedGroupTasksForUser(idUser);
+      final updatedCount = updatedTasksCount + updatedGroupCount;
       final activeTasks = await Task.findByUser(idUser, isCompleted: false);
+      final activeGroupTasks =
+          await GroupRepository.findAssignedActiveTasksForUser(idUser);
       final prefs = await _loadPrefs(idUser);
-      final ranked = _rankAndFormat(activeTasks);
+      final ranked = _rankAndFormat(
+        activeTasks,
+        activeGroupTasks: activeGroupTasks,
+      );
 
       return Response.ok(
         jsonEncode({

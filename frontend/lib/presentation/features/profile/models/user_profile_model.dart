@@ -299,6 +299,7 @@ class UserProfileModel {
   final String groupRole;
   final String bio;
   final String avatarInitials;
+  final String? avatarUrl;
   final bool isActiveStudent;
 
   // Academic Statistics
@@ -335,6 +336,7 @@ class UserProfileModel {
     this.groupRole = 'Kelompok 7 IMPAL (Lead Architect)',
     this.bio = 'Focused on Software Architecture, Fuzzy Logic Engine & Clean Code.',
     this.avatarInitials = 'YP',
+    this.avatarUrl,
     this.isActiveStudent = true,
     this.tasksDoneCount = 0,
     this.tasksPendingCount = 0,
@@ -456,6 +458,8 @@ class UserProfileModel {
     String? groupRole,
     String? bio,
     String? avatarInitials,
+    String? avatarUrl,
+    bool clearAvatarUrl = false,
     bool? isActiveStudent,
     int? tasksDoneCount,
     int? tasksPendingCount,
@@ -502,6 +506,7 @@ class UserProfileModel {
       groupRole: groupRole ?? this.groupRole,
       bio: bio ?? this.bio,
       avatarInitials: avatarInitials ?? this.avatarInitials,
+      avatarUrl: clearAvatarUrl ? null : (avatarUrl ?? this.avatarUrl),
       isActiveStudent: isActiveStudent ?? this.isActiveStudent,
       tasksDoneCount: tasksDoneCount ?? this.tasksDoneCount,
       tasksPendingCount: tasksPendingCount ?? this.tasksPendingCount,
@@ -788,6 +793,10 @@ class UserProfileRepository with ChangeNotifier {
         final name = data['name']?.toString() ?? _profile.fullName;
         final studentId = data['studentId']?.toString() ?? _profile.studentId;
         final email = data['email']?.toString() ?? _profile.email;
+        final apiPhone = data['phone']?.toString() ?? '';
+        final apiBio = data['bio']?.toString() ?? '';
+        final apiAvatarUrl =
+            (data['avatarUrl'] ?? data['avatar_url'])?.toString();
 
         final initials = name.trim().split(' ').map((w) => w.isNotEmpty ? w[0] : '').take(2).join().toUpperCase();
 
@@ -795,12 +804,24 @@ class UserProfileRepository with ChangeNotifier {
           fullName: name,
           studentId: studentId.isNotEmpty ? studentId : _profile.studentId,
           email: email.isNotEmpty ? email : _profile.email,
-          phoneNumber: (savedPhone != null && savedPhone.isNotEmpty) ? savedPhone : _profile.phoneNumber,
-          bio: (savedBio != null && savedBio.isNotEmpty) ? savedBio : _profile.bio,
+          phoneNumber: apiPhone.isNotEmpty
+              ? apiPhone
+              : ((savedPhone != null && savedPhone.isNotEmpty)
+                  ? savedPhone
+                  : _profile.phoneNumber),
+          bio: apiBio.isNotEmpty
+              ? apiBio
+              : ((savedBio != null && savedBio.isNotEmpty)
+                  ? savedBio
+                  : _profile.bio),
           avatarInitials: initials.isNotEmpty ? initials : _profile.avatarInitials,
+          avatarUrl: apiAvatarUrl,
+          clearAvatarUrl: apiAvatarUrl == null || apiAvatarUrl.isEmpty,
           tasksDoneCount: stats != null ? (stats['tasksDoneCount'] as int? ?? _profile.tasksDoneCount) : _profile.tasksDoneCount,
           tasksPendingCount: stats != null ? (stats['tasksPendingCount'] as int? ?? _profile.tasksPendingCount) : _profile.tasksPendingCount,
           courseCount: stats != null ? (stats['coursesCount'] as int? ?? _profile.courseCount) : _profile.courseCount,
+          sksCount: stats != null ? (stats['sksCount'] as int? ?? _profile.sksCount) : _profile.sksCount,
+          onTimeRatePercent: stats != null ? (stats['onTimeRatePercent'] as int? ?? _profile.onTimeRatePercent) : _profile.onTimeRatePercent,
         );
 
         final isDirty = prefs.getBool(_prefsDirtyKey) ?? false;
@@ -953,6 +974,8 @@ class UserProfileRepository with ChangeNotifier {
         {
           'name': newProfile.fullName,
           'email': newProfile.email,
+          'phone': newProfile.phoneNumber,
+          'bio': newProfile.bio,
         },
         token: token,
       );
@@ -960,6 +983,70 @@ class UserProfileRepository with ChangeNotifier {
       if (kDebugMode) {
         debugPrint('[PROFILE_REPO] _syncToBackend error: $e');
       }
+    }
+  }
+
+  /// Updates the authenticated user's password via `PUT /api/profile/password`.
+  Future<({bool success, String message})> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final token = await AuthSessionCache.instance.getToken();
+    if (token == null || token.isEmpty) {
+      return (
+        success: false,
+        message: 'Session expired. Please sign in again.',
+      );
+    }
+
+    try {
+      final res = await ApiClient.put(
+        '/api/profile/password',
+        {
+          'currentPassword': currentPassword,
+          'newPassword': newPassword,
+        },
+        token: token,
+      );
+      final ok = res['status'] == 'success';
+      final msg = (res['message'] ??
+              (ok ? 'Password updated successfully.' : 'Failed to update password.'))
+          .toString();
+      return (success: ok, message: msg);
+    } catch (e) {
+      return (
+        success: false,
+        message: 'Unable to reach server. Please try again.',
+      );
+    }
+  }
+
+  /// Updates or removes the authenticated user's avatar via `/api/profile/avatar`.
+  Future<bool> updateAvatar(String? avatarUrl) async {
+    final trimmed = avatarUrl?.trim();
+    final isClearing = trimmed == null || trimmed.isEmpty;
+    _profile = _profile.copyWith(
+      avatarUrl: isClearing ? null : trimmed,
+      clearAvatarUrl: isClearing,
+    );
+    notifyListeners();
+
+    try {
+      final token = await AuthSessionCache.instance.getToken();
+      if (token == null || token.isEmpty) return true;
+      final res = isClearing
+          ? await ApiClient.delete('/api/profile/avatar', token: token)
+          : await ApiClient.put(
+              '/api/profile/avatar',
+              {'avatarUrl': trimmed},
+              token: token,
+            );
+      return res['status'] == 'success';
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[PROFILE_REPO] updateAvatar error: $e');
+      }
+      return false;
     }
   }
 

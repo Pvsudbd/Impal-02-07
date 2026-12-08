@@ -7,6 +7,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/services/auth_session_cache.dart';
 import '../../../../data/local/isar_service.dart';
 import '../../smart_system/models/course_rubric_repository.dart';
+import '../../team/models/team_repository.dart';
 import 'tag_model.dart';
 import 'task_item_model.dart';
 
@@ -104,19 +105,89 @@ class TaskTagRepository extends ChangeNotifier {
     return List.unmodifiable(list);
   }
 
-  Future<void> initTeamTags(String teamCodeOrId) async {
-    final key = _normTeamKey(teamCodeOrId);
-    if (key.isEmpty || _teamTags.containsKey(key)) return;
-    _teamTags[key] = [];
+  Future<String?> _resolveApiGroupId(String teamCodeOrId) async {
+    final token = await _getToken();
+    if (token == null || token.isEmpty) return null;
+    final teamRepo = TeamRepository();
+    final targetId = teamRepo.resolveGroupTargetId(teamCodeOrId);
+    if (targetId.isEmpty) return null;
+    if (!teamRepo.hasFetchedFromApi &&
+        {'1', '2', '3', '4', '7x29'}.contains(targetId.toLowerCase())) {
+      return null;
+    }
+    return targetId;
+  }
+
+  Future<void> _saveTeamTagsPrefs(String key) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString('saved_team_tags_v1_$key');
-      if (raw != null && raw.isNotEmpty) {
-        final decoded = json.decode(raw) as List<dynamic>;
-        _teamTags[key] = decoded
-            .map((e) => CustomTagModel.fromMap(e as Map<String, dynamic>))
-            .toList();
-        notifyListeners();
+      await prefs.setString(
+        'saved_team_tags_v1_$key',
+        json.encode((_teamTags[key] ?? const []).map((t) => t.toMap()).toList()),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> initTeamTags(String teamCodeOrId) async {
+    final key = _normTeamKey(teamCodeOrId);
+    if (key.isEmpty) return;
+    final alreadyLoaded = _teamTags.containsKey(key);
+    if (!alreadyLoaded) {
+      _teamTags[key] = [];
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString('saved_team_tags_v1_$key');
+        if (raw != null && raw.isNotEmpty) {
+          final decoded = json.decode(raw) as List<dynamic>;
+          _teamTags[key] = decoded
+              .map((e) => CustomTagModel.fromMap(e as Map<String, dynamic>))
+              .toList();
+          notifyListeners();
+        }
+      } catch (_) {}
+    }
+
+    try {
+      final token = await _getToken();
+      final targetId = await _resolveApiGroupId(teamCodeOrId);
+      if (token != null && targetId != null) {
+        final res = await ApiClient.get(
+          '/api/groups/${Uri.encodeComponent(targetId)}/tags',
+          token: token,
+        );
+        if (res['status'] == 'success' && res['data'] is List) {
+          final remoteTags = <CustomTagModel>[];
+          for (final item in res['data'] as List) {
+            if (item is Map) {
+              final map = item.map((k, v) => MapEntry(k.toString(), v));
+              final bgRaw = map['backgroundColor'] ?? map['background_color'];
+              final fgRaw = map['textColor'] ?? map['text_color'];
+              remoteTags.add(
+                CustomTagModel(
+                  id: (map['id'] ?? map['idTag'] ?? map['id_tag'] ?? '')
+                      .toString(),
+                  label: (map['label'] ?? '').toString(),
+                  backgroundColor: Color(
+                    bgRaw is num
+                        ? bgRaw.toInt()
+                        : (int.tryParse(bgRaw?.toString() ?? '') ??
+                            0xFFE8EDFF),
+                  ),
+                  textColor: Color(
+                    fgRaw is num
+                        ? fgRaw.toInt()
+                        : (int.tryParse(fgRaw?.toString() ?? '') ??
+                            0xFF335CFF),
+                  ),
+                  isDefault: false,
+                ),
+              );
+            }
+          }
+          _teamTags[key] = remoteTags;
+          notifyListeners();
+          await _saveTeamTagsPrefs(key);
+        }
       }
     } catch (_) {}
   }
@@ -158,13 +229,25 @@ class TaskTagRepository extends ChangeNotifier {
     );
     _teamTags[key] = [...list, created];
     notifyListeners();
+    await _saveTeamTagsPrefs(key);
+
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        'saved_team_tags_v1_$key',
-        json.encode(_teamTags[key]!.map((t) => t.toMap()).toList()),
-      );
+      final token = await _getToken();
+      final targetId = await _resolveApiGroupId(teamCodeOrId);
+      if (token != null && targetId != null) {
+        await ApiClient.post(
+          '/api/groups/${Uri.encodeComponent(targetId)}/tags',
+          {
+            'id': created.id,
+            'label': trimmed,
+            'backgroundColor': preset.backgroundColor.toARGB32(),
+            'textColor': preset.textColor.toARGB32(),
+          },
+          token: token,
+        );
+      }
     } catch (_) {}
+
     return TagMutationResult.ok(created);
   }
 
@@ -175,12 +258,17 @@ class TaskTagRepository extends ChangeNotifier {
     if (list == null) return;
     _teamTags[key] = list.where((t) => t.id != tagId).toList();
     notifyListeners();
+    await _saveTeamTagsPrefs(key);
+
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        'saved_team_tags_v1_$key',
-        json.encode(_teamTags[key]!.map((t) => t.toMap()).toList()),
-      );
+      final token = await _getToken();
+      final targetId = await _resolveApiGroupId(teamCodeOrId);
+      if (token != null && targetId != null) {
+        await ApiClient.delete(
+          '/api/groups/${Uri.encodeComponent(targetId)}/tags/${Uri.encodeComponent(tagId)}',
+          token: token,
+        );
+      }
     } catch (_) {}
   }
 

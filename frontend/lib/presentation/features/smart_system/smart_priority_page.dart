@@ -63,6 +63,7 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
     _rubricRepo.init();
     _repo.addListener(_onRepoChanged);
     _rubricRepo.addListener(_onRepoChanged);
+    _repo.fetchFromApi();
     TaskRepository().fetchTasksFromApi();
     TeamTaskRepository().resolveCurrentUserId().then((id) {
       _repo.setCurrentUserId(id);
@@ -153,6 +154,7 @@ class _SmartPriorityPageState extends State<SmartPriorityPage> {
         await Future.wait([
           _rubricRepo.fetchCoursesFromApi(force: true),
           TaskRepository().fetchTasksFromApi(force: true),
+          _repo.recalculateFromApi(),
         ]);
         if (mounted) {
           setState(() {});

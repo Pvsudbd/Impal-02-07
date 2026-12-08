@@ -100,6 +100,12 @@ class ProfileController {
       // Whitelist only allowed fields to prevent Mass Assignment
       final name = decoded['name'] as String? ?? decoded['fullName'] as String?;
       final email = decoded['email'] as String?;
+      final phone = decoded.containsKey('phone')
+          ? (decoded['phone'] ?? '').toString().trim()
+          : null;
+      final bio = decoded.containsKey('bio')
+          ? (decoded['bio'] ?? '').toString().trim()
+          : null;
 
       if (name == null || name.trim().isEmpty) {
         return Response.badRequest(
@@ -116,6 +122,26 @@ class ProfileController {
           body: jsonEncode({
             'status': 'error',
             'message': 'Nama lengkap maksimal 100 karakter.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      if (phone != null && phone.length > 30) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Nomor telepon maksimal 30 karakter.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      if (bio != null && bio.length > 500) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Bio maksimal 500 karakter.',
           }),
           headers: _jsonHeaders,
         );
@@ -138,6 +164,8 @@ class ProfileController {
         idUser,
         name: name.trim(),
         email: email?.trim(),
+        phone: phone,
+        bio: bio,
       );
 
       final updated = await ProfileModel.getProfile(idUser);
@@ -173,6 +201,129 @@ class ProfileController {
         body: jsonEncode({
           'status': 'error',
           'message': 'Gagal memperbarui profil.',
+        }),
+        headers: _jsonHeaders,
+      );
+    }
+  }
+
+  // ─── PUT /api/profile/avatar ───────────────────────────────────────────────
+  static Future<Response> updateAvatar(Request req) async {
+    try {
+      final user = _getAuthUser(req);
+      if (user == null) {
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final idUser = (user['idUser'] ?? user['idStudent']) as String;
+      final bodyText = await req.readAsString();
+      if (bodyText.isEmpty) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Request body tidak boleh kosong',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final decoded = jsonDecode(bodyText);
+      if (decoded is! Map<String, dynamic>) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Format JSON tidak valid.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final avatarUrl =
+          (decoded['avatarUrl'] ?? decoded['avatar_url'])?.toString().trim();
+      if (avatarUrl == null || avatarUrl.isEmpty) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Field avatarUrl wajib diisi.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+      if (avatarUrl.length > 2 * 1024 * 1024) {
+        return Response.badRequest(
+          body: jsonEncode({
+            'status': 'error',
+            'message': 'Ukuran avatar melebihi batas maksimal 2MB.',
+          }),
+          headers: _jsonHeaders,
+        );
+      }
+
+      await ProfileModel.updateAvatar(idUser, avatarUrl);
+      final updated = await ProfileModel.getProfile(idUser);
+
+      return Response.ok(
+        jsonEncode({
+          'status': 'success',
+          'message': 'Avatar berhasil diperbarui.',
+          'data': updated?.toJson(),
+        }),
+        headers: _jsonHeaders,
+      );
+    } on FormatException {
+      return Response.badRequest(
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Format JSON tidak valid.',
+        }),
+        headers: _jsonHeaders,
+      );
+    } catch (e, stack) {
+      print('[PROFILE] updateAvatar error: $e\n$stack');
+      return Response.internalServerError(
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal memperbarui avatar.',
+        }),
+        headers: _jsonHeaders,
+      );
+    }
+  }
+
+  // ─── DELETE /api/profile/avatar ────────────────────────────────────────────
+  static Future<Response> deleteAvatar(Request req) async {
+    try {
+      final user = _getAuthUser(req);
+      if (user == null) {
+        return Response(
+          401,
+          body: jsonEncode({'status': 'error', 'message': 'Unauthorized'}),
+          headers: _jsonHeaders,
+        );
+      }
+
+      final idUser = (user['idUser'] ?? user['idStudent']) as String;
+      await ProfileModel.updateAvatar(idUser, null);
+      final updated = await ProfileModel.getProfile(idUser);
+
+      return Response.ok(
+        jsonEncode({
+          'status': 'success',
+          'message': 'Avatar berhasil dihapus.',
+          'data': updated?.toJson(),
+        }),
+        headers: _jsonHeaders,
+      );
+    } catch (e, stack) {
+      print('[PROFILE] deleteAvatar error: $e\n$stack');
+      return Response.internalServerError(
+        body: jsonEncode({
+          'status': 'error',
+          'message': 'Gagal menghapus avatar.',
         }),
         headers: _jsonHeaders,
       );

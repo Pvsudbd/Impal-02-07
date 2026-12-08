@@ -4,6 +4,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/page_transitions.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../data/datasources/auth_remote_datasource.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import 'login_page.dart';
 import 'widgets/auth_card_wrapper.dart';
@@ -12,10 +13,12 @@ import 'widgets/password_strength_card.dart';
 
 class ResetPasswordPage extends StatefulWidget {
   final String email;
+  final String? resetToken;
 
   const ResetPasswordPage({
     super.key,
     this.email = 'yogaperkakas@gmail.com',
+    this.resetToken,
   });
 
   @override
@@ -124,21 +127,41 @@ class _ResetPasswordPageState extends State<ResetPasswordPage> {
       return;
     }
 
+    final resetToken = widget.resetToken?.trim() ?? '';
+    if (resetToken.isEmpty) {
+      setState(() {
+        _newPasswordError =
+            'Verification session expired. Please request a new OTP code.';
+      });
+      return;
+    }
+
     setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 1200));
 
-    if (!mounted) return;
-    setState(() => _isLoading = false);
+    try {
+      await AuthRemoteDatasource.resetPassword(
+        resetToken: resetToken,
+        newPassword: newPassword,
+      );
+      if (!mounted) return;
+      setState(() => _isLoading = false);
 
-    PopUpPemberitahuan.passwordUpdated(context);
-    await Future.delayed(const Duration(milliseconds: 500));
+      PopUpPemberitahuan.passwordUpdated(context);
+      await Future.delayed(const Duration(milliseconds: 500));
 
-    if (!mounted) return;
-    Navigator.pushAndRemoveUntil(
-      context,
-      AuthFadeRoute(page: const Login()),
-      (route) => false,
-    );
+      if (!mounted) return;
+      Navigator.pushAndRemoveUntil(
+        context,
+        AuthFadeRoute(page: const Login()),
+        (route) => false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _newPasswordError = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
   }
 
   @override

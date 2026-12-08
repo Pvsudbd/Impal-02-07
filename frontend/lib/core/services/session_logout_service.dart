@@ -3,6 +3,7 @@ import '../../presentation/features/notifikasi/models/notification_repository.da
 import '../../presentation/features/profile/models/user_profile_model.dart';
 import '../../presentation/features/schedule/models/schedule_repository.dart';
 import '../../presentation/features/smart_system/models/course_rubric_repository.dart';
+import '../../presentation/features/smart_system/models/smart_priority_repository.dart';
 import '../../presentation/features/task/models/tag_repository.dart';
 import '../../presentation/features/task/models/task_repository.dart';
 import '../../presentation/features/team/models/team_repository.dart';
@@ -32,6 +33,7 @@ class SessionLogoutService {
     TeamTaskRepository().clear();
     TaskTagRepository().clear();
     await CourseRubricRepository().clearForLogout();
+    SmartPriorityRepository.instance.clearForLogout();
     await ScheduleRepository().clearLocalCache();
     await UserProfileRepository().resetForLogout();
     await NotificationRepository.instance.clearForLogout();

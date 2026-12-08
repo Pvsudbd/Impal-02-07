@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/utils/page_transitions.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../../core/utils/top_toast.dart';
+import '../../../data/datasources/auth_remote_datasource.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import 'login_page.dart';
 import 'verification_code_page.dart';
@@ -139,29 +140,45 @@ class _ForgotPasswordState extends State<ForgotPassword> {
       }
     }
 
-    setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-
     final targetDestination = _selectedMethod == RecoveryMethod.email
         ? _emailController.text.trim()
         : '$_countryCode ${_phoneController.text.trim()}';
 
-    PopUpPemberitahuan.recoveryCodeSent(
-      context,
-      destination: targetDestination,
-    );
+    setState(() {
+      _isLoading = true;
+      _emailError = null;
+      _phoneError = null;
+    });
 
-    Navigator.push(
-      context,
-      AuthFadeRoute(
-        page: VerificationCodePage(
-          destination: targetDestination,
-          isPhone: _selectedMethod == RecoveryMethod.sms,
+    try {
+      await AuthRemoteDatasource.forgotPassword(destination: targetDestination);
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+
+      PopUpPemberitahuan.recoveryCodeSent(
+        context,
+        destination: targetDestination,
+      );
+
+      Navigator.push(
+        context,
+        AuthFadeRoute(
+          page: VerificationCodePage(
+            destination: targetDestination,
+            isPhone: _selectedMethod == RecoveryMethod.sms,
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      if (_selectedMethod == RecoveryMethod.email) {
+        setState(() => _emailError = msg);
+      } else {
+        setState(() => _phoneError = msg);
+      }
+    }
   }
 
   @override

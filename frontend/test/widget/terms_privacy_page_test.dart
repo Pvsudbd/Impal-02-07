@@ -1,10 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:impal_smart_todolist/core/network/api_client.dart';
 import 'package:impal_smart_todolist/presentation/features/auth/forgot_password_page.dart';
 import 'package:impal_smart_todolist/presentation/features/auth/terms_privacy_page.dart';
 import 'package:impal_smart_todolist/presentation/features/profile/profile_page.dart';
 
 void main() {
+  setUp(() {
+    ApiClient.testRequestHandler = (method, endpoint, body, token) async {
+      if (endpoint == '/api/auth/forgot-password') {
+        return {'status': 'success', 'message': 'Kode OTP dikirim.'};
+      }
+      return {'status': 'success'};
+    };
+  });
+
+  tearDown(() {
+    ApiClient.testRequestHandler = null;
+  });
+
   group('TermsPrivacyPage Widget Tests', () {
     testWidgets('renders register mode with close button, checkbox, and action buttons',
         (tester) async {

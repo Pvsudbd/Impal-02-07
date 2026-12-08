@@ -1,14 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/models/schedule_model.dart';
 import 'package:impal_smart_todolist/presentation/features/schedule/models/schedule_repository.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('Schedule Conflict & Virtual URL Tests', () {
     late ScheduleRepository repository;
 
-    setUp(() {
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
       repository = ScheduleRepository();
-      repository.init();
+      await repository.init();
     });
 
     test('ScheduleModel correctly exposes meetingUrl and hasMeetingUrl', () {

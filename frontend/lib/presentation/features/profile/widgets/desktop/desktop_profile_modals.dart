@@ -65,6 +65,7 @@ class _DesktopEditProfileModalState extends State<DesktopEditProfileModal> {
     _emailController = TextEditingController(text: p.email);
     _phoneController = TextEditingController(text: p.phoneNumber);
     _bioController = TextEditingController(text: p.bio);
+    _hasCustomPhoto = p.avatarUrl != null && p.avatarUrl!.isNotEmpty;
 
     _fullNameController.addListener(() {
       if (mounted) {
@@ -109,6 +110,7 @@ class _DesktopEditProfileModalState extends State<DesktopEditProfileModal> {
       _hasCustomPhoto = true;
       _showPhotoSourcePicker = false;
     });
+    UserProfileRepository().updateAvatar('avatar://custom');
     if (widget.parentContext.mounted) {
       PopUpPemberitahuan.profilePictureUpdated(widget.parentContext);
     }
@@ -119,6 +121,7 @@ class _DesktopEditProfileModalState extends State<DesktopEditProfileModal> {
       _hasCustomPhoto = false;
       _showPhotoSourcePicker = false;
     });
+    UserProfileRepository().updateAvatar(null);
     if (widget.parentContext.mounted) {
       PopUpPemberitahuan.show(
         widget.parentContext,
@@ -786,9 +789,9 @@ class _DesktopEditProfileModalState extends State<DesktopEditProfileModal> {
   }
 }
 
-/// Desktop confirmation Pop-Up mirroring Mobile `ProfilePage._showChangePasswordModal`.
-/// Redirects the user to [ForgotPassword] (recovery method selection → OTP → reset password).
-class DesktopChangePasswordModal extends StatelessWidget {
+/// Desktop Change Password Pop-Up wired to `PUT /api/profile/password`
+/// with a secondary link to [ForgotPassword] for users who forgot their current password.
+class DesktopChangePasswordModal extends StatefulWidget {
   final String email;
   final BuildContext parentContext;
 
@@ -812,6 +815,29 @@ class DesktopChangePasswordModal extends StatelessWidget {
     );
   }
 
+  @override
+  State<DesktopChangePasswordModal> createState() =>
+      _DesktopChangePasswordModalState();
+}
+
+class _DesktopChangePasswordModalState extends State<DesktopChangePasswordModal> {
+  final _currentCtrl = TextEditingController();
+  final _newCtrl = TextEditingController();
+  final _confirmCtrl = TextEditingController();
+  bool _obscureCurrent = true;
+  bool _obscureNew = true;
+  bool _obscureConfirm = true;
+  bool _isSubmitting = false;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _currentCtrl.dispose();
+    _newCtrl.dispose();
+    _confirmCtrl.dispose();
+    super.dispose();
+  }
+
   void _close(BuildContext context) {
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pop();
@@ -820,18 +846,142 @@ class DesktopChangePasswordModal extends StatelessWidget {
   void _continueToReset(BuildContext context) {
     FocusManager.instance.primaryFocus?.unfocus();
     Navigator.of(context).pop();
-    if (!parentContext.mounted) return;
-    Navigator.of(parentContext).push(
+    if (!widget.parentContext.mounted) return;
+    Navigator.of(widget.parentContext).push(
       AuthFadeRoute(
-        page: ForgotPassword(initialEmail: email),
+        page: ForgotPassword(initialEmail: widget.email),
       ),
+    );
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    final current = _currentCtrl.text;
+    final next = _newCtrl.text;
+    final confirm = _confirmCtrl.text;
+
+    if (current.isEmpty || next.isEmpty || confirm.isEmpty) {
+      setState(() => _errorText = 'All password fields are required.');
+      return;
+    }
+    if (next.length < 6) {
+      setState(() => _errorText = 'New password must be at least 6 characters.');
+      return;
+    }
+    if (next.contains(RegExp(r'\s'))) {
+      setState(() => _errorText = 'New password cannot contain spaces.');
+      return;
+    }
+    if (next == current) {
+      setState(
+        () => _errorText = 'New password must be different from current password.',
+      );
+      return;
+    }
+    if (next != confirm) {
+      setState(() => _errorText = 'New password confirmation does not match.');
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _errorText = null;
+    });
+
+    final result = await UserProfileRepository().changePassword(
+      currentPassword: current,
+      newPassword: next,
+    );
+
+    if (!mounted) return;
+    setState(() => _isSubmitting = false);
+
+    if (result.success) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      Navigator.of(context).pop();
+      if (widget.parentContext.mounted) {
+        PopUpPemberitahuan.passwordUpdated(widget.parentContext);
+      }
+    } else {
+      setState(() => _errorText = result.message);
+    }
+  }
+
+  Widget _buildPasswordField({
+    required Key fieldKey,
+    required String label,
+    required TextEditingController controller,
+    required bool obscure,
+    required VoidCallback onToggleObscure,
+    required String hint,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: AppColors.textMuted,
+            fontSize: 10.5,
+            fontFamily: 'Inter',
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.5,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          key: fieldKey,
+          controller: controller,
+          obscureText: obscure,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 13.5,
+            fontFamily: 'Inter',
+          ),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: TextStyle(
+              color: AppColors.textMuted.withValues(alpha: 0.6),
+              fontSize: 13,
+            ),
+            filled: true,
+            fillColor: AppColors.bgPrimary,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
+            suffixIcon: IconButton(
+              onPressed: onToggleObscure,
+              icon: Icon(
+                obscure
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                color: AppColors.textMuted,
+                size: 18,
+              ),
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.borderSubtle),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.borderSubtle),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.primary, width: 1.4),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final modalWidth = (screenWidth * 0.9).clamp(320.0, 440.0);
+    final modalWidth = (screenWidth * 0.9).clamp(320.0, 460.0);
     final disableAnimations = context.animationsDisabled;
 
     return Dialog(
@@ -871,106 +1021,160 @@ class DesktopChangePasswordModal extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 36,
-                        height: 36,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF38BDF8).withValues(alpha: 0.18),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.lock_outline_rounded,
-                          color: Color(0xFF38BDF8),
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Change Password',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: context.rFont(18, min: 16, max: 20),
-                            fontFamily: 'Inter',
-                            fontWeight: FontWeight.w700,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF38BDF8).withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.lock_outline_rounded,
+                            color: Color(0xFF38BDF8),
+                            size: 20,
                           ),
                         ),
-                      ),
-                      IconButton(
-                        key: const Key('desktop_change_password_close_button'),
-                        onPressed: () => _close(context),
-                        tooltip: 'Close',
-                        constraints: const BoxConstraints(
-                          minWidth: 48,
-                          minHeight: 48,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Change Password',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: context.rFont(18, min: 16, max: 20),
+                              fontFamily: 'Inter',
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ),
-                        icon: Icon(
-                          Icons.close_rounded,
-                          color: AppColors.textMuted,
-                          size: context.rIcon(20),
+                        IconButton(
+                          key: const Key('desktop_change_password_close_button'),
+                          onPressed: () => _close(context),
+                          tooltip: 'Close',
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                          ),
+                          icon: Icon(
+                            Icons.close_rounded,
+                            color: AppColors.textMuted,
+                            size: context.rIcon(20),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: context.rSpacing(8)),
+                    Text(
+                      'Update the password for ${widget.email}.',
+                      style: TextStyle(
+                        color: AppColors.textMuted,
+                        fontSize: context.rFont(12.5, min: 11.5, max: 14),
+                        fontFamily: 'Inter',
+                        height: 1.4,
+                      ),
+                    ),
+                    SizedBox(height: context.rSpacing(16)),
+                    _buildPasswordField(
+                      fieldKey: const Key('desktop_change_current_password_field'),
+                      label: 'CURRENT PASSWORD',
+                      controller: _currentCtrl,
+                      obscure: _obscureCurrent,
+                      onToggleObscure: () =>
+                          setState(() => _obscureCurrent = !_obscureCurrent),
+                      hint: 'Enter current password...',
+                    ),
+                    SizedBox(height: context.rSpacing(12)),
+                    _buildPasswordField(
+                      fieldKey: const Key('desktop_change_new_password_field'),
+                      label: 'NEW PASSWORD',
+                      controller: _newCtrl,
+                      obscure: _obscureNew,
+                      onToggleObscure: () =>
+                          setState(() => _obscureNew = !_obscureNew),
+                      hint: 'Minimum 6 characters, no spaces',
+                    ),
+                    SizedBox(height: context.rSpacing(12)),
+                    _buildPasswordField(
+                      fieldKey: const Key('desktop_change_confirm_password_field'),
+                      label: 'CONFIRM NEW PASSWORD',
+                      controller: _confirmCtrl,
+                      obscure: _obscureConfirm,
+                      onToggleObscure: () =>
+                          setState(() => _obscureConfirm = !_obscureConfirm),
+                      hint: 'Re-enter new password...',
+                    ),
+                    if (_errorText != null) ...[
+                      SizedBox(height: context.rSpacing(10)),
+                      Text(
+                        _errorText!,
+                        style: const TextStyle(
+                          color: Color(0xFFF87171),
+                          fontSize: 12,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ],
-                  ),
-                  SizedBox(height: context.rSpacing(12)),
-                  Text(
-                    'To change your password, you will be redirected to the secure verification and password reset flow for your registered account ($email).',
-                    style: TextStyle(
-                      color: AppColors.textMuted,
-                      fontSize: context.rFont(13, min: 12, max: 14.5),
-                      fontFamily: 'Inter',
-                      height: 1.45,
+                    SizedBox(height: context.rSpacing(18)),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: ElevatedButton(
+                        key: const Key('desktop_update_password_submit_button'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _isSubmitting ? null : _submit,
+                        child: _isSubmitting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Text(
+                                'Update Password',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14,
+                                  fontFamily: 'Inter',
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                      ),
                     ),
-                  ),
-                  SizedBox(height: context.rSpacing(22)),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      key: const Key('desktop_continue_reset_password_button'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                    SizedBox(height: context.rSpacing(10)),
+                    Center(
+                      child: TextButton(
+                        key: const Key('desktop_continue_reset_password_button'),
+                        onPressed: () => _continueToReset(context),
+                        child: const Text(
+                          'Forgot current password? Continue to Reset Password',
+                          style: TextStyle(
+                            color: Color(0xFFFF7D65),
+                            fontSize: 12,
+                            fontFamily: 'Inter',
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                      onPressed: () => _continueToReset(context),
-                      child: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              'Continue to Reset Password',
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 14,
-                                fontFamily: 'Inter',
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          SizedBox(width: 8),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 16,
-                            color: Colors.white,
-                          ),
-                        ],
-                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

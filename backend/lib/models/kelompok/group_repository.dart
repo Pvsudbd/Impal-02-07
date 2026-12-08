@@ -184,7 +184,7 @@ class GroupRepository {
       FROM "groups" g
       INNER JOIN group_member gm ON gm.id_group = g.id_group
       WHERE gm.id_user = :idUser
-        AND (g.join_code = :val OR LOWER(g.group_name) = LOWER(:val))
+        AND (UPPER(g.invite_code) = UPPER(:val) OR LOWER(g.group_name) = LOWER(:val))
       LIMIT 1
       ''',
       {'idUser': idUser, 'val': idGroupOrName.trim()},
@@ -225,6 +225,44 @@ class GroupRepository {
 
   static bool _permissionsColumnAvailable = false;
   static bool _rubricLinkColumnAvailable = false;
+  static bool _groupTaskExtColsAvailable = false;
+  static bool _groupTagsTableAvailable = false;
+
+  static Future<bool> _supportsGroupTaskExtColumns({DbTransaction? tx}) async {
+    if (_groupTaskExtColsAvailable) return true;
+    Future<dynamic> run(String sql, Map<String, dynamic> params) =>
+        tx != null ? tx.query(sql, params) : Database.query(sql, params);
+    final res = await run(
+      '''
+      SELECT COUNT(*) FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'group_task'
+        AND column_name IN ('is_alert_enabled', 'rubric_component_id', 'rubric_component_name')
+      ''',
+      {},
+    );
+    final cnt = res.rows.isNotEmpty
+        ? (int.tryParse(res.rows.first.colAt(0)?.toString() ?? '0') ?? 0)
+        : 0;
+    if (cnt >= 3) _groupTaskExtColsAvailable = true;
+    return _groupTaskExtColsAvailable;
+  }
+
+  static Future<bool> _supportsGroupTagsTable({DbTransaction? tx}) async {
+    if (_groupTagsTableAvailable) return true;
+    Future<dynamic> run(String sql, Map<String, dynamic> params) =>
+        tx != null ? tx.query(sql, params) : Database.query(sql, params);
+    final res = await run(
+      '''
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_name = 'group_tags'
+      LIMIT 1
+      ''',
+      {},
+    );
+    if (res.rows.isNotEmpty) _groupTagsTableAvailable = true;
+    return _groupTagsTableAvailable;
+  }
 
   static Future<bool> _supportsRubricLinkColumn({DbTransaction? tx}) async {
     if (_rubricLinkColumnAvailable) return true;
@@ -320,20 +358,28 @@ class GroupRepository {
     }
   }
 
-  static Future<void> _ensureMemberInGroup(
+  static Future<String> _resolveGroupAssigneeUserId(
     DbTransaction tx,
     String idGroup,
-    String idUser,
+    String assigneeInput,
   ) async {
+    final trimmed = assigneeInput.trim();
     final res = await tx.query(
-      'SELECT id_member FROM group_member WHERE id_group = :idGroup AND id_user = :idUser LIMIT 1',
-      {'idGroup': idGroup, 'idUser': idUser},
+      '''
+      SELECT id_user
+      FROM group_member
+      WHERE id_group = :idGroup
+        AND (id_user = :val OR id_member = :val)
+      LIMIT 1
+      ''',
+      {'idGroup': idGroup, 'val': trimmed},
     );
     if (res.rows.isEmpty) {
       throw GroupBadRequestException(
         'Pengguna yang ditugaskan bukan anggota kelompok ini.',
       );
     }
+    return res.rows.first.assoc()['id_user']?.toString() ?? trimmed;
   }
 
   static Future<void> _ensureMilestoneInGroup(
@@ -394,28 +440,100 @@ class GroupRepository {
       final row = r.assoc();
       final rubricLink =
           hasRubricLink ? _decodeRubricLink(row['rubric_link']) : null;
+      final memberCount = _toInt(row['member_count']);
+      final gid = row['id_group']?.toString() ?? '';
+      final gLeader = row['id_leader']?.toString() ?? '';
+      final gName = row['group_name']?.toString() ?? '';
+      final gCode = row['invite_code']?.toString() ?? '';
+      final myRole = (row['my_role']?.toString() ?? 'MEMBER').toUpperCase();
       return {
-        'idGroup': row['id_group']?.toString() ?? '',
-        'idLeader': row['id_leader']?.toString() ?? '',
-        'groupName': row['group_name']?.toString() ?? '',
+        'id': gid,
+        'idGroup': gid,
+        'id_group': gid,
+        'idLeader': gLeader,
+        'id_leader': gLeader,
+        'groupName': gName,
+        'group_name': gName,
+        'name': gName,
         'description': row['description']?.toString() ?? '',
-        'inviteCode': row['invite_code']?.toString() ?? '',
+        'inviteCode': gCode,
+        'invite_code': gCode,
         'groupSize': _toInt(row['group_size']),
-        'memberCount': _toInt(row['member_count']),
-        'myRole': (row['my_role']?.toString() ?? 'MEMBER').toUpperCase(),
+        'memberCount': memberCount,
+        'member_count': memberCount,
+        'membersLabel': '$memberCount members',
+        'myRole': myRole,
+        'my_role': myRole,
         'activeTasksCount': _toInt(row['active_tasks_count']),
         'upcomingMeetingsCount': _toInt(row['upcoming_meetings_count']),
-        if (rubricLink != null) 'rubricLink': rubricLink,
+        if (rubricLink != null) ...{
+          'rubricLink': rubricLink,
+          'rubric_link': rubricLink,
+        },
         'createdAt': _parseIso(row['created_at']),
       };
     }).toList();
+  }
+
+  static Future<Map<String, dynamic>> lookupByInviteCode(
+    String inviteCode,
+    String idUser,
+  ) async {
+    final cleanCode = inviteCode.trim().toUpperCase();
+    if (cleanCode.isEmpty) {
+      throw GroupBadRequestException('Kode undangan kelompok wajib diisi.');
+    }
+    final res = await Database.query(
+      '''
+      SELECT
+        g.id_group,
+        g.id_leader,
+        g.group_name,
+        g.description,
+        g.invite_code,
+        g.group_size,
+        (SELECT COUNT(*) FROM group_member gm WHERE gm.id_group = g.id_group) AS member_count,
+        EXISTS (
+          SELECT 1 FROM group_member gm2
+          WHERE gm2.id_group = g.id_group AND gm2.id_user = :idUser
+        ) AS already_joined
+      FROM "groups" g
+      WHERE UPPER(g.invite_code) = :code
+      LIMIT 1
+      ''',
+      {'code': cleanCode, 'idUser': idUser},
+    );
+    if (res.rows.isEmpty) {
+      throw GroupNotFoundException('Kelompok dengan kode tersebut tidak ditemukan.');
+    }
+    final row = res.rows.first.assoc();
+    final count = _toInt(row['member_count']);
+    final alreadyJoined =
+        row['already_joined'] == true || row['already_joined'] == 1;
+    return {
+      'idGroup': row['id_group']?.toString() ?? '',
+      'id_group': row['id_group']?.toString() ?? '',
+      'idLeader': row['id_leader']?.toString() ?? '',
+      'id_leader': row['id_leader']?.toString() ?? '',
+      'groupName': row['group_name']?.toString() ?? '',
+      'group_name': row['group_name']?.toString() ?? '',
+      'description': row['description']?.toString() ?? '',
+      'inviteCode': row['invite_code']?.toString() ?? '',
+      'invite_code': row['invite_code']?.toString() ?? '',
+      'memberCount': count,
+      'member_count': count,
+      'membersLabel': '$count members',
+      'alreadyJoined': alreadyJoined,
+      'already_joined': alreadyJoined,
+    };
   }
 
   static Future<Map<String, dynamic>> getDetail(
     String idGroup,
     String idUser,
   ) async {
-    final role = await _requireMembership(idGroup, idUser);
+    final resolvedId = await _resolveGroupId(idGroup, idUser);
+    final role = await _requireMembership(resolvedId, idUser);
 
     final hasRubricLink = await _supportsRubricLinkColumn();
     final groupRes = await Database.query(
@@ -432,7 +550,7 @@ class GroupRepository {
       WHERE id_group = :idGroup
       LIMIT 1
       ''',
-      {'idGroup': idGroup},
+      {'idGroup': resolvedId},
     );
     if (groupRes.rows.isEmpty) {
       throw GroupNotFoundException('Kelompok tidak ditemukan.');
@@ -456,15 +574,19 @@ class GroupRepository {
       WHERE gm.id_group = :idGroup
       ORDER BY CASE UPPER(gm.role) WHEN 'LEADER' THEN 0 ELSE 1 END, gm.joined_at ASC
       ''',
-      {'idGroup': idGroup},
+      {'idGroup': resolvedId},
     );
 
     final members = membersRes.rows.map((r) {
       final m = r.assoc();
       final memberRole = (m['role']?.toString() ?? 'MEMBER').toUpperCase();
+      final idMember = m['id_member']?.toString() ?? '';
+      final uid = m['id_user']?.toString() ?? '';
       return {
-        'idMember': m['id_member']?.toString() ?? '',
-        'idUser': m['id_user']?.toString() ?? '',
+        'idMember': idMember,
+        'id_member': idMember,
+        'idUser': uid,
+        'id_user': uid,
         'name': m['name']?.toString() ?? '',
         'email': m['email']?.toString() ?? '',
         'role': memberRole,
@@ -476,16 +598,29 @@ class GroupRepository {
       };
     }).toList();
 
+    final rubricLink =
+        hasRubricLink ? _decodeRubricLink(g['rubric_link']) : null;
+    final gid = g['id_group']?.toString() ?? '';
+    final gLeader = g['id_leader']?.toString() ?? '';
+    final gName = g['group_name']?.toString() ?? '';
+    final gCode = g['invite_code']?.toString() ?? '';
     return {
-      'idGroup': g['id_group']?.toString() ?? '',
-      'idLeader': g['id_leader']?.toString() ?? '',
-      'groupName': g['group_name']?.toString() ?? '',
+      'idGroup': gid,
+      'id_group': gid,
+      'idLeader': gLeader,
+      'id_leader': gLeader,
+      'groupName': gName,
+      'group_name': gName,
       'description': g['description']?.toString() ?? '',
-      'inviteCode': g['invite_code']?.toString() ?? '',
+      'inviteCode': gCode,
+      'invite_code': gCode,
       'groupSize': _toInt(g['group_size']),
       'myRole': role,
-      if (hasRubricLink)
-        'rubricLink': _decodeRubricLink(g['rubric_link']),
+      'my_role': role,
+      if (hasRubricLink) ...{
+        'rubricLink': rubricLink,
+        'rubric_link': rubricLink,
+      },
       'createdAt': _parseIso(g['created_at']),
       'members': members,
     };
@@ -495,19 +630,25 @@ class GroupRepository {
     required String idLeader,
     required String groupName,
     String description = '',
+    String? inviteCode,
   }) async {
     final idGroup = _uuid.v4();
     final idMember = _uuid.v4();
 
     await Database.transaction((tx) async {
-      var inviteCode = _generateCode(6);
+      final requestedCode = inviteCode?.trim().toUpperCase();
+      var finalCode = (requestedCode != null && requestedCode.isNotEmpty)
+          ? (requestedCode.length > 10
+              ? requestedCode.substring(0, 10)
+              : requestedCode)
+          : _generateCode(6);
       for (var attempt = 0; attempt < 5; attempt++) {
         final dup = await tx.query(
-          'SELECT id_group FROM "groups" WHERE invite_code = :code LIMIT 1',
-          {'code': inviteCode},
+          'SELECT id_group FROM "groups" WHERE UPPER(invite_code) = :code LIMIT 1',
+          {'code': finalCode},
         );
         if (dup.rows.isEmpty) break;
-        inviteCode = _generateCode(7);
+        finalCode = _generateCode(7);
       }
 
       await tx.query(
@@ -520,7 +661,7 @@ class GroupRepository {
           'idLeader': idLeader,
           'groupName': groupName.trim(),
           'description': description.trim(),
-          'inviteCode': inviteCode,
+          'inviteCode': finalCode,
         },
       );
 
@@ -889,6 +1030,12 @@ class GroupRepository {
       'DELETE FROM meeting_schedule WHERE id_group = :idGroup',
       {'idGroup': idGroup},
     );
+    if (await _supportsGroupTagsTable(tx: tx)) {
+      await tx.query(
+        'DELETE FROM group_tags WHERE id_group = :idGroup',
+        {'idGroup': idGroup},
+      );
+    }
     await tx.query(
       'DELETE FROM group_member WHERE id_group = :idGroup',
       {'idGroup': idGroup},
@@ -920,7 +1067,8 @@ class GroupRepository {
     String idGroup,
     String idUser,
   ) async {
-    await _requireMembership(idGroup, idUser);
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    await _requireMembership(resolvedGroupId, idUser);
 
     const sql = '''
       SELECT
@@ -937,22 +1085,52 @@ class GroupRepository {
       ORDER BY gm.deadline ASC
     ''';
 
-    final res = await Database.query(sql, {'idGroup': idGroup});
+    final res = await Database.query(sql, {'idGroup': resolvedGroupId});
+    final taskLinksRes = await Database.query(
+      '''
+      SELECT id_milestone, id_group_task
+      FROM group_task
+      WHERE id_group = :idGroup AND id_milestone IS NOT NULL
+      ORDER BY created_at ASC
+      ''',
+      {'idGroup': resolvedGroupId},
+    );
+    final taskIdsByMilestone = <String, List<String>>{};
+    for (final tr in taskLinksRes.rows) {
+      final tRow = tr.assoc();
+      final msId = tRow['id_milestone']?.toString() ?? '';
+      final taskId = tRow['id_group_task']?.toString() ?? '';
+      if (msId.isNotEmpty && taskId.isNotEmpty) {
+        taskIdsByMilestone.putIfAbsent(msId, () => <String>[]).add(taskId);
+      }
+    }
+
     return res.rows.map((r) {
       final row = r.assoc();
       final total = _toInt(row['total_tasks']);
       final completed = _toInt(row['completed_tasks']);
       final progress = total > 0 ? ((completed / total) * 100).round() : 0;
+      final mid = row['id_milestone']?.toString() ?? '';
+      final gid = row['id_group']?.toString() ?? '';
+      final deadlineIso = _parseIso(row['deadline']);
+      final createdIso = _parseIso(row['created_at']);
+      final taskIds = taskIdsByMilestone[mid] ?? const <String>[];
       return {
-        'idMilestone': row['id_milestone']?.toString() ?? '',
-        'idGroup': row['id_group']?.toString() ?? '',
+        'id': mid,
+        'idMilestone': mid,
+        'id_milestone': mid,
+        'idGroup': gid,
+        'id_group': gid,
         'title': row['title']?.toString() ?? '',
         'description': row['description']?.toString() ?? '',
-        'deadline': _parseIso(row['deadline']),
+        'deadline': deadlineIso,
+        'taskIds': taskIds,
+        'task_ids': taskIds,
         'totalTasks': total,
         'completedTasks': completed,
         'progressPercent': progress,
-        'createdAt': _parseIso(row['created_at']),
+        'createdAt': createdIso,
+        'created_at': createdIso,
       };
     }).toList();
   }
@@ -960,29 +1138,62 @@ class GroupRepository {
   static Future<Map<String, dynamic>> createMilestone({
     required String idGroup,
     required String idUser,
+    String? idMilestone,
     required String title,
     String description = '',
     required DateTime deadline,
+    List<String>? taskIds,
   }) async {
-    await _requirePermission(idGroup, idUser, 'milestones_create');
-    final idMilestone = _uuid.v4();
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    final cleanId =
+        (idMilestone != null && idMilestone.trim().isNotEmpty)
+            ? idMilestone.trim()
+            : _uuid.v4();
 
-    await Database.query(
-      '''
-      INSERT INTO group_milestone (id_milestone, id_group, title, description, deadline, created_at)
-      VALUES (:idMilestone, :idGroup, :title, :description, :deadline::timestamp, NOW())
-      ''',
-      {
-        'idMilestone': idMilestone,
-        'idGroup': idGroup,
-        'title': title.trim(),
-        'description': description.trim(),
-        'deadline': deadline.toIso8601String(),
-      },
-    );
+    await Database.transaction((tx) async {
+      await _requirePermission(
+        resolvedGroupId,
+        idUser,
+        'milestones_create',
+        tx: tx,
+      );
 
-    final all = await listMilestones(idGroup, idUser);
-    return all.firstWhere((m) => m['idMilestone'] == idMilestone);
+      await tx.query(
+        '''
+        INSERT INTO group_milestone (id_milestone, id_group, title, description, deadline, created_at)
+        VALUES (:idMilestone, :idGroup, :title, :description, :deadline::timestamp, NOW())
+        ''',
+        {
+          'idMilestone': cleanId,
+          'idGroup': resolvedGroupId,
+          'title': title.trim(),
+          'description': description.trim(),
+          'deadline': deadline.toIso8601String(),
+        },
+      );
+
+      if (taskIds != null && taskIds.isNotEmpty) {
+        for (final rawTaskId in taskIds) {
+          final taskId = rawTaskId.trim();
+          if (taskId.isEmpty) continue;
+          await tx.query(
+            '''
+            UPDATE group_task
+            SET id_milestone = :idMilestone, updated_at = NOW()
+            WHERE id_group = :idGroup AND id_group_task = :idGroupTask
+            ''',
+            {
+              'idMilestone': cleanId,
+              'idGroup': resolvedGroupId,
+              'idGroupTask': taskId,
+            },
+          );
+        }
+      }
+    });
+
+    final all = await listMilestones(resolvedGroupId, idUser);
+    return all.firstWhere((m) => m['idMilestone'] == cleanId);
   }
 
   static Future<Map<String, dynamic>> updateMilestone({
@@ -992,43 +1203,75 @@ class GroupRepository {
     String? title,
     String? description,
     DateTime? deadline,
+    List<String>? taskIds,
   }) async {
-    await _requirePermission(idGroup, idUser, 'milestones_edit');
-
-    final existing = await Database.query(
-      'SELECT id_milestone FROM group_milestone WHERE id_milestone = :idMilestone AND id_group = :idGroup LIMIT 1',
-      {'idMilestone': idMilestone, 'idGroup': idGroup},
-    );
-    if (existing.rows.isEmpty) {
-      throw GroupNotFoundException('Milestone tidak ditemukan.');
-    }
-
-    final updates = <String>[];
-    final params = <String, dynamic>{
-      'idMilestone': idMilestone,
-      'idGroup': idGroup,
-    };
-    if (title != null) {
-      updates.add('title = :title');
-      params['title'] = title.trim();
-    }
-    if (description != null) {
-      updates.add('description = :description');
-      params['description'] = description.trim();
-    }
-    if (deadline != null) {
-      updates.add('deadline = :deadline::timestamp');
-      params['deadline'] = deadline.toIso8601String();
-    }
-
-    if (updates.isNotEmpty) {
-      await Database.query(
-        'UPDATE group_milestone SET ${updates.join(', ')} WHERE id_milestone = :idMilestone AND id_group = :idGroup',
-        params,
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    await Database.transaction((tx) async {
+      await _requirePermission(
+        resolvedGroupId,
+        idUser,
+        'milestones_edit',
+        tx: tx,
       );
-    }
 
-    final all = await listMilestones(idGroup, idUser);
+      final existing = await tx.query(
+        'SELECT id_milestone FROM group_milestone WHERE id_milestone = :idMilestone AND id_group = :idGroup LIMIT 1',
+        {'idMilestone': idMilestone, 'idGroup': resolvedGroupId},
+      );
+      if (existing.rows.isEmpty) {
+        throw GroupNotFoundException('Milestone tidak ditemukan.');
+      }
+
+      final updates = <String>[];
+      final params = <String, dynamic>{
+        'idMilestone': idMilestone,
+        'idGroup': resolvedGroupId,
+      };
+      if (title != null) {
+        updates.add('title = :title');
+        params['title'] = title.trim();
+      }
+      if (description != null) {
+        updates.add('description = :description');
+        params['description'] = description.trim();
+      }
+      if (deadline != null) {
+        updates.add('deadline = :deadline::timestamp');
+        params['deadline'] = deadline.toIso8601String();
+      }
+
+      if (updates.isNotEmpty) {
+        await tx.query(
+          'UPDATE group_milestone SET ${updates.join(', ')} WHERE id_milestone = :idMilestone AND id_group = :idGroup',
+          params,
+        );
+      }
+
+      if (taskIds != null) {
+        await tx.query(
+          'UPDATE group_task SET id_milestone = NULL WHERE id_group = :idGroup AND id_milestone = :idMilestone',
+          {'idGroup': resolvedGroupId, 'idMilestone': idMilestone},
+        );
+        for (final rawTaskId in taskIds) {
+          final taskId = rawTaskId.trim();
+          if (taskId.isEmpty) continue;
+          await tx.query(
+            '''
+            UPDATE group_task
+            SET id_milestone = :idMilestone, updated_at = NOW()
+            WHERE id_group = :idGroup AND id_group_task = :idGroupTask
+            ''',
+            {
+              'idMilestone': idMilestone,
+              'idGroup': resolvedGroupId,
+              'idGroupTask': taskId,
+            },
+          );
+        }
+      }
+    });
+
+    final all = await listMilestones(resolvedGroupId, idUser);
     return all.firstWhere((m) => m['idMilestone'] == idMilestone);
   }
 
@@ -1037,12 +1280,18 @@ class GroupRepository {
     required String idMilestone,
     required String idUser,
   }) async {
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
     await Database.transaction((tx) async {
-      await _requirePermission(idGroup, idUser, 'milestones_delete', tx: tx);
+      await _requirePermission(
+        resolvedGroupId,
+        idUser,
+        'milestones_delete',
+        tx: tx,
+      );
 
       final existing = await tx.query(
         'SELECT id_milestone FROM group_milestone WHERE id_milestone = :idMilestone AND id_group = :idGroup LIMIT 1',
-        {'idMilestone': idMilestone, 'idGroup': idGroup},
+        {'idMilestone': idMilestone, 'idGroup': resolvedGroupId},
       );
       if (existing.rows.isEmpty) {
         throw GroupNotFoundException('Milestone tidak ditemukan.');
@@ -1051,17 +1300,24 @@ class GroupRepository {
       // Detach group_task references first to avoid dangling milestone links
       await tx.query(
         'UPDATE group_task SET id_milestone = NULL WHERE id_milestone = :idMilestone AND id_group = :idGroup',
-        {'idMilestone': idMilestone, 'idGroup': idGroup},
+        {'idMilestone': idMilestone, 'idGroup': resolvedGroupId},
       );
 
       await tx.query(
         'DELETE FROM group_milestone WHERE id_milestone = :idMilestone AND id_group = :idGroup',
-        {'idMilestone': idMilestone, 'idGroup': idGroup},
+        {'idMilestone': idMilestone, 'idGroup': resolvedGroupId},
       );
     });
   }
 
   // ─── 3. GROUP TASKS (group_task) ──────────────────────────────────────────
+
+  static double _normalizeFuzzyWeight(double rawWeight) {
+    if (rawWeight > 0 && rawWeight <= 1.0) {
+      return rawWeight * 100.0;
+    }
+    return rawWeight;
+  }
 
   static Future<List<Map<String, dynamic>>> listGroupTasks(
     String idGroup,
@@ -1070,10 +1326,12 @@ class GroupRepository {
     String? idMilestone,
     bool? isCompleted,
   }) async {
-    await _requireMembership(idGroup, idUser);
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    await _requireMembership(resolvedGroupId, idUser);
+    final hasExtCols = await _supportsGroupTaskExtColumns();
 
     final conditions = <String>['gt.id_group = :idGroup'];
-    final params = <String, dynamic>{'idGroup': idGroup};
+    final params = <String, dynamic>{'idGroup': resolvedGroupId};
 
     if (assignedToMe) {
       conditions.add('gt.id_assigned_to = :idUser');
@@ -1087,6 +1345,10 @@ class GroupRepository {
       conditions.add('gt.is_completed = :isCompleted');
       params['isCompleted'] = isCompleted ? 1 : 0;
     }
+
+    final extSelect = hasExtCols
+        ? ', gt.is_alert_enabled, gt.rubric_component_id, gt.rubric_component_name'
+        : '';
 
     final sql = '''
       SELECT
@@ -1105,7 +1367,7 @@ class GroupRepository {
         gt.is_completed,
         gt.tags,
         gt.created_at,
-        gt.updated_at,
+        gt.updated_at$extSelect,
         (SELECT COUNT(*) FROM group_sub_task gs WHERE gs.id_group_task = gt.id_group_task) AS subtasks_total,
         (SELECT COUNT(*) FROM group_sub_task gs WHERE gs.id_group_task = gt.id_group_task AND gs.is_completed = 1) AS subtasks_completed
       FROM group_task gt
@@ -1118,26 +1380,61 @@ class GroupRepository {
     final res = await Database.query(sql, params);
     return res.rows.map((r) {
       final row = r.assoc();
+      final taskId = row['id_group_task']?.toString() ?? '';
+      final groupId = row['id_group']?.toString() ?? '';
+      final assignedTo = row['id_assigned_to']?.toString();
+      final assignedName = row['assigned_name']?.toString();
+      final milestoneId = row['id_milestone']?.toString();
+      final titleStr = row['task_title']?.toString() ?? '';
+      final deadlineIso = _parseIso(row['deadline']);
+      final gradeWeightVal = _toDouble(row['grade_weight']);
+      final priorityStr = row['priority']?.toString() ?? 'MEDIUM';
+      final fuzzyAuto = _toBool(row['is_fuzzy_auto']);
+      final completed = _toBool(row['is_completed']);
+      final tagsList = _parseTags(row['tags']);
+      final createdIso = _parseIso(row['created_at']);
+      final updatedIso = _parseIso(row['updated_at']);
+      final isAlert =
+          hasExtCols ? _parseAlertFlag(row['is_alert_enabled']) : true;
+      final rubricCompId =
+          hasExtCols ? row['rubric_component_id']?.toString() : null;
+      final rubricCompName =
+          hasExtCols ? row['rubric_component_name']?.toString() : null;
       return {
-        'idGroupTask': row['id_group_task']?.toString() ?? '',
-        'idGroup': row['id_group']?.toString() ?? '',
-        'idAssignedTo': row['id_assigned_to']?.toString(),
-        'assignedToName': row['assigned_name']?.toString(),
-        'idMilestone': row['id_milestone']?.toString(),
+        'idGroupTask': taskId,
+        'id_group_task': taskId,
+        'idGroup': groupId,
+        'id_group': groupId,
+        'idAssignedTo': assignedTo,
+        'id_assigned_to': assignedTo,
+        'assignedToName': assignedName,
+        'pic_name': assignedName,
+        'idMilestone': milestoneId,
+        'id_milestone': milestoneId,
         'milestoneTitle': row['milestone_title']?.toString(),
-        'title': row['task_title']?.toString() ?? '',
-        'taskTitle': row['task_title']?.toString() ?? '',
+        'title': titleStr,
+        'taskTitle': titleStr,
+        'task_title': titleStr,
         'description': row['description']?.toString() ?? '',
-        'deadline': _parseIso(row['deadline']),
-        'gradeWeight': _toDouble(row['grade_weight']),
-        'priority': row['priority']?.toString() ?? 'MEDIUM',
-        'isFuzzyAuto': _toBool(row['is_fuzzy_auto']),
-        'isCompleted': _toBool(row['is_completed']),
-        'tags': _parseTags(row['tags']),
+        'deadline': deadlineIso,
+        'gradeWeight': gradeWeightVal,
+        'grade_weight': gradeWeightVal,
+        'priority': priorityStr,
+        'isFuzzyAuto': fuzzyAuto,
+        'is_fuzzy_auto': fuzzyAuto,
+        'isCompleted': completed,
+        'is_completed': completed,
+        'isAlertEnabled': isAlert,
+        'is_alert_enabled': isAlert,
+        'rubricComponentId': rubricCompId,
+        'rubric_component_id': rubricCompId,
+        'rubricComponentName': rubricCompName,
+        'rubric_component_name': rubricCompName,
+        'tags': tagsList,
         'subtasksTotal': _toInt(row['subtasks_total']),
         'subtasksCompleted': _toInt(row['subtasks_completed']),
-        'createdAt': _parseIso(row['created_at']),
-        'updatedAt': _parseIso(row['updated_at']),
+        'createdAt': createdIso,
+        'updatedAt': updatedIso,
       };
     }).toList();
   }
@@ -1147,9 +1444,10 @@ class GroupRepository {
     String idGroupTask,
     String idUser,
   ) async {
-    await _requireMembership(idGroup, idUser);
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    await _requireMembership(resolvedGroupId, idUser);
 
-    final tasks = await listGroupTasks(idGroup, idUser);
+    final tasks = await listGroupTasks(resolvedGroupId, idUser);
     final match = tasks.where((t) => t['idGroupTask'] == idGroupTask).toList();
     if (match.isEmpty) {
       throw GroupNotFoundException('Tugas kelompok tidak ditemukan.');
@@ -1160,6 +1458,7 @@ class GroupRepository {
   static Future<Map<String, dynamic>> createGroupTask({
     required String idGroup,
     required String idUser,
+    String? idGroupTask,
     required String taskTitle,
     String description = '',
     required DateTime deadline,
@@ -1168,63 +1467,119 @@ class GroupRepository {
     String? manualPriority,
     String? idAssignedTo,
     String? idMilestone,
+    bool isAlertEnabled = true,
+    String? rubricComponentId,
+    String? rubricComponentName,
     List<String> tags = const [],
   }) async {
-    final idGroupTask = _uuid.v4();
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    final cleanTaskId =
+        (idGroupTask != null && idGroupTask.trim().isNotEmpty)
+            ? idGroupTask.trim()
+            : _uuid.v4();
     final finalPriority = isFuzzyAuto
         ? FuzzyMamdaniService.evaluate(
             deadline: deadline,
-            gradeWeight: gradeWeight,
+            gradeWeight: _normalizeFuzzyWeight(gradeWeight),
           ).level
         : (manualPriority ?? 'MEDIUM').trim().toUpperCase();
 
     await Database.transaction((tx) async {
-      await _requirePermission(idGroup, idUser, 'tasks_create', tx: tx);
+      await _requirePermission(resolvedGroupId, idUser, 'tasks_create', tx: tx);
+      final hasExtCols = await _supportsGroupTaskExtColumns(tx: tx);
 
+      String? resolvedAssignee;
       if (idAssignedTo != null && idAssignedTo.trim().isNotEmpty) {
-        await _requirePermission(idGroup, idUser, 'tasks_assign', tx: tx);
-        await _ensureMemberInGroup(tx, idGroup, idAssignedTo.trim());
+        await _requirePermission(resolvedGroupId, idUser, 'tasks_assign', tx: tx);
+        resolvedAssignee = await _resolveGroupAssigneeUserId(
+          tx,
+          resolvedGroupId,
+          idAssignedTo,
+        );
       }
       if (idMilestone != null && idMilestone.trim().isNotEmpty) {
-        await _ensureMilestoneInGroup(tx, idGroup, idMilestone.trim());
+        await _ensureMilestoneInGroup(tx, resolvedGroupId, idMilestone.trim());
       }
 
-      await tx.query(
-        '''
-        INSERT INTO group_task (
-          id_group_task, id_group, id_assigned_to, id_milestone,
-          task_title, description, deadline, grade_weight, priority,
-          is_fuzzy_auto, is_completed, tags, created_at, updated_at
-        )
-        VALUES (
-          :idGroupTask, :idGroup, :idAssignedTo, :idMilestone,
-          :taskTitle, :description, :deadline::timestamp, :gradeWeight, :priority,
-          :isFuzzyAuto, 0, :tags::jsonb, NOW(), NOW()
-        )
-        ''',
-        {
-          'idGroupTask': idGroupTask,
-          'idGroup': idGroup,
-          'idAssignedTo':
-              (idAssignedTo != null && idAssignedTo.trim().isNotEmpty)
-                  ? idAssignedTo.trim()
-                  : null,
-          'idMilestone':
-              (idMilestone != null && idMilestone.trim().isNotEmpty)
-                  ? idMilestone.trim()
-                  : null,
-          'taskTitle': taskTitle.trim(),
-          'description': description.trim(),
-          'deadline': deadline.toIso8601String(),
-          'gradeWeight': gradeWeight,
-          'priority': finalPriority,
-          'isFuzzyAuto': isFuzzyAuto ? 1 : 0,
-          'tags': jsonEncode(tags),
-        },
-      );
+      if (hasExtCols) {
+        await tx.query(
+          '''
+          INSERT INTO group_task (
+            id_group_task, id_group, id_assigned_to, id_milestone,
+            task_title, description, deadline, grade_weight, priority,
+            is_fuzzy_auto, is_completed, tags,
+            is_alert_enabled, rubric_component_id, rubric_component_name,
+            created_at, updated_at
+          )
+          VALUES (
+            :idGroupTask, :idGroup, :idAssignedTo, :idMilestone,
+            :taskTitle, :description, :deadline::timestamp, :gradeWeight, :priority,
+            :isFuzzyAuto, 0, :tags::jsonb,
+            :isAlertEnabled, :rubricComponentId, :rubricComponentName,
+            NOW(), NOW()
+          )
+          ''',
+          {
+            'idGroupTask': cleanTaskId,
+            'idGroup': resolvedGroupId,
+            'idAssignedTo': resolvedAssignee,
+            'idMilestone':
+                (idMilestone != null && idMilestone.trim().isNotEmpty)
+                    ? idMilestone.trim()
+                    : null,
+            'taskTitle': taskTitle.trim(),
+            'description': description.trim(),
+            'deadline': deadline.toIso8601String(),
+            'gradeWeight': gradeWeight,
+            'priority': finalPriority,
+            'isFuzzyAuto': isFuzzyAuto ? 1 : 0,
+            'tags': jsonEncode(tags),
+            'isAlertEnabled': isAlertEnabled,
+            'rubricComponentId':
+                (rubricComponentId != null && rubricComponentId.trim().isNotEmpty)
+                    ? rubricComponentId.trim()
+                    : null,
+            'rubricComponentName': (rubricComponentName != null &&
+                    rubricComponentName.trim().isNotEmpty)
+                ? rubricComponentName.trim()
+                : null,
+          },
+        );
+      } else {
+        await tx.query(
+          '''
+          INSERT INTO group_task (
+            id_group_task, id_group, id_assigned_to, id_milestone,
+            task_title, description, deadline, grade_weight, priority,
+            is_fuzzy_auto, is_completed, tags, created_at, updated_at
+          )
+          VALUES (
+            :idGroupTask, :idGroup, :idAssignedTo, :idMilestone,
+            :taskTitle, :description, :deadline::timestamp, :gradeWeight, :priority,
+            :isFuzzyAuto, 0, :tags::jsonb, NOW(), NOW()
+          )
+          ''',
+          {
+            'idGroupTask': cleanTaskId,
+            'idGroup': resolvedGroupId,
+            'idAssignedTo': resolvedAssignee,
+            'idMilestone':
+                (idMilestone != null && idMilestone.trim().isNotEmpty)
+                    ? idMilestone.trim()
+                    : null,
+            'taskTitle': taskTitle.trim(),
+            'description': description.trim(),
+            'deadline': deadline.toIso8601String(),
+            'gradeWeight': gradeWeight,
+            'priority': finalPriority,
+            'isFuzzyAuto': isFuzzyAuto ? 1 : 0,
+            'tags': jsonEncode(tags),
+          },
+        );
+      }
     });
 
-    return getGroupTaskById(idGroup, idGroupTask, idUser);
+    return getGroupTaskById(resolvedGroupId, cleanTaskId, idUser);
   }
 
   static Future<Map<String, dynamic>> updateGroupTask({
@@ -1242,10 +1597,16 @@ class GroupRepository {
     String? idMilestone,
     bool clearMilestone = false,
     bool? isCompleted,
+    bool? isAlertEnabled,
+    String? rubricComponentId,
+    bool clearRubricComponent = false,
+    String? rubricComponentName,
     List<String>? tags,
   }) async {
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
     await Database.transaction((tx) async {
-      await _requireMembership(idGroup, idUser, tx: tx);
+      await _requireMembership(resolvedGroupId, idUser, tx: tx);
+      final hasExtCols = await _supportsGroupTaskExtColumns(tx: tx);
       final isEditingTaskDetails = taskTitle != null ||
           description != null ||
           deadline != null ||
@@ -1254,13 +1615,17 @@ class GroupRepository {
           manualPriority != null ||
           idMilestone != null ||
           clearMilestone ||
+          isAlertEnabled != null ||
+          rubricComponentId != null ||
+          clearRubricComponent ||
+          rubricComponentName != null ||
           tags != null;
       if (isEditingTaskDetails) {
-        await _requirePermission(idGroup, idUser, 'tasks_edit', tx: tx);
+        await _requirePermission(resolvedGroupId, idUser, 'tasks_edit', tx: tx);
       }
       if (clearAssignee ||
           (idAssignedTo != null && idAssignedTo.trim().isNotEmpty)) {
-        await _requirePermission(idGroup, idUser, 'tasks_assign', tx: tx);
+        await _requirePermission(resolvedGroupId, idUser, 'tasks_assign', tx: tx);
       }
 
       final existingRes = await tx.query(
@@ -1270,7 +1635,7 @@ class GroupRepository {
         WHERE id_group_task = :idGroupTask AND id_group = :idGroup
         LIMIT 1
         ''',
-        {'idGroupTask': idGroupTask, 'idGroup': idGroup},
+        {'idGroupTask': idGroupTask, 'idGroup': resolvedGroupId},
       );
       if (existingRes.rows.isEmpty) {
         throw GroupNotFoundException('Tugas kelompok tidak ditemukan.');
@@ -1287,27 +1652,32 @@ class GroupRepository {
       if (effectiveFuzzy) {
         computedPriority = FuzzyMamdaniService.evaluate(
           deadline: effectiveDeadline,
-          gradeWeight: effectiveWeight,
+          gradeWeight: _normalizeFuzzyWeight(effectiveWeight),
         ).level;
       } else if (manualPriority != null) {
         computedPriority = manualPriority.trim().toUpperCase();
       }
 
+      String? resolvedAssignee;
       if (!clearAssignee &&
           idAssignedTo != null &&
           idAssignedTo.trim().isNotEmpty) {
-        await _ensureMemberInGroup(tx, idGroup, idAssignedTo.trim());
+        resolvedAssignee = await _resolveGroupAssigneeUserId(
+          tx,
+          resolvedGroupId,
+          idAssignedTo,
+        );
       }
       if (!clearMilestone &&
           idMilestone != null &&
           idMilestone.trim().isNotEmpty) {
-        await _ensureMilestoneInGroup(tx, idGroup, idMilestone.trim());
+        await _ensureMilestoneInGroup(tx, resolvedGroupId, idMilestone.trim());
       }
 
       final updates = <String>[];
       final params = <String, dynamic>{
         'idGroupTask': idGroupTask,
-        'idGroup': idGroup,
+        'idGroup': resolvedGroupId,
       };
 
       if (taskTitle != null) {
@@ -1338,8 +1708,7 @@ class GroupRepository {
         updates.add('id_assigned_to = NULL');
       } else if (idAssignedTo != null) {
         updates.add('id_assigned_to = :idAssignedTo');
-        params['idAssignedTo'] =
-            idAssignedTo.trim().isEmpty ? null : idAssignedTo.trim();
+        params['idAssignedTo'] = resolvedAssignee;
       }
       if (clearMilestone) {
         updates.add('id_milestone = NULL');
@@ -1351,6 +1720,29 @@ class GroupRepository {
       if (isCompleted != null) {
         updates.add('is_completed = :isCompleted');
         params['isCompleted'] = isCompleted ? 1 : 0;
+      }
+      if (hasExtCols) {
+        if (isAlertEnabled != null) {
+          updates.add('is_alert_enabled = :isAlertEnabled');
+          params['isAlertEnabled'] = isAlertEnabled;
+        }
+        if (clearRubricComponent) {
+          updates.add('rubric_component_id = NULL');
+          updates.add('rubric_component_name = NULL');
+        } else {
+          if (rubricComponentId != null) {
+            updates.add('rubric_component_id = :rubricComponentId');
+            params['rubricComponentId'] = rubricComponentId.trim().isEmpty
+                ? null
+                : rubricComponentId.trim();
+          }
+          if (rubricComponentName != null) {
+            updates.add('rubric_component_name = :rubricComponentName');
+            params['rubricComponentName'] = rubricComponentName.trim().isEmpty
+                ? null
+                : rubricComponentName.trim();
+          }
+        }
       }
       if (tags != null) {
         updates.add('tags = :tags::jsonb');
@@ -1366,7 +1758,7 @@ class GroupRepository {
       }
     });
 
-    return getGroupTaskById(idGroup, idGroupTask, idUser);
+    return getGroupTaskById(resolvedGroupId, idGroupTask, idUser);
   }
 
   static Future<Map<String, dynamic>> toggleGroupTaskComplete({
@@ -1375,8 +1767,9 @@ class GroupRepository {
     required String idUser,
     bool? isCompleted,
   }) async {
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
     await Database.transaction((tx) async {
-      final role = await _requireMembership(idGroup, idUser, tx: tx);
+      final role = await _requireMembership(resolvedGroupId, idUser, tx: tx);
 
       final res = await tx.query(
         '''
@@ -1385,7 +1778,7 @@ class GroupRepository {
         WHERE id_group_task = :idGroupTask AND id_group = :idGroup
         LIMIT 1
         ''',
-        {'idGroupTask': idGroupTask, 'idGroup': idGroup},
+        {'idGroupTask': idGroupTask, 'idGroup': resolvedGroupId},
       );
       if (res.rows.isEmpty) {
         throw GroupNotFoundException('Tugas kelompok tidak ditemukan.');
@@ -1411,13 +1804,13 @@ class GroupRepository {
         ''',
         {
           'idGroupTask': idGroupTask,
-          'idGroup': idGroup,
+          'idGroup': resolvedGroupId,
           'isCompleted': nextVal ? 1 : 0,
         },
       );
     });
 
-    return getGroupTaskById(idGroup, idGroupTask, idUser);
+    return getGroupTaskById(resolvedGroupId, idGroupTask, idUser);
   }
 
   static Future<void> deleteGroupTask({
@@ -1425,12 +1818,13 @@ class GroupRepository {
     required String idGroupTask,
     required String idUser,
   }) async {
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
     await Database.transaction((tx) async {
-      await _requirePermission(idGroup, idUser, 'tasks_delete', tx: tx);
+      await _requirePermission(resolvedGroupId, idUser, 'tasks_delete', tx: tx);
 
       final res = await tx.query(
         'SELECT id_group_task FROM group_task WHERE id_group_task = :idGroupTask AND id_group = :idGroup LIMIT 1',
-        {'idGroupTask': idGroupTask, 'idGroup': idGroup},
+        {'idGroupTask': idGroupTask, 'idGroup': resolvedGroupId},
       );
       if (res.rows.isEmpty) {
         throw GroupNotFoundException('Tugas kelompok tidak ditemukan.');
@@ -1442,7 +1836,7 @@ class GroupRepository {
       );
       await tx.query(
         'DELETE FROM group_task WHERE id_group_task = :idGroupTask AND id_group = :idGroup',
-        {'idGroupTask': idGroupTask, 'idGroup': idGroup},
+        {'idGroupTask': idGroupTask, 'idGroup': resolvedGroupId},
       );
     });
   }
@@ -1528,7 +1922,7 @@ class GroupRepository {
       }
 
       if (idAssignedTo != null && idAssignedTo.trim().isNotEmpty) {
-        await _ensureMemberInGroup(tx, idGroup, idAssignedTo.trim());
+        await _resolveGroupAssigneeUserId(tx, idGroup, idAssignedTo.trim());
       }
 
       await tx.query(
@@ -1710,7 +2104,8 @@ class GroupRepository {
     String idGroup,
     String idUser,
   ) async {
-    await _requireMembership(idGroup, idUser);
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    await _requireMembership(resolvedGroupId, idUser);
     final hasAlertCol = await _supportsMeetingAlertColumn();
     final selectCols = hasAlertCol
         ? 'id_meeting, id_group, meeting_title, description, start_time, platform_location, meeting_url, is_alert_enabled, created_at'
@@ -1723,7 +2118,7 @@ class GroupRepository {
       WHERE id_group = :idGroup
       ORDER BY start_time ASC
       ''',
-      {'idGroup': idGroup},
+      {'idGroup': resolvedGroupId},
     );
 
     return res.rows.map((r) {
@@ -1731,20 +2126,33 @@ class GroupRepository {
       final isAlert = _parseAlertFlag(
         hasAlertCol ? row['is_alert_enabled'] : null,
       );
+      final meetingId = row['id_meeting']?.toString() ?? '';
+      final groupId = row['id_group']?.toString() ?? '';
+      final titleStr = row['meeting_title']?.toString() ?? '';
+      final startIso = _parseIso(row['start_time']);
+      final platformStr = row['platform_location']?.toString() ?? '';
+      final urlStr = row['meeting_url']?.toString();
+      final createdIso = _parseIso(row['created_at']);
       return {
-        'idMeeting': row['id_meeting']?.toString() ?? '',
-        'idGroup': row['id_group']?.toString() ?? '',
-        'meetingTitle': row['meeting_title']?.toString() ?? '',
+        'idMeeting': meetingId,
+        'id_meeting': meetingId,
+        'idGroup': groupId,
+        'id_group': groupId,
+        'meetingTitle': titleStr,
+        'meeting_title': titleStr,
         'description': row['description']?.toString() ?? '',
-        'startTime': _parseIso(row['start_time']),
-        'platformLocation': row['platform_location']?.toString() ?? '',
-        'meetingUrl': row['meeting_url']?.toString(),
-        'meeting_url': row['meeting_url']?.toString(),
+        'startTime': startIso,
+        'start_time': startIso,
+        'platformLocation': platformStr,
+        'platform_location': platformStr,
+        'meetingUrl': urlStr,
+        'meeting_url': urlStr,
         if (hasAlertCol) ...{
           'isAlertEnabled': isAlert,
           'is_alert_enabled': isAlert,
         },
-        'createdAt': _parseIso(row['created_at']),
+        'createdAt': createdIso,
+        'created_at': createdIso,
       };
     }).toList();
   }
@@ -1759,7 +2167,8 @@ class GroupRepository {
     String? meetingUrl,
     bool isAlertEnabled = true,
   }) async {
-    await _requirePermission(idGroup, idUser, 'meetings_create');
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    await _requirePermission(resolvedGroupId, idUser, 'meetings_create');
     final idMeeting = _uuid.v4();
     final rawMeetingUrl = (meetingUrl ?? '').trim();
     final safeMeetingUrl = rawMeetingUrl.isEmpty
@@ -1781,7 +2190,7 @@ class GroupRepository {
         ''',
         {
           'idMeeting': idMeeting,
-          'idGroup': idGroup,
+          'idGroup': resolvedGroupId,
           'meetingTitle': meetingTitle.trim(),
           'description': description.trim(),
           'startTime': startTime.toIso8601String(),
@@ -1802,7 +2211,7 @@ class GroupRepository {
         ''',
         {
           'idMeeting': idMeeting,
-          'idGroup': idGroup,
+          'idGroup': resolvedGroupId,
           'meetingTitle': meetingTitle.trim(),
           'description': description.trim(),
           'startTime': startTime.toIso8601String(),
@@ -1812,7 +2221,7 @@ class GroupRepository {
       );
     }
 
-    final all = await listMeetings(idGroup, idUser);
+    final all = await listMeetings(resolvedGroupId, idUser);
     return all.firstWhere((m) => m['idMeeting'] == idMeeting);
   }
 
@@ -1920,6 +2329,230 @@ class GroupRepository {
     await Database.query(
       'DELETE FROM meeting_schedule WHERE id_meeting = :idMeeting AND id_group = :idGroup',
       {'idMeeting': idMeeting, 'idGroup': resolvedGroupId},
+    );
+  }
+
+  /// Returns active assigned group tasks for [idUser] across all joined groups
+  /// so Smart Priority Mamdani can rank personal + team deliverables together.
+  static Future<List<Map<String, dynamic>>> findAssignedActiveTasksForUser(
+    String idUser,
+  ) async {
+    final res = await Database.query(
+      '''
+      SELECT
+        gt.id_group_task,
+        gt.id_group,
+        g.group_name,
+        gt.id_assigned_to,
+        gt.task_title,
+        gt.description,
+        gt.deadline,
+        gt.grade_weight,
+        gt.priority,
+        gt.is_fuzzy_auto,
+        gt.is_completed,
+        gt.tags
+      FROM group_task gt
+      JOIN "groups" g ON gt.id_group = g.id_group
+      JOIN group_member gm ON gm.id_group = g.id_group AND gm.id_user = :idUser
+      WHERE gt.is_completed = 0
+        AND (gt.id_assigned_to = :idUser OR gt.id_assigned_to = gm.id_member)
+      ORDER BY gt.deadline ASC
+      ''',
+      {'idUser': idUser},
+    );
+
+    return res.rows.map((r) {
+      final row = r.assoc();
+      final rawWeight = _toDouble(row['grade_weight']);
+      // group_task.grade_weight may be stored as 0..1 fraction (from legacy FE) or 0..100%
+      final normalizedWeight =
+          (rawWeight > 0 && rawWeight <= 1.0) ? (rawWeight * 100.0) : rawWeight;
+      return {
+        'idGroupTask': row['id_group_task']?.toString() ?? '',
+        'idGroup': row['id_group']?.toString() ?? '',
+        'groupName': row['group_name']?.toString() ?? 'Team',
+        'taskTitle': row['task_title']?.toString() ?? '',
+        'description': row['description']?.toString() ?? '',
+        'deadline': _parseDate(row['deadline']),
+        'gradeWeight': normalizedWeight,
+        'priority': row['priority']?.toString() ?? 'MEDIUM',
+        'isFuzzyAuto': _toBool(row['is_fuzzy_auto']),
+        'tags': _parseTags(row['tags']),
+      };
+    }).toList();
+  }
+
+  /// Recalculates Fuzzy Mamdani priority level for all active auto-fuzzy group
+  /// tasks assigned to [idUser].
+  static Future<int> recalculateAssignedGroupTasksForUser(
+    String idUser,
+  ) async {
+    return Database.transaction((tx) async {
+      final rowsRes = await tx.query(
+        '''
+        SELECT gt.id_group_task, gt.deadline, gt.grade_weight
+        FROM group_task gt
+        JOIN group_member gm ON gm.id_group = gt.id_group AND gm.id_user = :idUser
+        WHERE gt.is_completed = 0
+          AND gt.is_fuzzy_auto = 1
+          AND (gt.id_assigned_to = :idUser OR gt.id_assigned_to = gm.id_member)
+        ''',
+        {'idUser': idUser},
+      );
+
+      var updatedCount = 0;
+      final now = DateTime.now();
+
+      for (final row in rowsRes.rows) {
+        final data = row.assoc();
+        final idTask = data['id_group_task']?.toString() ?? '';
+        if (idTask.isEmpty) continue;
+
+        final deadline = _parseDate(data['deadline']);
+        final rawWeight = _toDouble(data['grade_weight']);
+        final gradeWeight =
+            (rawWeight > 0 && rawWeight <= 1.0) ? (rawWeight * 100.0) : rawWeight;
+
+        final eval = FuzzyMamdaniService.evaluate(
+          deadline: deadline,
+          gradeWeight: gradeWeight,
+          now: now,
+        );
+
+        await tx.query(
+          '''
+          UPDATE group_task
+          SET priority = :priority, updated_at = NOW()
+          WHERE id_group_task = :idTask
+          ''',
+          {
+            'idTask': idTask,
+            'priority': eval.level,
+          },
+        );
+        updatedCount++;
+      }
+
+      return updatedCount;
+    });
+  }
+
+  // ─── 6. GROUP TAGS (group_tags) ───────────────────────────────────────────
+
+  static Future<List<Map<String, dynamic>>> listGroupTags(
+    String idGroup,
+    String idUser,
+  ) async {
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    await _requireMembership(resolvedGroupId, idUser);
+    if (!await _supportsGroupTagsTable()) return [];
+
+    final res = await Database.query(
+      '''
+      SELECT id_tag, id_group, label, background_color, text_color, created_at
+      FROM group_tags
+      WHERE id_group = :idGroup
+      ORDER BY created_at ASC
+      ''',
+      {'idGroup': resolvedGroupId},
+    );
+
+    return res.rows.map((r) {
+      final row = r.assoc();
+      final idTag = row['id_tag']?.toString() ?? '';
+      final gid = row['id_group']?.toString() ?? '';
+      final bg = _toInt(row['background_color']);
+      final fg = _toInt(row['text_color']);
+      return {
+        'id': idTag,
+        'idTag': idTag,
+        'id_tag': idTag,
+        'idGroup': gid,
+        'id_group': gid,
+        'label': row['label']?.toString() ?? '',
+        'backgroundColor': bg,
+        'background_color': bg,
+        'textColor': fg,
+        'text_color': fg,
+        'createdAt': _parseIso(row['created_at']),
+      };
+    }).toList();
+  }
+
+  static Future<Map<String, dynamic>> createGroupTag({
+    required String idGroup,
+    required String idUser,
+    String? idTag,
+    required String label,
+    required int backgroundColor,
+    required int textColor,
+  }) async {
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    await _requireMembership(resolvedGroupId, idUser);
+    if (!await _supportsGroupTagsTable()) {
+      throw GroupBadRequestException('Tabel group_tags belum tersedia.');
+    }
+
+    final trimmedLabel = label.trim();
+    if (trimmedLabel.isEmpty) {
+      throw GroupBadRequestException('Label tag wajib diisi.');
+    }
+
+    final duplicate = await Database.query(
+      '''
+      SELECT id_tag FROM group_tags
+      WHERE id_group = :idGroup AND LOWER(label) = LOWER(:label)
+      LIMIT 1
+      ''',
+      {'idGroup': resolvedGroupId, 'label': trimmedLabel},
+    );
+    if (duplicate.rows.isNotEmpty) {
+      throw GroupConflictException('Tag kelompok "$trimmedLabel" sudah ada.');
+    }
+
+    final cleanId =
+        (idTag != null && idTag.trim().isNotEmpty) ? idTag.trim() : _uuid.v4();
+    await Database.query(
+      '''
+      INSERT INTO group_tags (id_tag, id_group, label, background_color, text_color, created_at)
+      VALUES (:idTag, :idGroup, :label, :backgroundColor, :textColor, NOW())
+      ''',
+      {
+        'idTag': cleanId,
+        'idGroup': resolvedGroupId,
+        'label': trimmedLabel,
+        'backgroundColor': backgroundColor,
+        'textColor': textColor,
+      },
+    );
+
+    final all = await listGroupTags(resolvedGroupId, idUser);
+    return all.firstWhere((t) => t['idTag'] == cleanId);
+  }
+
+  static Future<void> deleteGroupTag({
+    required String idGroup,
+    required String idTag,
+    required String idUser,
+  }) async {
+    final resolvedGroupId = await _resolveGroupId(idGroup, idUser);
+    await _requireMembership(resolvedGroupId, idUser);
+    if (!await _supportsGroupTagsTable()) {
+      throw GroupNotFoundException('Tag kelompok tidak ditemukan.');
+    }
+
+    final existing = await Database.query(
+      'SELECT id_tag FROM group_tags WHERE id_tag = :idTag AND id_group = :idGroup LIMIT 1',
+      {'idTag': idTag, 'idGroup': resolvedGroupId},
+    );
+    if (existing.rows.isEmpty) {
+      throw GroupNotFoundException('Tag kelompok tidak ditemukan.');
+    }
+
+    await Database.query(
+      'DELETE FROM group_tags WHERE id_tag = :idTag AND id_group = :idGroup',
+      {'idTag': idTag, 'idGroup': resolvedGroupId},
     );
   }
 }

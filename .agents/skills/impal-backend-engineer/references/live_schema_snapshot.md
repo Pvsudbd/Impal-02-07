@@ -13,7 +13,7 @@
 
 ---
 
-## Tables (16)
+## Tables (18)
 
 ### 1. `agenda`
 - `id_agenda`: `character varying(36)` (nullable=YES)
@@ -25,6 +25,8 @@
 - `created_at`: `timestamp without time zone` (nullable=YES)
 - `updated_at`: `timestamp without time zone` (nullable=YES)
 - `meeting_url`: `character varying(255)` (nullable=YES)
+- `is_alert_enabled`: `boolean` (nullable=NO, default=`true`)
+- `is_repeat`: `boolean` (nullable=NO, default=`false`)
 
 ### 2. `course`
 - `course_name`: `character varying(100)` (nullable=NO)
@@ -33,6 +35,7 @@
 - `id_course`: `character varying(36)` (nullable=NO)
 - `id_user`: `character varying(36)` (nullable=YES)
 - `updated_at`: `timestamp without time zone` (nullable=YES, default=`CURRENT_TIMESTAMP`)
+- `rubric_components`: `jsonb` (nullable=NO, default=`'[]'::jsonb`)
 - Indexes: `course_pkey`, `idx_course_user`, `uq_course_owner_name`
 
 ### 3. `course_schedule`
@@ -48,6 +51,7 @@
 - `id_user`: `character varying(36)` (nullable=YES)
 - `role`: `character varying(6)` (nullable=YES)
 - `joined_at`: `timestamp without time zone` (nullable=YES)
+- `permissions`: `jsonb` (nullable=NO, default=`'{"tasks_edit": true, "members_kick": false, "tasks_assign": true, "tasks_create": true, "tasks_delete": true, "meetings_edit": true, "meetings_create": true, "meetings_delete": true, "milestones_edit": true, "milestones_create": true, "milestones_delete": true, "members_permissions": false}'::jsonb`)
 
 ### 5. `group_milestone`
 - `id_milestone`: `character varying(36)` (nullable=NO)
@@ -70,7 +74,18 @@
 - `created_at`: `timestamp without time zone` (nullable=YES)
 - `updated_at`: `timestamp without time zone` (nullable=YES)
 
-### 7. `group_task`
+### 7. `group_tags`
+- `id_tag`: `character varying(36)` (nullable=NO)
+- `id_group`: `character varying(36)` (nullable=NO)
+- `label`: `character varying(24)` (nullable=NO)
+- `background_color`: `bigint` (nullable=NO)
+- `text_color`: `bigint` (nullable=NO)
+- `created_by`: `character varying(36)` (nullable=YES)
+- `created_at`: `timestamp with time zone` (nullable=NO, default=`CURRENT_TIMESTAMP`)
+- `updated_at`: `timestamp with time zone` (nullable=NO, default=`CURRENT_TIMESTAMP`)
+- Indexes: `group_tags_pkey`, `idx_group_tags_group`, `uq_group_tags_group_label`
+
+### 8. `group_task`
 - `id_group_task`: `character varying(36)` (nullable=YES)
 - `id_group`: `character varying(36)` (nullable=YES)
 - `id_assigned_to`: `character varying(36)` (nullable=YES)
@@ -85,8 +100,11 @@
 - `updated_at`: `timestamp without time zone` (nullable=YES)
 - `id_milestone`: `character varying(36)` (nullable=YES)
 - `tags`: `jsonb` (nullable=NO, default=`'[]'::jsonb`)
+- `is_alert_enabled`: `boolean` (nullable=NO, default=`true`)
+- `rubric_component_id`: `character varying(64)` (nullable=YES)
+- `rubric_component_name`: `character varying(100)` (nullable=YES)
 
-### 8. `groups`
+### 9. `groups`
 - `id_group`: `character varying(36)` (nullable=NO)
 - `id_leader`: `character varying(36)` (nullable=YES)
 - `group_name`: `character varying(100)` (nullable=YES)
@@ -94,9 +112,10 @@
 - `invite_code`: `character varying(10)` (nullable=YES)
 - `created_at`: `timestamp without time zone` (nullable=YES)
 - `group_size`: `integer` (nullable=NO, default=`1`)
+- `rubric_link`: `jsonb` (nullable=YES)
 - Indexes: `groups_pkey`
 
-### 9. `meeting_schedule`
+### 10. `meeting_schedule`
 - `id_meeting`: `character varying(36)` (nullable=YES)
 - `id_group`: `character varying(36)` (nullable=YES)
 - `meeting_title`: `character varying(100)` (nullable=YES)
@@ -105,8 +124,9 @@
 - `platform_location`: `character varying(100)` (nullable=YES)
 - `created_at`: `timestamp without time zone` (nullable=YES)
 - `meeting_url`: `character varying(255)` (nullable=YES)
+- `is_alert_enabled`: `boolean` (nullable=NO, default=`true`)
 
-### 10. `notification`
+### 11. `notification`
 - `id_notification`: `character varying(36)` (nullable=YES)
 - `id_user`: `character varying(36)` (nullable=YES)
 - `id_task`: `character varying(36)` (nullable=YES)
@@ -124,14 +144,28 @@
 - `dedup_key`: `character varying(150)` (nullable=YES)
 - Indexes: `idx_notification_user_read`, `uq_notification_user_dedup`
 
-### 11. `personal_schedule`
+### 12. `password_reset_otps`
+- `id_otp`: `character varying(36)` (nullable=NO)
+- `id_user`: `character varying(36)` (nullable=NO)
+- `destination`: `character varying(120)` (nullable=NO)
+- `channel`: `character varying(16)` (nullable=NO, default=`'email'::character varying`)
+- `otp_hash`: `character varying(255)` (nullable=NO)
+- `reset_token_hash`: `character varying(255)` (nullable=YES)
+- `attempts`: `integer` (nullable=NO, default=`0`)
+- `expires_at`: `timestamp with time zone` (nullable=NO)
+- `verified_at`: `timestamp with time zone` (nullable=YES)
+- `used_at`: `timestamp with time zone` (nullable=YES)
+- `created_at`: `timestamp with time zone` (nullable=NO, default=`CURRENT_TIMESTAMP`)
+- Indexes: `idx_password_reset_otps_dest`, `password_reset_otps_pkey`
+
+### 13. `personal_schedule`
 - `id_agenda`: `character varying(36)` (nullable=YES)
 - `date`: `date` (nullable=NO)
 - `category`: `character varying(50)` (nullable=YES)
 - `location`: `character varying(100)` (nullable=YES)
 - `notes`: `text` (nullable=YES)
 
-### 12. `task`
+### 14. `task`
 - `id_task`: `character varying(36)` (nullable=YES)
 - `id_user`: `character varying(36)` (nullable=YES)
 - `task_title`: `character varying(150)` (nullable=YES)
@@ -146,9 +180,13 @@
 - `updated_at`: `timestamp without time zone` (nullable=YES)
 - `tags`: `jsonb` (nullable=NO, default=`'[]'::jsonb`)
 - `id_course`: `character varying(36)` (nullable=YES)
+- `is_alert_enabled`: `boolean` (nullable=NO, default=`true`)
+- `rubric_course_id`: `character varying(36)` (nullable=YES)
+- `rubric_component_id`: `character varying(64)` (nullable=YES)
+- `rubric_component_name`: `character varying(100)` (nullable=YES)
 - Indexes: `idx_task_id_course`
 
-### 13. `task_tags`
+### 15. `task_tags`
 - `id_tag`: `character varying(36)` (nullable=NO)
 - `id_user`: `character varying(36)` (nullable=NO)
 - `label`: `character varying(24)` (nullable=NO)
@@ -159,7 +197,7 @@
 - `updated_at`: `timestamp with time zone` (nullable=YES, default=`CURRENT_TIMESTAMP`)
 - Indexes: `idx_task_tags_user`, `task_tags_pkey`, `uq_task_tags_user_label`
 
-### 14. `todo_item`
+### 16. `todo_item`
 - `id_item`: `character varying(36)` (nullable=YES)
 - `id_user`: `character varying(36)` (nullable=YES)
 - `activity_title`: `character varying(150)` (nullable=YES)
@@ -169,7 +207,7 @@
 - `created_at`: `timestamp without time zone` (nullable=YES)
 - `updated_at`: `timestamp without time zone` (nullable=YES)
 
-### 15. `user_preferences`
+### 17. `user_preferences`
 - `id_user`: `character varying(50)` (nullable=NO)
 - `sound_vibration_enabled`: `boolean` (nullable=NO, default=`true`)
 - `is_fuzzy_model_active`: `boolean` (nullable=NO, default=`true`)
@@ -186,11 +224,14 @@
 - `updated_at`: `timestamp with time zone` (nullable=YES, default=`CURRENT_TIMESTAMP`)
 - Indexes: `user_preferences_pkey`
 
-### 16. `users`
+### 18. `users`
 - `id_user`: `character varying(36)` (nullable=YES)
 - `name`: `character varying(100)` (nullable=YES)
 - `email`: `character varying(100)` (nullable=YES)
 - `password_hash`: `character varying(255)` (nullable=YES)
 - `created_at`: `timestamp without time zone` (nullable=YES)
 - `updated_at`: `timestamp without time zone` (nullable=YES)
+- `phone`: `character varying(30)` (nullable=YES)
+- `bio`: `text` (nullable=YES)
+- `avatar_url`: `text` (nullable=YES)
 
