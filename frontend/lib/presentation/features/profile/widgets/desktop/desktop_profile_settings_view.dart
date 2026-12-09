@@ -444,6 +444,7 @@ class _DesktopProfileSettingsViewState
           teamSwitchKey: const Key('desktop_alert_switch_team'),
           briefingRowKey: const Key('desktop_daily_briefing_row'),
           briefingSwitchKey: const Key('desktop_daily_briefing_switch'),
+          sendTestRowKey: const Key('desktop_send_test_notification_row'),
           onOpenCategoryModal: (category) =>
               _openCategoryAlertModal(profile, category),
           onOpenDailyBriefingModal: () => _openDailyBriefingModal(profile),

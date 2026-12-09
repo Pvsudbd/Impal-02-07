@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_session_cache.dart';
+import 'web_notification_helper.dart';
 
 import '../../presentation/features/notifikasi/models/notification_model.dart';
 import '../../presentation/features/notifikasi/models/notification_repository.dart';
@@ -15,6 +16,28 @@ import '../../presentation/features/task/models/task_item_model.dart';
 import '../../presentation/features/task/models/task_repository.dart';
 import '../../presentation/features/team/models/team_task_model.dart';
 import '../../presentation/features/team/models/team_task_repository.dart';
+
+/// Delivery outcome returned by [ReminderNotificationService.sendTestNotification].
+enum TestNotificationOutcome {
+  nativeSent,
+  webSent,
+  webBlockedInsecureHttp,
+  webDenied,
+  inAppOnly,
+}
+
+/// Result returned after triggering a test notification.
+class TestNotificationResult {
+  final NotificationModel notification;
+  final TestNotificationOutcome outcome;
+  final bool permissionGranted;
+
+  const TestNotificationResult({
+    required this.notification,
+    required this.outcome,
+    required this.permissionGranted,
+  });
+}
 
 /// Evaluates upcoming Tasks, Schedules, Team Meetings, and Daily Morning Briefing
 /// against [UserProfileRepository] settings, emitting real notifications into
@@ -41,8 +64,15 @@ class ReminderNotificationService {
 
   bool _initialized = false;
   bool _pluginReady = false;
+  bool _nativePermissionGranted = true;
   Timer? _timer;
   final Set<String> _triggeredKeys = <String>{};
+  final StreamController<NotificationModel> _scheduledController =
+      StreamController<NotificationModel>.broadcast();
+
+  /// Fires whenever a scheduled reminder triggers while the app is open.
+  Stream<NotificationModel> get onScheduledNotification =>
+      _scheduledController.stream;
 
   bool get _supportsLocalNotifications {
     if (kIsWeb) return false;
@@ -101,6 +131,37 @@ class ReminderNotificationService {
       );
       await _localPlugin.initialize(initSettings);
       _pluginReady = true;
+
+      final androidImpl = _localPlugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (androidImpl != null) {
+        await androidImpl.createNotificationChannel(
+          const AndroidNotificationChannel(
+            _channelId,
+            _channelName,
+            description:
+                'Alerts for deadlines, schedules, team events, and daily briefings',
+            importance: Importance.max,
+          ),
+        );
+        final granted = await androidImpl.requestNotificationsPermission();
+        if (granted != null) {
+          _nativePermissionGranted = granted;
+        }
+      }
+
+      final iosImpl = _localPlugin.resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin>();
+      if (iosImpl != null) {
+        final granted = await iosImpl.requestPermissions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+        if (granted != null) {
+          _nativePermissionGranted = granted;
+        }
+      }
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[REMINDER_SERVICE] Local notification init skipped: $e');
@@ -516,6 +577,7 @@ class ReminderNotificationService {
     required AlertSoundVibrationMode soundMode,
     required bool globalSoundEnabled,
     required DateTime now,
+    bool broadcastToInApp = true,
   }) async {
     _triggeredKeys.add(dedupKey);
     _keysDirty = true;
@@ -555,17 +617,130 @@ class ReminderNotificationService {
       soundMode: soundMode,
       globalSoundEnabled: globalSoundEnabled,
     );
+
+    if (broadcastToInApp && !_scheduledController.isClosed) {
+      _scheduledController.add(model);
+    }
   }
 
-  Future<void> _showOsNotification({
+  /// Sends an immediate test notification across feed repository and OS/Web channel.
+  Future<TestNotificationResult> sendTestNotification() async {
+    final now = DateTime.now();
+    final profile = UserProfileRepository().profile;
+    final stamp = now.microsecondsSinceEpoch;
+    final dedupKey = 'test_$stamp';
+
+    if (!_pluginReady && _supportsLocalNotifications) {
+      await _initLocalPlugin();
+    }
+
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        _pluginReady) {
+      try {
+        final androidImpl = _localPlugin
+            .resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin>();
+        if (androidImpl != null) {
+          final enabled = await androidImpl.areNotificationsEnabled();
+          if (enabled == false) {
+            final granted = await androidImpl.requestNotificationsPermission();
+            if (granted != null) _nativePermissionGranted = granted;
+          } else if (enabled == true) {
+            _nativePermissionGranted = true;
+          }
+        }
+      } catch (_) {}
+    }
+
+    const category = NotificationCategory.aiSystem;
+    final accent = NotificationModel.accentColorFor(category);
+    final model = NotificationModel(
+      id: 'local-test-$stamp',
+      category: category,
+      categoryLabel: 'Test Notification',
+      statusTag: 'Test',
+      statusTagColor: accent,
+      title: 'Test Reminder Alert',
+      description:
+          'Notifications are active. Scheduled deadline, schedule, and briefing alerts will appear here.',
+      timestamp: NotificationModel.formatTimestampLabel(now),
+      dateGroup: NotificationModel.formatDateGroup(now),
+      dateFormatted: NotificationModel.formatDateReadable(now),
+      actionLabel: 'Session Details',
+      actionType: NotificationActionType.sessionDetails,
+      accentColor: accent,
+      icon: NotificationModel.iconFor(category),
+      dedupKey: dedupKey,
+      sentAt: now,
+      isRead: false,
+    );
+
+    await NotificationRepository.instance.recordReminder(
+      model,
+      dedupKey: dedupKey,
+    );
+
+    final webStatus = await _showOsNotification(
+      id: dedupKey.hashCode & 0x7fffffff,
+      title: model.title,
+      body: model.description,
+      soundMode: AlertSoundVibrationMode.soundAndVibrate,
+      globalSoundEnabled: profile.soundVibrationEnabled,
+    );
+
+    if (kIsWeb) {
+      switch (webStatus) {
+        case WebNotificationDeliveryStatus.sent:
+          return TestNotificationResult(
+            notification: model,
+            outcome: TestNotificationOutcome.webSent,
+            permissionGranted: true,
+          );
+        case WebNotificationDeliveryStatus.blockedInsecureHttp:
+          return TestNotificationResult(
+            notification: model,
+            outcome: TestNotificationOutcome.webBlockedInsecureHttp,
+            permissionGranted: false,
+          );
+        case WebNotificationDeliveryStatus.denied:
+          return TestNotificationResult(
+            notification: model,
+            outcome: TestNotificationOutcome.webDenied,
+            permissionGranted: false,
+          );
+        case WebNotificationDeliveryStatus.unsupported:
+        case null:
+          return TestNotificationResult(
+            notification: model,
+            outcome: TestNotificationOutcome.inAppOnly,
+            permissionGranted: false,
+          );
+      }
+    }
+
+    if (_pluginReady && _supportsLocalNotifications && _nativePermissionGranted) {
+      return TestNotificationResult(
+        notification: model,
+        outcome: TestNotificationOutcome.nativeSent,
+        permissionGranted: true,
+      );
+    }
+
+    return TestNotificationResult(
+      notification: model,
+      outcome: TestNotificationOutcome.inAppOnly,
+      permissionGranted: _nativePermissionGranted,
+    );
+  }
+
+  Future<WebNotificationDeliveryStatus?> _showOsNotification({
     required int id,
     required String title,
     required String body,
     required AlertSoundVibrationMode soundMode,
     required bool globalSoundEnabled,
   }) async {
-    if (!_pluginReady || !_supportsLocalNotifications) return;
-
     final playSound = globalSoundEnabled &&
         (soundMode == AlertSoundVibrationMode.soundAndVibrate ||
             soundMode == AlertSoundVibrationMode.soundOnly);
@@ -573,11 +748,21 @@ class ReminderNotificationService {
         (soundMode == AlertSoundVibrationMode.soundAndVibrate ||
             soundMode == AlertSoundVibrationMode.vibrationOnly);
 
+    if (kIsWeb) {
+      return WebNotificationHelper.showNotification(
+        title: title,
+        body: body,
+        silent: !playSound,
+      );
+    }
+
+    if (!_pluginReady || !_supportsLocalNotifications) return null;
+
     try {
       final androidDetails = AndroidNotificationDetails(
         _channelId,
         _channelName,
-        importance: Importance.high,
+        importance: Importance.max,
         priority: Priority.high,
         playSound: playSound,
         enableVibration: enableVibration,
@@ -594,6 +779,7 @@ class ReminderNotificationService {
         debugPrint('[REMINDER_SERVICE] _showOsNotification error: $e');
       }
     }
+    return null;
   }
 }
 

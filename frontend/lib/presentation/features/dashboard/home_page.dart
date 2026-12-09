@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -5,6 +6,7 @@ import '../../../core/services/auth_session_cache.dart';
 import '../../../core/services/session_logout_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/services/reminder_notification_service.dart';
+import '../notifikasi/models/notification_model.dart';
 import '../notifikasi/models/notification_repository.dart';
 import '../notifikasi/widgets/desktop/desktop_notifications_three_pane_view.dart';
 import '../../../core/utils/page_transitions.dart';
@@ -98,6 +100,7 @@ class _HomePageState extends State<HomePage> {
       List<DesktopTeamCardData>.of(DesktopTeamDirectoryFixtures.defaultTeams);
 
   List<TaskItem> _tasks = [];
+  StreamSubscription<NotificationModel>? _scheduledNotificationSub;
 
   @override
   void initState() {
@@ -110,6 +113,9 @@ class _HomePageState extends State<HomePage> {
     UserProfileRepository().init(userName: widget.userName);
     NotificationRepository.instance.init();
     ReminderNotificationService().init();
+    _scheduledNotificationSub = ReminderNotificationService()
+        .onScheduledNotification
+        .listen(_handleScheduledNotification);
     TeamRepository().fetchTeamsFromApi().then((_) async {
       await TeamRepository().preloadAllTeamMembers(
         fallbackUserName: widget.userName,
@@ -251,8 +257,21 @@ class _HomePageState extends State<HomePage> {
     _syncTasksFromRepo();
   }
 
+  void _handleScheduledNotification(NotificationModel notification) {
+    if (!mounted) return;
+    PopUpPemberitahuan.show(
+      context,
+      title: notification.title,
+      message: notification.description,
+      icon: notification.icon,
+      iconBgColor: notification.accentColor,
+      duration: const Duration(seconds: 4),
+    );
+  }
+
   @override
   void dispose() {
+    _scheduledNotificationSub?.cancel();
     TaskRepository().removeListener(_syncTasksFromRepo);
     TeamTaskRepository().removeListener(_syncTasksFromRepo);
     TeamRepository().teamsNotifier.removeListener(_syncTeamsFromRepo);
