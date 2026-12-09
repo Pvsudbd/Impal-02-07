@@ -1,5 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/network/api_client.dart';
+import '../../../../core/services/auth_session_cache.dart';
 import '../../profile/models/user_profile_model.dart';
 import '../../task/models/task_item_model.dart';
 import '../../task/models/task_repository.dart';
@@ -23,14 +27,25 @@ class SmartPriorityRepository extends ChangeNotifier {
     TeamRepository().teamsNotifier.addListener(_onSourceChanged);
   }
 
+  static const Duration _fetchTtl = Duration(seconds: 30);
+
   late List<SmartPriorityModel> _items;
+  List<SmartPriorityModel>? _remoteItems;
+  bool _hasRemoteSync = false;
+  Future<void>? _inFlightFetch;
+  DateTime? _lastFetchedAt;
   String? _currentUserId;
   bool _rebuildScheduled = false;
 
-  List<SmartPriorityModel> get items => List.unmodifiable(_items);
+  List<SmartPriorityModel> get items =>
+      List.unmodifiable(_hasRemoteSync && _remoteItems != null ? _remoteItems! : _items);
 
-  SmartPriorityModel? get topPriority =>
-      _items.isNotEmpty ? _items.first : null;
+  bool get hasRemoteSync => _hasRemoteSync;
+
+  SmartPriorityModel? get topPriority {
+    final current = items;
+    return current.isNotEmpty ? current.first : null;
+  }
 
   bool get isEngineActive =>
       UserProfileRepository().profile.isFuzzyModelActive;
@@ -55,12 +70,147 @@ class SmartPriorityRepository extends ChangeNotifier {
     UserProfileRepository().toggleScoreExplainability(next);
   }
 
+  Future<String?> _getToken() async {
+    try {
+      return await AuthSessionCache.instance.getToken();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Synchronizes real Mamdani Fuzzy rankings from backend (`GET /api/smart-priority`).
+  Future<void> fetchFromApi({bool force = false}) {
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _fetchTtl) {
+      return Future.value();
+    }
+    if (_inFlightFetch != null) {
+      return _inFlightFetch!;
+    }
+    final future = _performFetchFromApi().whenComplete(() {
+      _inFlightFetch = null;
+    });
+    _inFlightFetch = future;
+    return future;
+  }
+
+  Future<void> _performFetchFromApi() async {
+    final token = await _getToken();
+    if (token == null || token.isEmpty) return;
+
+    try {
+      final res = await ApiClient.get('/api/smart-priority', token: token);
+      if (res['status'] == 'success' && res['data'] is List) {
+        _lastFetchedAt = DateTime.now();
+        final rawList = res['data'] as List<dynamic>;
+        _remoteItems = rawList
+            .whereType<Map>()
+            .map((e) => SmartPriorityModel.fromApiJson(Map<String, dynamic>.from(e)))
+            .toList();
+        _hasRemoteSync = true;
+        notifyListeners();
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[SMART_PRIORITY_REPO] fetchFromApi error: $e');
+      }
+    }
+  }
+
+  /// Triggers server-side recalculation (`POST /api/smart-priority/recalculate`)
+  /// and refreshes the ranked list.
+  Future<bool> recalculateFromApi() async {
+    final token = await _getToken();
+    if (token == null || token.isEmpty) return false;
+
+    try {
+      final res = await ApiClient.post(
+        '/api/smart-priority/recalculate',
+        const {},
+        token: token,
+      );
+      if (res['status'] == 'success' && res['data'] is List) {
+        _lastFetchedAt = DateTime.now();
+        final rawList = res['data'] as List<dynamic>;
+        _remoteItems = rawList
+            .whereType<Map>()
+            .map((e) => SmartPriorityModel.fromApiJson(Map<String, dynamic>.from(e)))
+            .toList();
+        _hasRemoteSync = true;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[SMART_PRIORITY_REPO] recalculateFromApi error: $e');
+      }
+    }
+    return false;
+  }
+
+  /// Evaluates a preview Mamdani score on the server (`POST /api/smart-priority/evaluate`),
+  /// falling back to the identical local Mamdani formula if offline.
+  Future<Map<String, dynamic>> evaluatePreview({
+    required DateTime deadline,
+    required double gradeWeight,
+  }) async {
+    final token = await _getToken();
+    if (token != null && token.isNotEmpty) {
+      try {
+        final res = await ApiClient.post(
+          '/api/smart-priority/evaluate',
+          {
+            'deadline': deadline.toIso8601String(),
+            'gradeWeight': gradeWeight,
+          },
+          token: token,
+        );
+        if (res['status'] == 'success' && res['data'] is Map) {
+          return Map<String, dynamic>.from(res['data'] as Map);
+        }
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[SMART_PRIORITY_REPO] evaluatePreview error: $e');
+        }
+      }
+    }
+    final local = _evaluateMamdani(
+      deadline: deadline,
+      gradeWeight: gradeWeight,
+    );
+    return {
+      'score': local.score,
+      'level': local.level == SmartPriorityLevel.high
+          ? 'HIGH'
+          : (local.level == SmartPriorityLevel.medium ? 'MEDIUM' : 'LOW'),
+      'timeLeftText': local.timeLeftText,
+      'courseWeightText': local.courseWeightText,
+      'aggregationAreaText': local.aggregationAreaText,
+      'reasonExplanation': local.reasonExplanation,
+    };
+  }
+
+  void clearForLogout() {
+    _remoteItems = null;
+    _hasRemoteSync = false;
+    _inFlightFetch = null;
+    _lastFetchedAt = null;
+    _currentUserId = null;
+    _rebuildItems();
+    notifyListeners();
+  }
+
   void _onSourceChanged() {
     if (_rebuildScheduled) return;
     _rebuildScheduled = true;
     scheduleMicrotask(() {
       _rebuildScheduled = false;
       _rebuildItems();
+      if (_hasRemoteSync) {
+        // Refresh server ranking in background when local tasks/teams change
+        fetchFromApi(force: true);
+      }
       notifyListeners();
     });
   }
@@ -79,24 +229,6 @@ class SmartPriorityRepository extends ChangeNotifier {
       case TaskPriorityLevel.low:
         return SmartPriorityLevel.low;
     }
-  }
-
-  static String _formatTimeLeft(DateTime deadline) {
-    final diff = deadline.difference(DateTime.now());
-    if (diff.isNegative) {
-      final hours = diff.inHours.abs();
-      return hours >= 24
-          ? '${(hours / 24).ceil()}d Overdue (Urgent)'
-          : '${hours}h Overdue (Urgent)';
-    }
-    if (diff.inHours < 24) {
-      final h = diff.inHours.clamp(1, 23);
-      return '${h}h Left (Urgent)';
-    }
-    final days = diff.inDays;
-    if (days <= 2) return '$days Day${days == 1 ? '' : 's'} (Urgent)';
-    if (days <= 7) return '$days Days (Moderate)';
-    return '$days Days (Extended)';
   }
 
   int _resolveCourseWeight({
@@ -133,44 +265,242 @@ class SmartPriorityRepository extends ChangeNotifier {
     }
   }
 
+  // ─── MAMDANI MIN-MAX FUZZY INFERENCE + CENTROID CoG (OFFLINE PARITY) ──────
+
+  static double _round1(double v) => (v * 10).round() / 10.0;
+  static double _round2(double v) => (v * 100).round() / 100.0;
+
+  static double _trapezoid(double x, double a, double b, double c, double d) {
+    if (x < a || x > d) return 0.0;
+    if (x >= b && x <= c) return 1.0;
+    if (x < b) {
+      if (b == a) return 1.0;
+      return ((x - a) / (b - a)).clamp(0.0, 1.0);
+    }
+    if (d == c) return 1.0;
+    return ((d - x) / (d - c)).clamp(0.0, 1.0);
+  }
+
+  static double _triangle(double x, double a, double b, double c) {
+    return _trapezoid(x, a, b, b, c);
+  }
+
+  static String _formatDurationText(int diffMinutes) {
+    if (diffMinutes < 0) {
+      final absHours = diffMinutes.abs() ~/ 60;
+      if (absHours >= 24) {
+        final days = (absHours / 24).ceil();
+        return 'Overdue by $days ${days == 1 ? 'Day' : 'Days'}';
+      }
+      final h = math.max(1, absHours);
+      return 'Overdue by $h ${h == 1 ? 'Hour' : 'Hours'}';
+    }
+    if (diffMinutes < 60) {
+      return '${math.max(1, diffMinutes)} Minutes';
+    }
+    final hours = (diffMinutes / 60).round();
+    if (hours < 48) {
+      final days = (hours / 24).floor();
+      if (days >= 1) {
+        return '$days ${days == 1 ? 'Day' : 'Days'} ($hours Hours)';
+      }
+      return '$hours ${hours == 1 ? 'Hour' : 'Hours'}';
+    }
+    final days = (hours / 24).round();
+    return '$days Days ($hours Hours)';
+  }
+
+  static ({
+    double score,
+    SmartPriorityLevel level,
+    String timeLeftText,
+    String courseWeightText,
+    FuzzifiedParameter deadlineParam,
+    FuzzifiedParameter courseWeightParam,
+    String aggregationAreaText,
+    String reasonExplanation,
+    List<Map<String, dynamic>> firedRules,
+  }) _evaluateMamdani({
+    required DateTime deadline,
+    required double gradeWeight,
+    DateTime? now,
+  }) {
+    final referenceNow = now ?? DateTime.now();
+    final diffMinutes = deadline.difference(referenceNow).inMinutes;
+    final rawHours = diffMinutes / 60.0;
+    final hours = rawHours.clamp(0.0, 336.0);
+    final weight = gradeWeight.clamp(0.0, 100.0);
+
+    final timeMu = <String, double>{
+      'Urgent': _round2(_trapezoid(hours, 0.0, 0.0, 12.0, 92.0)),
+      'Moderate': _round2(_triangle(hours, 12.0, 120.0, 240.0)),
+      'Relaxed': _round2(_trapezoid(hours, 120.0, 288.0, 336.0, 336.0)),
+    };
+
+    final weightMu = <String, double>{
+      'Low': _round2(_trapezoid(weight, 0.0, 0.0, 10.0, 25.0)),
+      'Medium': _round2(_triangle(weight, 10.0, 25.0, 40.0)),
+      'High': _round2(_trapezoid(weight, 25.0, 40.0, 100.0, 100.0)),
+    };
+
+    const rules = <({int no, String time, String weight, String out})>[
+      (no: 1, time: 'Urgent', weight: 'High', out: 'HIGH'),
+      (no: 2, time: 'Urgent', weight: 'Medium', out: 'HIGH'),
+      (no: 3, time: 'Urgent', weight: 'Low', out: 'MEDIUM'),
+      (no: 4, time: 'Moderate', weight: 'High', out: 'HIGH'),
+      (no: 5, time: 'Moderate', weight: 'Medium', out: 'MEDIUM'),
+      (no: 6, time: 'Moderate', weight: 'Low', out: 'LOW'),
+      (no: 7, time: 'Relaxed', weight: 'High', out: 'MEDIUM'),
+      (no: 8, time: 'Relaxed', weight: 'Medium', out: 'LOW'),
+      (no: 9, time: 'Relaxed', weight: 'Low', out: 'LOW'),
+    ];
+
+    var alphaLow = 0.0;
+    var alphaMedium = 0.0;
+    var alphaHigh = 0.0;
+    final firedRules = <Map<String, dynamic>>[];
+
+    for (final rule in rules) {
+      final strength = math.min(
+        timeMu[rule.time] ?? 0.0,
+        weightMu[rule.weight] ?? 0.0,
+      );
+      if (strength > 0.0) {
+        firedRules.add({
+          'ruleNumber': rule.no,
+          'timeTerm': rule.time,
+          'weightTerm': rule.weight,
+          'outputLevel': rule.out,
+          'strength': _round2(strength),
+        });
+        if (rule.out == 'HIGH') {
+          alphaHigh = math.max(alphaHigh, strength);
+        } else if (rule.out == 'MEDIUM') {
+          alphaMedium = math.max(alphaMedium, strength);
+        } else {
+          alphaLow = math.max(alphaLow, strength);
+        }
+      }
+    }
+
+    firedRules.sort(
+      (a, b) => ((b['strength'] as num).compareTo(a['strength'] as num)),
+    );
+
+    var numerator = 0.0;
+    var denominator = 0.0;
+    for (var z = 0; z <= 100; z++) {
+      final zd = z.toDouble();
+      final muLow = math.min(alphaLow, _trapezoid(zd, 0.0, 0.0, 20.0, 45.0));
+      final muMed = math.min(alphaMedium, _triangle(zd, 25.0, 50.0, 75.0));
+      final muHigh = math.min(alphaHigh, _trapezoid(zd, 55.0, 80.0, 100.0, 100.0));
+      final aggregated = math.max(muLow, math.max(muMed, muHigh));
+      numerator += zd * aggregated;
+      denominator += aggregated;
+    }
+
+    final score = denominator > 0 ? _round1(numerator / denominator) : 50.0;
+    final SmartPriorityLevel level;
+    if (score >= 65.0) {
+      level = SmartPriorityLevel.high;
+    } else if (score >= 38.0) {
+      level = SmartPriorityLevel.medium;
+    } else {
+      level = SmartPriorityLevel.low;
+    }
+
+    final accent = switch (level) {
+      SmartPriorityLevel.high => const Color(0xFFFF5E4D),
+      SmartPriorityLevel.medium => const Color(0xFFF5A623),
+      SmartPriorityLevel.low => const Color(0xFF10B981),
+    };
+
+    final domTimeEntry = timeMu.entries.reduce(
+      (a, b) => a.value >= b.value ? a : b,
+    );
+    final domWeightEntry = weightMu.entries.reduce(
+      (a, b) => a.value >= b.value ? a : b,
+    );
+
+    final formattedDuration = _formatDurationText(diffMinutes);
+    final timeLeftText = rawHours < 0
+        ? '$formattedDuration (Overdue)'
+        : '$formattedDuration (${domTimeEntry.key})';
+    final roundedWeight = weight % 1 == 0
+        ? '${weight.toInt()}%'
+        : '${_round1(weight)}%';
+    final courseWeightText = '$roundedWeight (${domWeightEntry.key})';
+
+    final deadlineParam = FuzzifiedParameter(
+      label: 'Time Left (Deadline): $formattedDuration',
+      valueText: formattedDuration,
+      degree: domTimeEntry.value,
+      degreeLabel:
+          'μ = ${domTimeEntry.value.toStringAsFixed(2)} (${domTimeEntry.key})',
+      accentColor: accent,
+      membershipValues: timeMu,
+    );
+
+    final courseWeightParam = FuzzifiedParameter(
+      label: 'Course Grade Weight: $courseWeightText',
+      valueText: courseWeightText,
+      degree: domWeightEntry.value,
+      degreeLabel:
+          'μ = ${domWeightEntry.value.toStringAsFixed(2)} (${domWeightEntry.key})',
+      accentColor: accent,
+      membershipValues: weightMu,
+    );
+
+    final String areaTitle;
+    final double areaAlpha;
+    if (level == SmartPriorityLevel.high) {
+      areaTitle = 'Critical Priority';
+      areaAlpha = alphaHigh;
+    } else if (level == SmartPriorityLevel.medium) {
+      areaTitle = 'Moderate Priority';
+      areaAlpha = alphaMedium;
+    } else {
+      areaTitle = 'Low Priority';
+      areaAlpha = alphaLow;
+    }
+    final aggregationAreaText = '$areaTitle (${areaAlpha.toStringAsFixed(2)})';
+
+    final topRule = firedRules.isNotEmpty ? firedRules.first : null;
+    final ruleRef =
+        topRule != null ? 'Mamdani Rule #${topRule['ruleNumber']}' : 'Mamdani rules';
+    final overdueNote = rawHours < 0
+        ? 'The deadline has passed, triggering maximum deadline urgency. '
+        : '';
+    final levelStr = level.name.toUpperCase();
+    final reasonExplanation =
+        '${overdueNote}The Mamdani Fuzzy Inference Engine evaluated deadline proximity ($formattedDuration, μ=${domTimeEntry.value.toStringAsFixed(2)} ${domTimeEntry.key}) and grade weight ($roundedWeight, μ=${domWeightEntry.value.toStringAsFixed(2)} ${domWeightEntry.key}). Applying $ruleRef, Centroid (CoG) defuzzification yields a priority score of ${score.toStringAsFixed(1)} ($levelStr).';
+
+    return (
+      score: score,
+      level: level,
+      timeLeftText: timeLeftText,
+      courseWeightText: courseWeightText,
+      deadlineParam: deadlineParam,
+      courseWeightParam: courseWeightParam,
+      aggregationAreaText: aggregationAreaText,
+      reasonExplanation: reasonExplanation,
+      firedRules: firedRules,
+    );
+  }
+
   SmartPriorityModel _buildModel({
     required String id,
     required int rank,
     required String title,
     required String categoryTag,
-    required SmartPriorityLevel level,
-    required String timeLeftText,
+    required DateTime deadline,
     required int weightPercent,
-    required double score,
+    required String source,
   }) {
-    final weightTier =
-        weightPercent >= 30 ? 'High' : (weightPercent >= 20 ? 'Medium' : 'Low');
-    final weightText = '$weightPercent% ($weightTier)';
-
-    final String levelDesc;
-    final double deadlineMu;
-    final double weightMu;
-    final Color accent;
-    switch (level) {
-      case SmartPriorityLevel.high:
-        levelDesc = 'Critical Priority';
-        deadlineMu = 0.85;
-        weightMu = 0.70;
-        accent = const Color(0xFFFF5E4D);
-        break;
-      case SmartPriorityLevel.medium:
-        levelDesc = 'Moderate Priority';
-        deadlineMu = 0.50;
-        weightMu = 0.55;
-        accent = const Color(0xFFF5A623);
-        break;
-      case SmartPriorityLevel.low:
-        levelDesc = 'Low Priority';
-        deadlineMu = 0.20;
-        weightMu = 0.25;
-        accent = const Color(0xFF10B981);
-        break;
-    }
+    final eval = _evaluateMamdani(
+      deadline: deadline,
+      gradeWeight: weightPercent.toDouble(),
+    );
 
     return SmartPriorityModel(
       id: id,
@@ -178,37 +508,16 @@ class SmartPriorityRepository extends ChangeNotifier {
       rankLabel: '#$rank',
       title: title,
       categoryTag: categoryTag,
-      score: score,
-      level: level,
-      timeLeftText: timeLeftText,
-      courseWeightText: weightText,
-      deadlineParam: FuzzifiedParameter(
-        label: 'Time Left (Deadline): $timeLeftText',
-        valueText: timeLeftText,
-        degree: deadlineMu,
-        degreeLabel: 'μ = ${deadlineMu.toStringAsFixed(2)}',
-        accentColor: accent,
-        membershipValues: level == SmartPriorityLevel.high
-            ? const {'Urgent': 0.85, 'Moderate': 0.15, 'Relaxed': 0.00}
-            : (level == SmartPriorityLevel.medium
-                ? const {'Urgent': 0.15, 'Moderate': 0.65, 'Relaxed': 0.20}
-                : const {'Urgent': 0.00, 'Moderate': 0.20, 'Relaxed': 0.80}),
-      ),
-      courseWeightParam: FuzzifiedParameter(
-        label: 'Course Grade Weight: $weightText',
-        valueText: weightText,
-        degree: weightMu,
-        degreeLabel: 'μ = ${weightMu.toStringAsFixed(2)} ($weightTier)',
-        accentColor: accent,
-        membershipValues: weightPercent >= 30
-            ? const {'High': 0.70, 'Medium': 0.30, 'Low': 0.00}
-            : (weightPercent >= 20
-                ? const {'High': 0.20, 'Medium': 0.60, 'Low': 0.20}
-                : const {'High': 0.05, 'Medium': 0.20, 'Low': 0.75}),
-      ),
-      aggregationAreaText: '$levelDesc (${weightMu.toStringAsFixed(2)})',
-      reasonExplanation:
-          'Task "$title" ($categoryTag) has $timeLeftText remaining and $weightText course weight. Placeholder ranking score: ${score.toStringAsFixed(1)}%.',
+      score: eval.score,
+      level: eval.level,
+      timeLeftText: eval.timeLeftText,
+      courseWeightText: eval.courseWeightText,
+      deadlineParam: eval.deadlineParam,
+      courseWeightParam: eval.courseWeightParam,
+      aggregationAreaText: eval.aggregationAreaText,
+      reasonExplanation: eval.reasonExplanation,
+      source: source,
+      firedRules: eval.firedRules,
     );
   }
 
@@ -236,63 +545,61 @@ class SmartPriorityRepository extends ChangeNotifier {
         )
         .toList();
 
-    final drafts = <({
+    final evaluated = <({
       String id,
       String title,
       String categoryTag,
-      SmartPriorityLevel level,
-      String timeLeftText,
+      String source,
+      DateTime deadline,
       int weightPercent,
       double score,
-      DateTime sortDeadline,
     })>[];
 
     for (final t in eligibleTasks) {
-      final level = _mapTaskPriority(t.priority);
+      final fallbackLevel = _mapTaskPriority(t.priority);
       final weight = _resolveCourseWeight(
         rubricCourseId: t.rubricCourseId,
         rubricComponentId: t.rubricComponentId,
         courseName: t.course,
         explicitPercent: t.gradeWeightPercent,
-        fallbackLevel: level,
+        fallbackLevel: fallbackLevel,
       );
-      final baseScore = level == SmartPriorityLevel.high
-          ? 85.0
-          : (level == SmartPriorityLevel.medium ? 58.0 : 32.0);
-      final score = (baseScore + (weight * 0.12)).clamp(10.0, 99.0);
-      final tag = t.teamName != null && t.teamName!.trim().isNotEmpty
+      final eval = _evaluateMamdani(
+        deadline: t.deadlineDate,
+        gradeWeight: weight.toDouble(),
+      );
+      final isTeam = t.teamName != null && t.teamName!.trim().isNotEmpty;
+      final tag = isTeam
           ? '${t.course} • Team'
           : (t.isCollegeTask ? '${t.course} • College' : 'Personal Task');
 
-      drafts.add((
+      evaluated.add((
         id: 'sp_task_${t.id}',
         title: t.title,
         categoryTag: tag,
-        level: level,
-        timeLeftText: _formatTimeLeft(t.deadlineDate),
+        source: isTeam ? 'team' : 'personal',
+        deadline: t.deadlineDate,
         weightPercent: weight,
-        score: score,
-        sortDeadline: t.deadlineDate,
+        score: eval.score,
       ));
     }
 
-    drafts.sort((a, b) {
+    evaluated.sort((a, b) {
       final byScore = b.score.compareTo(a.score);
       if (byScore != 0) return byScore;
-      return a.sortDeadline.compareTo(b.sortDeadline);
+      return a.deadline.compareTo(b.deadline);
     });
 
     _items = [
-      for (int i = 0; i < drafts.length; i++)
+      for (int i = 0; i < evaluated.length; i++)
         _buildModel(
-          id: drafts[i].id,
+          id: evaluated[i].id,
           rank: i + 1,
-          title: drafts[i].title,
-          categoryTag: drafts[i].categoryTag,
-          level: drafts[i].level,
-          timeLeftText: drafts[i].timeLeftText,
-          weightPercent: drafts[i].weightPercent,
-          score: drafts[i].score,
+          title: evaluated[i].title,
+          categoryTag: evaluated[i].categoryTag,
+          deadline: evaluated[i].deadline,
+          weightPercent: evaluated[i].weightPercent,
+          source: evaluated[i].source,
         ),
     ];
   }
@@ -311,47 +618,47 @@ class SmartPriorityRepository extends ChangeNotifier {
             ?.weightPercent ??
         10;
 
+    final now = DateTime.now();
     return [
       _buildModel(
         id: 'sp-1',
         rank: 1,
         title: 'IMPAL SRS Document',
         categoryTag: 'Assignment • Team',
-        level: SmartPriorityLevel.high,
-        timeLeftText: '1 Day (Urgent)',
+        deadline: now.add(const Duration(hours: 24)),
         weightPercent: aiWeight,
-        score: 87.5,
+        source: 'team',
       ),
       _buildModel(
         id: 'sp-2',
         rank: 2,
         title: 'Linguistics Essay Analysis',
         categoryTag: 'Assignment • Individual',
-        level: SmartPriorityLevel.medium,
-        timeLeftText: '6 Days (Moderate)',
+        deadline: now.add(const Duration(days: 6)),
         weightPercent: lingWeight,
-        score: 51.4,
+        source: 'personal',
       ),
       _buildModel(
         id: 'sp-3',
         rank: 3,
         title: 'IMPAL LMS Quiz Preparation',
         categoryTag: 'Quiz • Individual',
-        level: SmartPriorityLevel.low,
-        timeLeftText: '14 Days (Extended)',
+        deadline: now.add(const Duration(days: 14)),
         weightPercent: impalWeight,
-        score: 28.6,
+        source: 'personal',
       ),
     ];
   }
 
   int getCount(SmartPriorityLevel? level) {
-    if (level == null) return _items.length;
-    return _items.where((i) => i.level == level).length;
+    final list = items;
+    if (level == null) return list.length;
+    return list.where((i) => i.level == level).length;
   }
 
   List<SmartPriorityModel> getFiltered(SmartPriorityLevel? level) {
-    if (level == null) return items;
-    return _items.where((i) => i.level == level).toList();
+    final list = items;
+    if (level == null) return list;
+    return list.where((i) => i.level == level).toList();
   }
 }

@@ -4,6 +4,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/page_transitions.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../data/datasources/auth_remote_datasource.dart';
 import '../../common_widgets/pop_up_pemberitahuan.dart';
 import 'login_page.dart';
 import 'reset_password_page.dart';
@@ -83,16 +84,25 @@ class _VerificationCodePageState extends State<VerificationCodePage> {
     return '$minutes:$seconds';
   }
 
-  void _resendCode() {
+  Future<void> _resendCode() async {
     setState(() {
       _secondsRemaining = 300;
       _otpError = null;
     });
     _startCountdownTimer();
-    PopUpPemberitahuan.recoveryCodeSent(
-      context,
-      destination: widget.destination,
-    );
+    try {
+      await AuthRemoteDatasource.forgotPassword(destination: widget.destination);
+      if (!mounted) return;
+      PopUpPemberitahuan.recoveryCodeSent(
+        context,
+        destination: widget.destination,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _otpError = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
   }
 
   void _navigateBack() {
@@ -121,20 +131,37 @@ class _VerificationCodePageState extends State<VerificationCodePage> {
       return;
     }
 
-    setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 1000));
+    setState(() {
+      _isLoading = true;
+      _otpError = null;
+    });
 
-    if (!mounted) return;
-    setState(() => _isLoading = false);
+    try {
+      final resetToken = await AuthRemoteDatasource.verifyOtp(
+        destination: widget.destination,
+        otp: otp,
+      );
+      if (!mounted) return;
+      setState(() => _isLoading = false);
 
-    PopUpPemberitahuan.codeVerified(context);
+      PopUpPemberitahuan.codeVerified(context);
 
-    Navigator.push(
-      context,
-      AuthFadeRoute(
-        page: ResetPasswordPage(email: widget.destination),
-      ),
-    );
+      Navigator.push(
+        context,
+        AuthFadeRoute(
+          page: ResetPasswordPage(
+            email: widget.destination,
+            resetToken: resetToken,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _otpError = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
   }
 
   @override
@@ -317,25 +344,32 @@ class _VerificationCodePageState extends State<VerificationCodePage> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.timer_outlined,
-                    size: 14,
-                    color: AppColors.textMuted,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Expires in $_formattedTimer',
-                    style: const TextStyle(
+              Flexible(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.timer_outlined,
+                      size: 14,
                       color: AppColors.textMuted,
-                      fontSize: 12,
-                      fontFamily: 'Inter',
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        'Expires in $_formattedTimer',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 12,
+                          fontFamily: 'Inter',
+                          fontWeight: FontWeight.w600,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               InkWell(
                 borderRadius: BorderRadius.circular(4),

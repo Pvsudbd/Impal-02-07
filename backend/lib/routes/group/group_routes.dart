@@ -11,6 +11,7 @@ class GroupRoutes {
     // ─── GROUPS & MEMBERS ───────────────────────────────────────────────────
     router.get('/', authPipeline.addHandler(GroupController.listGroups));
     router.post('/', authPipeline.addHandler(GroupController.createGroup));
+    router.get('/lookup', authPipeline.addHandler(GroupController.lookupGroup));
     router.post('/join', authPipeline.addHandler(GroupController.joinGroup));
 
     router.get(
@@ -110,6 +111,14 @@ class GroupRoutes {
             GroupController.toggleGroupTaskComplete(r, idGroup, idGroupTask),
       )(req),
     );
+    router.patch(
+      '/<idGroup>/tasks/<idGroupTask>/toggle',
+      (Request req, String idGroup, String idGroupTask) =>
+          authPipeline.addHandler(
+        (Request r) =>
+            GroupController.toggleGroupTaskComplete(r, idGroup, idGroupTask),
+      )(req),
+    );
     router.delete(
       '/<idGroup>/tasks/<idGroupTask>',
       (Request req, String idGroup, String idGroupTask) =>
@@ -184,6 +193,26 @@ class GroupRoutes {
       (Request req, String idGroup, String idMeeting) =>
           authPipeline.addHandler(
         (Request r) => GroupController.deleteMeeting(r, idGroup, idMeeting),
+      )(req),
+    );
+
+    // ─── GROUP TAGS ─────────────────────────────────────────────────────────
+    router.get(
+      '/<idGroup>/tags',
+      (Request req, String idGroup) => authPipeline.addHandler(
+        (Request r) => GroupController.listGroupTags(r, idGroup),
+      )(req),
+    );
+    router.post(
+      '/<idGroup>/tags',
+      (Request req, String idGroup) => authPipeline.addHandler(
+        (Request r) => GroupController.createGroupTag(r, idGroup),
+      )(req),
+    );
+    router.delete(
+      '/<idGroup>/tags/<idTag>',
+      (Request req, String idGroup, String idTag) => authPipeline.addHandler(
+        (Request r) => GroupController.deleteGroupTag(r, idGroup, idTag),
       )(req),
     );
 

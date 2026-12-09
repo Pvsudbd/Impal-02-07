@@ -176,6 +176,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 label: 'Take Photo with Camera',
                 onTap: () {
                   Navigator.pop(ctx);
+                  UserProfileRepository().updateAvatar('avatar://camera');
                   PopUpPemberitahuan.profilePictureUpdated(context);
                 },
               ),
@@ -187,6 +188,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                 label: 'Choose from Gallery',
                 onTap: () {
                   Navigator.pop(ctx);
+                  UserProfileRepository().updateAvatar('avatar://gallery');
                   PopUpPemberitahuan.profilePictureUpdated(context);
                 },
               ),

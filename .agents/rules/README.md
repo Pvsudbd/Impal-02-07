@@ -26,6 +26,7 @@ Direktori ini adalah **pusat standarisasi modular (*single source of truth*)** u
 | [desktop_layout_consistency_rules.md](./desktop_layout_consistency_rules.md) | Standar konsistensi lebar Left Filter Sidebar (`240.0` dp), Right Detail Sidebar (`(maxWidth * 0.34).clamp(320, 430)` mengikuti `Team List`), format deadline, dan dimensi kartu antar-halaman Desktop (`Home`, `Team List`, `Dashboard Team`). |
 | [filter_pill_rules.md](./filter_pill_rules.md) | Standar desain **Filter Pill** (kategori, prioritas, & tag dengan dot warna) mengikuti gaya kanonik Home Page Mobile (translucent fill `0.16`/`0.24`, border `activeColor`, radius `999`, horizontal scroll `8 dp` gap). |
 | [interactive_control_size_rules.md](./interactive_control_size_rules.md) | Aturan ukuran tetap (*Zero Layout Shift*) untuk seluruh button, pill, dan toggle interaktif agar dimensi tidak berubah antar-state (misal `Mamdani On` ↔ `Mamdani Off`). |
+| [user_manual_rules.md](./user_manual_rules.md) | Aturan Penulisan User Manual (Task-Based, **Minimalis ala Apple + Full Dark Mode Aplikasi `#1E222B`/`#282D37`/`#FA6144`**, **SS UI Fokus & Hairline `#3B4150`**, Ringkas & Zero Jargon Teknis, **Akurasi Alur Umum: Username/Email tanpa Student ID/NIM**, Kedalaman Maks 3 Level, Docs-as-Code / Diátaxis, & ISO/IEC/IEEE 26514:2022). |
 
 ---
 

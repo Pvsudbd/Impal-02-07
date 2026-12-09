@@ -32,6 +32,52 @@ class CourseRoutes {
       )(req),
     );
 
+    // ─── COURSE GRADING RUBRIC COMPONENTS ─────────────────────────────────────
+    router.get(
+      '/<idCourse>/rubrics',
+      (Request req, String idCourse) => authPipeline.addHandler(
+        (Request r) => CourseController.getRubrics(r, idCourse),
+      )(req),
+    );
+
+    router.put(
+      '/<idCourse>/rubrics',
+      (Request req, String idCourse) => authPipeline.addHandler(
+        (Request r) => CourseController.replaceRubrics(r, idCourse),
+      )(req),
+    );
+
+    router.post(
+      '/<idCourse>/rubrics',
+      (Request req, String idCourse) => authPipeline.addHandler(
+        (Request r) => CourseController.addRubricComponent(r, idCourse),
+      )(req),
+    );
+
+    router.put(
+      '/<idCourse>/rubrics/<componentId>',
+      (Request req, String idCourse, String componentId) =>
+          authPipeline.addHandler(
+        (Request r) => CourseController.updateRubricComponent(
+          r,
+          idCourse,
+          componentId,
+        ),
+      )(req),
+    );
+
+    router.delete(
+      '/<idCourse>/rubrics/<componentId>',
+      (Request req, String idCourse, String componentId) =>
+          authPipeline.addHandler(
+        (Request r) => CourseController.deleteRubricComponent(
+          r,
+          idCourse,
+          componentId,
+        ),
+      )(req),
+    );
+
     return router;
   }
 }

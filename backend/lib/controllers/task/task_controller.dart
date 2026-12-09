@@ -273,6 +273,11 @@ class TaskController {
           ? rawIdTask
           : _uuid.v4();
 
+      final rawAlert = decoded['isAlertEnabled'] ?? decoded['is_alert_enabled'];
+      final isAlertEnabled = rawAlert == null
+          ? true
+          : (rawAlert == true || rawAlert == 1 || rawAlert == 'true');
+
       final created = await Task.create(
         idTask: idTask,
         idUser: idUser,
@@ -292,6 +297,14 @@ class TaskController {
         manualPriorityScore:
             ((decoded['priorityScore'] ?? decoded['priority_score']) as num?)
                 ?.toDouble(),
+        isAlertEnabled: isAlertEnabled,
+        rubricCourseId:
+            (decoded['rubricCourseId'] ?? decoded['rubric_course_id'])?.toString(),
+        rubricComponentId:
+            (decoded['rubricComponentId'] ?? decoded['rubric_component_id'])?.toString(),
+        rubricComponentName:
+            (decoded['rubricComponentName'] ?? decoded['rubric_component_name'])
+                ?.toString(),
         tags: tags,
       );
 
@@ -478,6 +491,13 @@ class TaskController {
         }
       }
 
+      bool? isAlertEnabled;
+      if (decoded.containsKey('isAlertEnabled') ||
+          decoded.containsKey('is_alert_enabled')) {
+        final rawAlert = decoded['isAlertEnabled'] ?? decoded['is_alert_enabled'];
+        isAlertEnabled = rawAlert == true || rawAlert == 1 || rawAlert == 'true';
+      }
+
       final updated = await Task.update(
         idTask: idTask,
         idUser: idUser,
@@ -499,6 +519,14 @@ class TaskController {
             ((decoded['priorityScore'] ?? decoded['priority_score']) as num?)
                 ?.toDouble(),
         isCompleted: isCompleted,
+        isAlertEnabled: isAlertEnabled,
+        rubricCourseId:
+            (decoded['rubricCourseId'] ?? decoded['rubric_course_id'])?.toString(),
+        rubricComponentId:
+            (decoded['rubricComponentId'] ?? decoded['rubric_component_id'])?.toString(),
+        rubricComponentName:
+            (decoded['rubricComponentName'] ?? decoded['rubric_component_name'])
+                ?.toString(),
         tags: tags,
       );
 

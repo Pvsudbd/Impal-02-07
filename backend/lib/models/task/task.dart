@@ -16,9 +16,40 @@ class Task {
   String _priority;
   bool _isFuzzyAuto;
   bool _isCompleted;
+  bool _isAlertEnabled;
+  String? _rubricCourseId;
+  String? _rubricComponentId;
+  String? _rubricComponentName;
   List<dynamic> _tags;
   DateTime? _createdAt;
   DateTime? _updatedAt;
+
+  static bool _extendedTaskColsAvailable = false;
+
+  static Future<bool> supportsExtendedColumns({DbTransaction? tx}) async {
+    if (_extendedTaskColsAvailable) return true;
+    const sql = '''
+      SELECT COUNT(*) FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = 'task'
+        AND column_name IN ('is_alert_enabled', 'rubric_course_id', 'rubric_component_id', 'rubric_component_name')
+    ''';
+    final res =
+        tx != null ? await tx.query(sql, {}) : await Database.query(sql, {});
+    final count = int.tryParse(res.rows.first.colAt(0)?.toString() ?? '0') ?? 0;
+    if (count >= 4) {
+      _extendedTaskColsAvailable = true;
+    }
+    return _extendedTaskColsAvailable;
+  }
+
+  static bool _parseBool(dynamic val, {bool fallback = false}) {
+    if (val == null) return fallback;
+    if (val is bool) return val;
+    if (val is num) return val != 0;
+    final s = val.toString().trim().toLowerCase();
+    return s == 'true' || s == '1' || s == 't';
+  }
 
   Task({
     required String taskId,
@@ -33,6 +64,10 @@ class Task {
     required String priority,
     required bool isFuzzyAuto,
     bool isCompleted = false,
+    bool isAlertEnabled = true,
+    String? rubricCourseId,
+    String? rubricComponentId,
+    String? rubricComponentName,
     List<dynamic> tags = const [],
     DateTime? createdAt,
     DateTime? updatedAt,
@@ -48,6 +83,10 @@ class Task {
         _priority = priority,
         _isFuzzyAuto = isFuzzyAuto,
         _isCompleted = isCompleted,
+        _isAlertEnabled = isAlertEnabled,
+        _rubricCourseId = rubricCourseId,
+        _rubricComponentId = rubricComponentId,
+        _rubricComponentName = rubricComponentName,
         _tags = List<dynamic>.from(tags),
         _createdAt = createdAt,
         _updatedAt = updatedAt;
@@ -108,6 +147,10 @@ class Task {
       priority: row['priority']?.toString() ?? 'MEDIUM',
       isFuzzyAuto: row['is_fuzzy_auto'] == 1 || row['is_fuzzy_auto'] == true,
       isCompleted: row['is_completed'] == 1 || row['is_completed'] == true,
+      isAlertEnabled: _parseBool(row['is_alert_enabled'], fallback: true),
+      rubricCourseId: row['rubric_course_id']?.toString(),
+      rubricComponentId: row['rubric_component_id']?.toString(),
+      rubricComponentName: row['rubric_component_name']?.toString(),
       tags: _parseTags(row['tags']),
       createdAt: _parseNullableDate(row['created_at']),
       updatedAt: _parseNullableDate(row['updated_at']),
@@ -137,6 +180,17 @@ class Task {
           (json['isFuzzyAuto'] ?? json['is_fuzzy_auto']) == true,
       isCompleted: (json['isCompleted'] ?? json['is_completed']) == 1 ||
           (json['isCompleted'] ?? json['is_completed']) == true,
+      isAlertEnabled: _parseBool(
+        json['isAlertEnabled'] ?? json['is_alert_enabled'],
+        fallback: true,
+      ),
+      rubricCourseId:
+          (json['rubricCourseId'] ?? json['rubric_course_id'])?.toString(),
+      rubricComponentId:
+          (json['rubricComponentId'] ?? json['rubric_component_id'])?.toString(),
+      rubricComponentName:
+          (json['rubricComponentName'] ?? json['rubric_component_name'])
+              ?.toString(),
       tags: _parseTags(json['tags']),
       createdAt: _parseNullableDate(json['createdAt'] ?? json['created_at']),
       updatedAt: _parseNullableDate(json['updatedAt'] ?? json['updated_at']),
@@ -169,6 +223,14 @@ class Task {
       'is_fuzzy_auto': _isFuzzyAuto ? 1 : 0,
       'isCompleted': _isCompleted,
       'is_completed': _isCompleted ? 1 : 0,
+      'isAlertEnabled': _isAlertEnabled,
+      'is_alert_enabled': _isAlertEnabled,
+      'rubricCourseId': _rubricCourseId,
+      'rubric_course_id': _rubricCourseId,
+      'rubricComponentId': _rubricComponentId,
+      'rubric_component_id': _rubricComponentId,
+      'rubricComponentName': _rubricComponentName,
+      'rubric_component_name': _rubricComponentName,
       'tags': _tags,
       'createdAt': _createdAt?.toIso8601String(),
       'updatedAt': _updatedAt?.toIso8601String(),
@@ -188,6 +250,10 @@ class Task {
   String get priority => _priority;
   bool get isFuzzyAuto => _isFuzzyAuto;
   bool get isCompleted => _isCompleted;
+  bool get isAlertEnabled => _isAlertEnabled;
+  String? get rubricCourseId => _rubricCourseId;
+  String? get rubricComponentId => _rubricComponentId;
+  String? get rubricComponentName => _rubricComponentName;
   List<dynamic> get tags => List.unmodifiable(_tags);
   DateTime? get createdAt => _createdAt;
   DateTime? get updatedAt => _updatedAt;
@@ -238,6 +304,11 @@ class Task {
       params['q'] = '%${query.trim()}%';
     }
 
+    final hasExtended = await supportsExtendedColumns();
+    final extCols = hasExtended
+        ? ', t.is_alert_enabled, t.rubric_course_id, t.rubric_component_id, t.rubric_component_name'
+        : '';
+
     final sql = '''
       SELECT
         t.id_task,
@@ -254,7 +325,7 @@ class Task {
         t.is_completed,
         t.tags,
         t.created_at,
-        t.updated_at
+        t.updated_at$extCols
       FROM task t
       LEFT JOIN course c ON t.id_course = c.id_course
       WHERE ${conditions.join(' AND ')}
@@ -266,7 +337,11 @@ class Task {
   }
 
   static Future<Task?> findById(String idTask, String idUser) async {
-    const sql = '''
+    final hasExtended = await supportsExtendedColumns();
+    final extCols = hasExtended
+        ? ', t.is_alert_enabled, t.rubric_course_id, t.rubric_component_id, t.rubric_component_name'
+        : '';
+    final sql = '''
       SELECT
         t.id_task,
         t.id_user,
@@ -282,7 +357,7 @@ class Task {
         t.is_completed,
         t.tags,
         t.created_at,
-        t.updated_at
+        t.updated_at$extCols
       FROM task t
       LEFT JOIN course c ON t.id_course = c.id_course
       WHERE t.id_task = :idTask AND t.id_user = :idUser
@@ -309,6 +384,10 @@ class Task {
     bool isFuzzyAuto = true,
     String? manualPriority,
     double? manualPriorityScore,
+    bool isAlertEnabled = true,
+    String? rubricCourseId,
+    String? rubricComponentId,
+    String? rubricComponentName,
     List<dynamic> tags = const [],
   }) async {
     final safeTitle = taskTitle.trim().length > 150
@@ -345,33 +424,72 @@ class Task {
         );
       }
 
-      await tx.query(
-        '''
-        INSERT INTO task (
-          id_task, id_user, id_course, task_title, description,
-          deadline, grade_weight, priority_score, priority,
-          is_fuzzy_auto, is_completed, tags, created_at, updated_at
-        )
-        VALUES (
-          :idTask, :idUser, :idCourse, :taskTitle, :description,
-          :deadline::timestamp, :gradeWeight, :priorityScore, :priority,
-          :isFuzzyAuto, 0, :tags::jsonb, NOW(), NOW()
-        )
-        ''',
-        {
-          'idTask': idTask,
-          'idUser': idUser,
-          'idCourse': resolvedCourseId,
-          'taskTitle': safeTitle,
-          'description': description,
-          'deadline': deadline.toIso8601String(),
-          'gradeWeight': gradeWeight,
-          'priorityScore': finalScore,
-          'priority': finalPriority,
-          'isFuzzyAuto': isFuzzyAuto ? 1 : 0,
-          'tags': jsonEncode(tags),
-        },
-      );
+      final hasExtended = await supportsExtendedColumns(tx: tx);
+      if (hasExtended) {
+        await tx.query(
+          '''
+          INSERT INTO task (
+            id_task, id_user, id_course, task_title, description,
+            deadline, grade_weight, priority_score, priority,
+            is_fuzzy_auto, is_completed, is_alert_enabled,
+            rubric_course_id, rubric_component_id, rubric_component_name,
+            tags, created_at, updated_at
+          )
+          VALUES (
+            :idTask, :idUser, :idCourse, :taskTitle, :description,
+            :deadline::timestamp, :gradeWeight, :priorityScore, :priority,
+            :isFuzzyAuto, 0, :isAlertEnabled,
+            :rubricCourseId, :rubricComponentId, :rubricComponentName,
+            :tags::jsonb, NOW(), NOW()
+          )
+          ''',
+          {
+            'idTask': idTask,
+            'idUser': idUser,
+            'idCourse': resolvedCourseId,
+            'taskTitle': safeTitle,
+            'description': description,
+            'deadline': deadline.toIso8601String(),
+            'gradeWeight': gradeWeight,
+            'priorityScore': finalScore,
+            'priority': finalPriority,
+            'isFuzzyAuto': isFuzzyAuto ? 1 : 0,
+            'isAlertEnabled': isAlertEnabled,
+            'rubricCourseId': rubricCourseId?.trim().isNotEmpty == true ? rubricCourseId!.trim() : null,
+            'rubricComponentId': rubricComponentId?.trim().isNotEmpty == true ? rubricComponentId!.trim() : null,
+            'rubricComponentName': rubricComponentName?.trim().isNotEmpty == true ? rubricComponentName!.trim() : null,
+            'tags': jsonEncode(tags),
+          },
+        );
+      } else {
+        await tx.query(
+          '''
+          INSERT INTO task (
+            id_task, id_user, id_course, task_title, description,
+            deadline, grade_weight, priority_score, priority,
+            is_fuzzy_auto, is_completed, tags, created_at, updated_at
+          )
+          VALUES (
+            :idTask, :idUser, :idCourse, :taskTitle, :description,
+            :deadline::timestamp, :gradeWeight, :priorityScore, :priority,
+            :isFuzzyAuto, 0, :tags::jsonb, NOW(), NOW()
+          )
+          ''',
+          {
+            'idTask': idTask,
+            'idUser': idUser,
+            'idCourse': resolvedCourseId,
+            'taskTitle': safeTitle,
+            'description': description,
+            'deadline': deadline.toIso8601String(),
+            'gradeWeight': gradeWeight,
+            'priorityScore': finalScore,
+            'priority': finalPriority,
+            'isFuzzyAuto': isFuzzyAuto ? 1 : 0,
+            'tags': jsonEncode(tags),
+          },
+        );
+      }
     });
 
     final created = await findById(idTask, idUser);
@@ -395,6 +513,10 @@ class Task {
     String? manualPriority,
     double? manualPriorityScore,
     bool? isCompleted,
+    bool? isAlertEnabled,
+    String? rubricCourseId,
+    String? rubricComponentId,
+    String? rubricComponentName,
     List<dynamic>? tags,
   }) async {
     final existing = await findById(idTask, idUser);
@@ -488,6 +610,24 @@ class Task {
       if (tags != null) {
         updates.add('tags = :tags::jsonb');
         params['tags'] = jsonEncode(tags);
+      }
+      if (await supportsExtendedColumns(tx: tx)) {
+        if (isAlertEnabled != null) {
+          updates.add('is_alert_enabled = :isAlertEnabled');
+          params['isAlertEnabled'] = isAlertEnabled;
+        }
+        if (rubricCourseId != null) {
+          updates.add('rubric_course_id = :rubricCourseId');
+          params['rubricCourseId'] = rubricCourseId.trim().isEmpty ? null : rubricCourseId.trim();
+        }
+        if (rubricComponentId != null) {
+          updates.add('rubric_component_id = :rubricComponentId');
+          params['rubricComponentId'] = rubricComponentId.trim().isEmpty ? null : rubricComponentId.trim();
+        }
+        if (rubricComponentName != null) {
+          updates.add('rubric_component_name = :rubricComponentName');
+          params['rubricComponentName'] = rubricComponentName.trim().isEmpty ? null : rubricComponentName.trim();
+        }
       }
 
       if (updates.isNotEmpty) {

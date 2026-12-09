@@ -31,6 +31,16 @@ class ProfileRoutes {
       authPipeline.addHandler(ProfileController.changePassword),
     );
 
+    router.put(
+      '/avatar',
+      authPipeline.addHandler(ProfileController.updateAvatar),
+    );
+
+    router.delete(
+      '/avatar',
+      authPipeline.addHandler(ProfileController.deleteAvatar),
+    );
+
     // ─── REMINDER, BRIEFING & AI PREFERENCES ──────────────────────────────────
     // GET  /api/profile/preferences → Ambil preferensi reminder, schedule & AI
     // PUT  /api/profile/preferences → Simpan preferensi reminder, schedule & AI

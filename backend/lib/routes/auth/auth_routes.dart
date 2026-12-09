@@ -13,6 +13,15 @@ class AuthRoutes {
     // POST /api/auth/login
     router.post('/login', AuthController.login);
 
+    // POST /api/auth/forgot-password
+    router.post('/forgot-password', AuthController.forgotPassword);
+
+    // POST /api/auth/verify-otp
+    router.post('/verify-otp', AuthController.verifyOtp);
+
+    // POST /api/auth/reset-password
+    router.post('/reset-password', AuthController.resetPassword);
+
     // GET /api/auth/me (Protected with JWT middleware)
     final pipeline = const Pipeline()
         .addMiddleware(checkAuthMiddleware())

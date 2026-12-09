@@ -490,7 +490,7 @@ void main() {
         // Restore 1440x980 before Change Password dialog redirect check
         await pumpDesktopHomeProfile(tester);
 
-        // Open Change Password confirmation dialog mirroring Mobile & verify redirect to ForgotPassword
+        // Open Change Password dialog wired to PUT /api/profile/password & verify ForgotPassword link
         final passBtn =
             find.byKey(const Key('desktop_open_change_password_button'));
         await tester.ensureVisible(passBtn);
@@ -498,10 +498,25 @@ void main() {
         await tester.pumpAndSettle();
 
         expect(
-          find.textContaining('redirected to the secure verification'),
+          find.byKey(const Key('desktop_change_current_password_field')),
           findsOneWidget,
         );
-        expect(find.text('Continue to Reset Password'), findsOneWidget);
+        expect(
+          find.byKey(const Key('desktop_change_new_password_field')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('desktop_change_confirm_password_field')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('desktop_update_password_submit_button')),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Forgot current password? Continue to Reset Password'),
+          findsOneWidget,
+        );
 
         await tester.tap(
           find.byKey(const Key('desktop_continue_reset_password_button')),

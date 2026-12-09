@@ -187,7 +187,11 @@ class ScheduleRepository {
               notes: preservedNotes,
               meetingUrl: preservedUrl,
               date: preservedDate,
-              repeat: rawMap.containsKey('repeat') ? m.repeat : existing.repeat,
+              repeat: (rawMap.containsKey('repeat') ||
+                      rawMap.containsKey('is_repeat') ||
+                      rawMap.containsKey('isRepeat'))
+                  ? m.repeat
+                  : existing.repeat,
             );
           }
           return m;
@@ -341,6 +345,8 @@ class ScheduleRepository {
         'meeting_url': item.meetingUrl ?? '',
         'isAlertEnabled': item.isAlertEnabled,
         'is_alert_enabled': item.isAlertEnabled,
+        'repeat': item.repeat,
+        'is_repeat': item.repeat,
         if (item.teamName != null && item.teamName!.isNotEmpty) 'teamName': item.teamName,
       };
 
@@ -528,6 +534,8 @@ class ScheduleRepository {
         'meeting_url': item.meetingUrl ?? '',
         'isAlertEnabled': item.isAlertEnabled,
         'is_alert_enabled': item.isAlertEnabled,
+        'repeat': item.repeat,
+        'is_repeat': item.repeat,
         if (item.teamName != null && item.teamName!.isNotEmpty) 'teamName': item.teamName,
       };
 

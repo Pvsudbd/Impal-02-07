@@ -222,6 +222,18 @@ class CourseRubricRepository extends ChangeNotifier {
           if (id.isEmpty || rawName.trim().isEmpty) continue;
 
           final split = _splitCourseLabel(rawName);
+          final rawComponents = item['components'];
+          final parsedServerComponents = rawComponents is List
+              ? rawComponents
+                  .whereType<Map>()
+                  .map(
+                    (c) => RubricComponentModel.fromMap(
+                      Map<String, dynamic>.from(c),
+                    ),
+                  )
+                  .where((c) => c.name.trim().isNotEmpty)
+                  .toList()
+              : <RubricComponentModel>[];
           final alreadyIndex = updated.indexWhere(
             (c) =>
                 c.id == id ||
@@ -236,10 +248,23 @@ class CourseRubricRepository extends ChangeNotifier {
                 courseCode: split.code,
                 courseName: split.name,
                 credits: credits.clamp(1, 8),
-                components: CourseRubricModel.defaultPresetComponents(id),
+                components: parsedServerComponents.isNotEmpty
+                    ? parsedServerComponents
+                    : CourseRubricModel.defaultPresetComponents(id),
               ),
             );
             changed = true;
+          } else if (parsedServerComponents.isNotEmpty) {
+            final existingCourse = updated[alreadyIndex];
+            if (existingCourse.id != id ||
+                existingCourse.components.length != parsedServerComponents.length) {
+              updated[alreadyIndex] = existingCourse.copyWith(
+                id: id,
+                credits: credits.clamp(1, 8),
+                components: parsedServerComponents,
+              );
+              changed = true;
+            }
           }
         }
 
@@ -576,6 +601,9 @@ class CourseRubricRepository extends ChangeNotifier {
     var id = 'course_${DateTime.now().microsecondsSinceEpoch}';
 
     final token = await _getToken();
+    final presetDraft = applyStandardPreset
+        ? CourseRubricModel.defaultPresetComponents(id)
+        : const <RubricComponentModel>[];
     if (token != null && token.isNotEmpty) {
       final apiCourseName = normalizedCode.isNotEmpty
           ? '$normalizedCode - $trimmedName'
@@ -586,6 +614,8 @@ class CourseRubricRepository extends ChangeNotifier {
           {
             'courseName': apiCourseName,
             'credits': safeCredits,
+            if (applyStandardPreset)
+              'components': presetDraft.map((c) => c.toMap()).toList(),
           },
           token: token,
         );
@@ -717,10 +747,25 @@ class CourseRubricRepository extends ChangeNotifier {
     if (index == -1) {
       return const RubricMutationResult.error('Course not found.');
     }
+    final preset = CourseRubricModel.defaultPresetComponents(courseId);
+    final token = await _getToken();
+    if (token != null && token.isNotEmpty && !courseId.startsWith('course_')) {
+      try {
+        final res = await ApiClient.put(
+          '/api/courses/${Uri.encodeComponent(courseId)}/rubrics',
+          {'components': preset.map((c) => c.toMap()).toList()},
+          token: token,
+        );
+        if (res['status'] != 'success') {
+          return RubricMutationResult.error(
+            res['message']?.toString() ?? 'Failed to save rubric preset.',
+          );
+        }
+      } catch (_) {}
+    }
+
     final updated = List<CourseRubricModel>.from(_courses);
-    updated[index] = updated[index].copyWith(
-      components: CourseRubricModel.defaultPresetComponents(courseId),
-    );
+    updated[index] = updated[index].copyWith(components: preset);
     _courses = updated;
     notifyListeners();
     await _persist();
@@ -766,7 +811,32 @@ class CourseRubricRepository extends ChangeNotifier {
       );
     }
 
-    final compId = 'comp_${DateTime.now().microsecondsSinceEpoch}';
+    var compId = 'comp_${DateTime.now().microsecondsSinceEpoch}';
+    final token = await _getToken();
+    if (token != null && token.isNotEmpty && !courseId.startsWith('course_')) {
+      try {
+        final res = await ApiClient.post(
+          '/api/courses/${Uri.encodeComponent(courseId)}/rubrics',
+          {
+            'id': compId,
+            'name': trimmed,
+            'weightPercent': weightPercent,
+            if (assignedTeamId != null) 'assignedTeamId': assignedTeamId,
+            if (assignedTeamName != null) 'assignedTeamName': assignedTeamName,
+          },
+          token: token,
+        );
+        if (res['status'] != 'success') {
+          return RubricMutationResult.error(
+            res['message']?.toString() ?? 'Failed to add rubric component.',
+          );
+        }
+        if (res['data'] is Map && res['data']['id'] != null) {
+          compId = res['data']['id'].toString();
+        }
+      } catch (_) {}
+    }
+
     final updatedCourses = _clearTeamMatches(
       _courses,
       teamId: assignedTeamId,
@@ -845,6 +915,25 @@ class CourseRubricRepository extends ChangeNotifier {
       weightPercent: weightPercent,
     );
 
+    final token = await _getToken();
+    if (token != null && token.isNotEmpty && !courseId.startsWith('course_')) {
+      try {
+        final res = await ApiClient.put(
+          '/api/courses/${Uri.encodeComponent(courseId)}/rubrics/${Uri.encodeComponent(componentId)}',
+          {
+            'name': trimmed,
+            'weightPercent': weightPercent,
+          },
+          token: token,
+        );
+        if (res['status'] != 'success') {
+          return RubricMutationResult.error(
+            res['message']?.toString() ?? 'Failed to update rubric component.',
+          );
+        }
+      } catch (_) {}
+    }
+
     final updatedCourses = List<CourseRubricModel>.from(_courses);
     updatedCourses[courseIndex] = course.copyWith(components: updatedComps);
     _courses = updatedCourses;
@@ -859,6 +948,16 @@ class CourseRubricRepository extends ChangeNotifier {
   }) async {
     final courseIndex = _courses.indexWhere((c) => c.id == courseId);
     if (courseIndex == -1) return;
+
+    final token = await _getToken();
+    if (token != null && token.isNotEmpty && !courseId.startsWith('course_')) {
+      try {
+        await ApiClient.delete(
+          '/api/courses/${Uri.encodeComponent(courseId)}/rubrics/${Uri.encodeComponent(componentId)}',
+          token: token,
+        );
+      } catch (_) {}
+    }
 
     final updatedCourses = List<CourseRubricModel>.from(_courses);
     final target = updatedCourses[courseIndex];

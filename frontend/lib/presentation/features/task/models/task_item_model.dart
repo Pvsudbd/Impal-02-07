@@ -295,6 +295,17 @@ class TaskItemModel {
         ? 'N/A (Overdue)'
         : (score > 0.0 ? 'z* = ${score.toStringAsFixed(1)}' : 'z* = 32.4');
     final gradeWeight = (json['grade_weight'] as num?)?.round();
+    final rawAlert = json['is_alert_enabled'] ?? json['isAlertEnabled'];
+    final isAlertEnabled = rawAlert == null
+        ? true
+        : (rawAlert == true || rawAlert == 1 || rawAlert == 'true');
+    final rubricCourseId =
+        (json['rubric_course_id'] ?? json['rubricCourseId'])?.toString();
+    final rubricComponentId =
+        (json['rubric_component_id'] ?? json['rubricComponentId'])?.toString();
+    final rubricComponentName =
+        (json['rubric_component_name'] ?? json['rubricComponentName'])
+            ?.toString();
 
     return TaskItemModel(
       id: id,
@@ -309,6 +320,7 @@ class TaskItemModel {
       course: course,
       notes: notes,
       isAutomaticWeight: isAutomaticWeight,
+      isAlertEnabled: isAlertEnabled,
       isCompleted: isCompleted,
       isCollegeTask: course.isNotEmpty ||
           tags.any((t) => t.label.trim().toLowerCase() == 'college'),
@@ -316,6 +328,9 @@ class TaskItemModel {
       centroidScale: 'scale(0-100)',
       warningNotice: '*This task is assigned to you',
       dateCreated: 'Created',
+      rubricCourseId: rubricCourseId,
+      rubricComponentId: rubricComponentId,
+      rubricComponentName: rubricComponentName,
       gradeWeightPercent: gradeWeight,
     );
   }
@@ -335,6 +350,13 @@ class TaskItemModel {
       'priority': priority.label.toUpperCase(),
       'is_fuzzy_auto': isAutomaticWeight,
       'is_completed': isCompleted,
+      'is_alert_enabled': isAlertEnabled,
+      if (rubricCourseId != null && rubricCourseId!.isNotEmpty)
+        'rubric_course_id': rubricCourseId,
+      if (rubricComponentId != null && rubricComponentId!.isNotEmpty)
+        'rubric_component_id': rubricComponentId,
+      if (rubricComponentName != null && rubricComponentName!.isNotEmpty)
+        'rubric_component_name': rubricComponentName,
       'grade_weight': (gradeWeightPercent != null ? gradeWeightPercent!.toDouble() : 0.0),
       'tags': tags
           .map((t) {

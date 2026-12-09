@@ -17,6 +17,8 @@ class PersonalSchedule extends Agenda {
     super.meetingUrl,
     super.isAlertEnabled = true,
     super.hasAlertColumn = true,
+    super.isRepeat = false,
+    super.hasRepeatColumn = false,
     required this.date,
     required this.category,
     this.notes,
@@ -71,6 +73,8 @@ class PersonalSchedule extends Agenda {
       meetingUrl: row['meeting_url']?.toString(),
       isAlertEnabled: Agenda.parseAlertFlag(row['is_alert_enabled']),
       hasAlertColumn: row.containsKey('is_alert_enabled'),
+      isRepeat: Agenda.parseRepeatFlag(row['is_repeat'], fallback: false),
+      hasRepeatColumn: row.containsKey('is_repeat'),
       notes: row['notes']?.toString(),
     );
   }
@@ -127,7 +131,9 @@ class PersonalSchedule extends Agenda {
         'is_alert_enabled': isAlertEnabled,
       },
       'notes': notes,
-      'repeat': false,
+      'repeat': isRepeat,
+      'isRepeat': isRepeat,
+      'is_repeat': isRepeat,
     };
   }
 
@@ -138,9 +144,11 @@ class PersonalSchedule extends Agenda {
   // Database operations
   static Future<List<PersonalSchedule>> findByUser(String idUser) async {
     final hasAlertCol = await Agenda.supportsAlertColumn();
-    final selectCols = hasAlertCol
-        ? 'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url, a.is_alert_enabled,'
-        : 'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,';
+    final hasRepeatCol = await Agenda.supportsRepeatColumn();
+    final selectCols =
+        'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,'
+        '${hasAlertCol ? ' a.is_alert_enabled,' : ''}'
+        '${hasRepeatCol ? ' a.is_repeat,' : ''}';
     final sql = '''
       SELECT $selectCols
              ps.date, ps.category, ps.location, ps.notes
@@ -163,9 +171,11 @@ class PersonalSchedule extends Agenda {
     String idUser,
   ) async {
     final hasAlertCol = await Agenda.supportsAlertColumn();
-    final selectCols = hasAlertCol
-        ? 'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url, a.is_alert_enabled,'
-        : 'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,';
+    final hasRepeatCol = await Agenda.supportsRepeatColumn();
+    final selectCols =
+        'a.id_agenda, a.id_user, a.title, a.start_time, a.end_time, a.agenda_type, a.meeting_url,'
+        '${hasAlertCol ? ' a.is_alert_enabled,' : ''}'
+        '${hasRepeatCol ? ' a.is_repeat,' : ''}';
     final sql = '''
       SELECT $selectCols
              ps.date, ps.category, ps.location, ps.notes
@@ -195,6 +205,7 @@ class PersonalSchedule extends Agenda {
     String? location,
     String? meetingUrl,
     bool isAlertEnabled = true,
+    bool isRepeat = false,
     String? notes,
   }) async {
     final safeTitle = title.trim().length > 150
@@ -216,38 +227,46 @@ class PersonalSchedule extends Agenda {
 
     await Database.transaction((tx) async {
       final hasAlertCol = await Agenda.supportsAlertColumn(tx: tx);
-      if (hasAlertCol) {
-        await tx.query(
-          '''
-          INSERT INTO agenda (id_agenda, id_user, title, start_time, end_time, agenda_type, meeting_url, is_alert_enabled, created_at, updated_at)
-          VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'PERSONAL', :meetingUrl, :isAlertEnabled, NOW(), NOW())
-          ''',
-          {
-            'idAgenda': idAgenda,
-            'idUser': idUser,
-            'title': safeTitle,
-            'startTime': startTime,
-            'endTime': endTime,
-            'meetingUrl': safeMeetingUrl,
-            'isAlertEnabled': isAlertEnabled,
-          },
-        );
-      } else {
-        await tx.query(
-          '''
-          INSERT INTO agenda (id_agenda, id_user, title, start_time, end_time, agenda_type, meeting_url, created_at, updated_at)
-          VALUES (:idAgenda, :idUser, :title, :startTime::time, :endTime::time, 'PERSONAL', :meetingUrl, NOW(), NOW())
-          ''',
-          {
-            'idAgenda': idAgenda,
-            'idUser': idUser,
-            'title': safeTitle,
-            'startTime': startTime,
-            'endTime': endTime,
-            'meetingUrl': safeMeetingUrl,
-          },
-        );
-      }
+      final hasRepeatCol = await Agenda.supportsRepeatColumn(tx: tx);
+      final cols = [
+        'id_agenda',
+        'id_user',
+        'title',
+        'start_time',
+        'end_time',
+        'agenda_type',
+        'meeting_url',
+        if (hasAlertCol) 'is_alert_enabled',
+        if (hasRepeatCol) 'is_repeat',
+        'created_at',
+        'updated_at',
+      ];
+      final vals = [
+        ':idAgenda',
+        ':idUser',
+        ':title',
+        ':startTime::time',
+        ':endTime::time',
+        "'PERSONAL'",
+        ':meetingUrl',
+        if (hasAlertCol) ':isAlertEnabled',
+        if (hasRepeatCol) ':isRepeat',
+        'NOW()',
+        'NOW()',
+      ];
+      await tx.query(
+        'INSERT INTO agenda (${cols.join(', ')}) VALUES (${vals.join(', ')})',
+        {
+          'idAgenda': idAgenda,
+          'idUser': idUser,
+          'title': safeTitle,
+          'startTime': startTime,
+          'endTime': endTime,
+          'meetingUrl': safeMeetingUrl,
+          if (hasAlertCol) 'isAlertEnabled': isAlertEnabled,
+          if (hasRepeatCol) 'isRepeat': isRepeat,
+        },
+      );
 
       await tx.query(
         '''
@@ -278,6 +297,7 @@ class PersonalSchedule extends Agenda {
     String? meetingUrl,
     bool clearMeetingUrl = false,
     bool? isAlertEnabled,
+    bool? isRepeat,
     String? notes,
   }) async {
     // BOLA / IDOR Protection: verify ownership before update
@@ -334,6 +354,10 @@ class PersonalSchedule extends Agenda {
       if (isAlertEnabled != null && await Agenda.supportsAlertColumn(tx: tx)) {
         agendaUpdates.add('is_alert_enabled = :isAlertEnabled');
         agendaParams['isAlertEnabled'] = isAlertEnabled;
+      }
+      if (isRepeat != null && await Agenda.supportsRepeatColumn(tx: tx)) {
+        agendaUpdates.add('is_repeat = :isRepeat');
+        agendaParams['isRepeat'] = isRepeat;
       }
 
       if (agendaUpdates.isNotEmpty) {

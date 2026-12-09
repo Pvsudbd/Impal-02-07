@@ -305,6 +305,15 @@ class AgendaController {
             )
           : true;
 
+      final isRepeat = decoded.containsKey('isRepeat') ||
+              decoded.containsKey('is_repeat') ||
+              decoded.containsKey('repeat')
+          ? Agenda.parseRepeatFlag(
+              decoded['isRepeat'] ?? decoded['is_repeat'] ?? decoded['repeat'],
+              fallback: true,
+            )
+          : true;
+
       await CourseSchedule.create(
         idAgenda: idAgenda,
         idUser: idUser,
@@ -317,6 +326,7 @@ class AgendaController {
         room: room,
         meetingUrl: meetingUrl,
         isAlertEnabled: isAlertEnabled,
+        isRepeat: isRepeat,
       );
 
       final created = await CourseSchedule.findById(idAgenda, idUser);
@@ -481,6 +491,15 @@ class AgendaController {
             )
           : null;
 
+      final bool? isRepeat = decoded.containsKey('isRepeat') ||
+              decoded.containsKey('is_repeat') ||
+              decoded.containsKey('repeat')
+          ? Agenda.parseRepeatFlag(
+              decoded['isRepeat'] ?? decoded['is_repeat'] ?? decoded['repeat'],
+              fallback: true,
+            )
+          : null;
+
       await CourseSchedule.update(
         idAgenda: idAgenda,
         idUser: idUser,
@@ -495,6 +514,7 @@ class AgendaController {
         clearMeetingUrl:
             hasMeetingUrlKey && (meetingUrl == null || meetingUrl.isEmpty),
         isAlertEnabled: isAlertEnabled,
+        isRepeat: isRepeat,
       );
 
       final updated = await CourseSchedule.findById(idAgenda, idUser);
@@ -747,6 +767,15 @@ class AgendaController {
             )
           : true;
 
+      final isRepeat = decoded.containsKey('isRepeat') ||
+              decoded.containsKey('is_repeat') ||
+              decoded.containsKey('repeat')
+          ? Agenda.parseRepeatFlag(
+              decoded['isRepeat'] ?? decoded['is_repeat'] ?? decoded['repeat'],
+              fallback: false,
+            )
+          : false;
+
       await PersonalSchedule.create(
         idAgenda: idAgenda,
         idUser: idUser,
@@ -758,6 +787,7 @@ class AgendaController {
         location: location,
         meetingUrl: meetingUrl,
         isAlertEnabled: isAlertEnabled,
+        isRepeat: isRepeat,
         notes: notes,
       );
 
@@ -917,6 +947,15 @@ class AgendaController {
             )
           : null;
 
+      final bool? isRepeat = decoded.containsKey('isRepeat') ||
+              decoded.containsKey('is_repeat') ||
+              decoded.containsKey('repeat')
+          ? Agenda.parseRepeatFlag(
+              decoded['isRepeat'] ?? decoded['is_repeat'] ?? decoded['repeat'],
+              fallback: false,
+            )
+          : null;
+
       await PersonalSchedule.update(
         idAgenda: idAgenda,
         idUser: idUser,
@@ -930,6 +969,7 @@ class AgendaController {
         clearMeetingUrl:
             hasMeetingUrlKey && (meetingUrl == null || meetingUrl.isEmpty),
         isAlertEnabled: isAlertEnabled,
+        isRepeat: isRepeat,
         notes: notes,
       );
 

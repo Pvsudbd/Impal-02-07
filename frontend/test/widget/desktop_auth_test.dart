@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:impal_smart_todolist/core/network/api_client.dart';
 import 'package:impal_smart_todolist/core/services/auth_session_cache.dart';
 import 'package:impal_smart_todolist/core/services/session_logout_service.dart';
 import 'package:impal_smart_todolist/presentation/features/auth/forgot_password_page.dart';
@@ -16,6 +17,26 @@ void main() {
   setUp(() {
     AuthSessionCache.instance.clear();
     SharedPreferences.setMockInitialValues({});
+    ApiClient.testRequestHandler = (method, endpoint, body, token) async {
+      if (endpoint == '/api/auth/forgot-password') {
+        return {'status': 'success', 'message': 'Kode OTP dikirim.'};
+      }
+      if (endpoint == '/api/auth/verify-otp') {
+        return {
+          'status': 'success',
+          'message': 'Kode OTP berhasil diverifikasi.',
+          'resetToken': 'mock-reset-token',
+        };
+      }
+      if (endpoint == '/api/auth/reset-password') {
+        return {'status': 'success', 'message': 'Password berhasil diatur ulang.'};
+      }
+      return {'status': 'success'};
+    };
+  });
+
+  tearDown(() {
+    ApiClient.testRequestHandler = null;
   });
 
   Future<void> setDesktopViewport(

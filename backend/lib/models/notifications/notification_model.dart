@@ -95,7 +95,7 @@ class NotificationModel {
 
     final listRes = await Database.query(itemsSql, params);
     final unreadRes = await Database.query(
-      'SELECT COUNT(*) AS unread_count FROM notification WHERE id_user = :idUser AND is_read IS FALSE',
+      'SELECT COUNT(*) AS unread_count FROM notification WHERE id_user = :idUser AND is_read = 0',
       {'idUser': idUser},
     );
 
@@ -161,7 +161,7 @@ class NotificationModel {
 
     final idNotification = _uuid.v4();
     final sentTime = DateTime.tryParse(body['sent_time']?.toString() ?? '') ?? DateTime.now().toUtc();
-    final isRead = body['is_read'] == true;
+    final isRead = body['is_read'] == true || body['is_read'] == 1;
 
     await Database.query(
       '''
@@ -190,20 +190,33 @@ class NotificationModel {
         'targetId': (targetId != null && targetId.isNotEmpty) ? targetId : null,
         'dedupKey': dedupKey,
         'sentTime': sentTime.toIso8601String(),
-        'isRead': isRead,
+        'isRead': isRead ? 1 : 0,
       },
     );
 
     final fetched = await Database.query(
-      '''
+      dedupKey != null
+          ? '''
       SELECT id_notification, id_user, id_task, category, category_label, status_tag,
              message_title, message, action_label, action_type, target_id, dedup_key,
              sent_time, is_read, created_at
       FROM notification
-      WHERE id_user = :idUser AND (id_notification = :idNotification OR (:dedupKey IS NOT NULL AND dedup_key = :dedupKey))
+      WHERE id_user = :idUser AND (id_notification = :idNotification OR dedup_key = :dedupKey)
+      LIMIT 1
+      '''
+          : '''
+      SELECT id_notification, id_user, id_task, category, category_label, status_tag,
+             message_title, message, action_label, action_type, target_id, dedup_key,
+             sent_time, is_read, created_at
+      FROM notification
+      WHERE id_user = :idUser AND id_notification = :idNotification
       LIMIT 1
       ''',
-      {'idUser': idUser, 'idNotification': idNotification, 'dedupKey': dedupKey},
+      {
+        'idUser': idUser,
+        'idNotification': idNotification,
+        if (dedupKey != null) 'dedupKey': dedupKey,
+      },
     );
 
     if (fetched.rows.isNotEmpty) {
@@ -236,7 +249,7 @@ class NotificationModel {
     final res = await Database.query(
       '''
       UPDATE notification
-      SET is_read = TRUE
+      SET is_read = 1
       WHERE id_user = :idUser AND id_notification = :idNotification
       ''',
       {'idUser': idUser, 'idNotification': idNotification},
@@ -248,8 +261,8 @@ class NotificationModel {
     await Database.query(
       '''
       UPDATE notification
-      SET is_read = TRUE
-      WHERE id_user = :idUser AND is_read IS FALSE
+      SET is_read = 1
+      WHERE id_user = :idUser AND is_read = 0
       ''',
       {'idUser': idUser},
     );

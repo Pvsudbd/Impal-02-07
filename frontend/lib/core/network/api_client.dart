@@ -26,6 +26,14 @@ class ApiClient {
   static const Duration requestTimeout = Duration(seconds: 15);
   static final http.Client _sharedClient = http.Client();
 
+  @visibleForTesting
+  static Future<Map<String, dynamic>> Function(
+    String method,
+    String endpoint,
+    Map<String, dynamic>? body,
+    String? token,
+  )? testRequestHandler;
+
   static Map<String, String> _staticHeaders(String? token) => {
         'Content-Type': 'application/json',
         if (token != null) 'Authorization': 'Bearer $token',
@@ -55,6 +63,9 @@ class ApiClient {
     Map<String, dynamic> body, {
     String? token,
   }) async {
+    if (testRequestHandler != null) {
+      return testRequestHandler!('POST', endpoint, body, token);
+    }
     final uri = Uri.parse('$baseUrl$endpoint');
     final response = await _sharedClient
         .post(uri, headers: _staticHeaders(token), body: jsonEncode(body))
@@ -66,6 +77,9 @@ class ApiClient {
     String endpoint, {
     String? token,
   }) async {
+    if (testRequestHandler != null) {
+      return testRequestHandler!('GET', endpoint, null, token);
+    }
     final uri = Uri.parse('$baseUrl$endpoint');
     final response = await _sharedClient
         .get(uri, headers: _staticHeaders(token))
@@ -78,6 +92,9 @@ class ApiClient {
     Map<String, dynamic> body, {
     String? token,
   }) async {
+    if (testRequestHandler != null) {
+      return testRequestHandler!('PUT', endpoint, body, token);
+    }
     final uri = Uri.parse('$baseUrl$endpoint');
     final response = await _sharedClient
         .put(uri, headers: _staticHeaders(token), body: jsonEncode(body))
@@ -89,6 +106,9 @@ class ApiClient {
     String endpoint, {
     String? token,
   }) async {
+    if (testRequestHandler != null) {
+      return testRequestHandler!('DELETE', endpoint, null, token);
+    }
     final uri = Uri.parse('$baseUrl$endpoint');
     final response = await _sharedClient
         .delete(uri, headers: _staticHeaders(token))
@@ -101,6 +121,9 @@ class ApiClient {
     Map<String, dynamic> body, {
     String? token,
   }) async {
+    if (testRequestHandler != null) {
+      return testRequestHandler!('PATCH', endpoint, body, token);
+    }
     final uri = Uri.parse('$baseUrl$endpoint');
     final response = await _sharedClient
         .patch(uri, headers: _staticHeaders(token), body: jsonEncode(body))
