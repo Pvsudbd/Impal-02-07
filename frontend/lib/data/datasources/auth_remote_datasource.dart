@@ -5,10 +5,15 @@ class AuthRemoteDatasource {
   static Future<Map<String, dynamic>> login({
     required String email,
     required String password,
+    bool rememberMe = false,
   }) async {
     final response = await ApiClient.post(
       '/api/auth/login',
-      {'email': email, 'password': password},
+      {
+        'email': email,
+        'password': password,
+        'rememberMe': rememberMe,
+      },
     );
 
     if (response['status'] == 'success') {

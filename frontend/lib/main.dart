@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'core/services/auth_session_cache.dart';
 import 'core/services/swipe_hint_service.dart';
 import 'core/utils/web_back_guard.dart';
 import 'presentation/features/auth/login_page.dart';
@@ -25,11 +26,28 @@ void main() async {
   final prefs = await SharedPreferences.getInstance();
   await SwipeHintService.instance.initialize(prefs: prefs);
   final isLoggedIn = prefs.getBool('is_logged_in') ?? false;
+  final savedToken =
+      (prefs.getString('auth_token') ?? prefs.getString('jwt_token') ?? '')
+          .trim();
   final savedUser = prefs.getString('auth_user') ?? 'Jarvis';
+  final savedUserId = (prefs.getString('auth_user_id') ??
+          prefs.getString('id_user') ??
+          prefs.getString('user_id') ??
+          '')
+      .trim();
+
+  final hasPersistentLogin = isLoggedIn && savedToken.isNotEmpty;
+  if (hasPersistentLogin) {
+    AuthSessionCache.instance.setSession(
+      token: savedToken,
+      userId: savedUserId,
+      persistSession: true,
+    );
+  }
 
   // Also check URL hash fragment (e.g. #/home)
   final fragment = Uri.base.fragment;
-  final shouldOpenHome = isLoggedIn || fragment.contains('home');
+  final shouldOpenHome = hasPersistentLogin || fragment.contains('home');
 
   runApp(MyApp(
     initialHome: shouldOpenHome ? HomePage(userName: savedUser) : const Login(),

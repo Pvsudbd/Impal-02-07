@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:impal_smart_todolist/core/services/auth_session_cache.dart';
+import 'package:impal_smart_todolist/core/services/session_logout_service.dart';
 import 'package:impal_smart_todolist/presentation/features/auth/forgot_password_page.dart';
 import 'package:impal_smart_todolist/presentation/features/auth/login_page.dart';
 import 'package:impal_smart_todolist/presentation/features/auth/regist_page.dart';
@@ -7,10 +9,12 @@ import 'package:impal_smart_todolist/presentation/features/auth/reset_password_p
 import 'package:impal_smart_todolist/presentation/features/auth/terms_privacy_page.dart';
 import 'package:impal_smart_todolist/presentation/features/auth/verification_code_page.dart';
 import 'package:impal_smart_todolist/presentation/features/auth/widgets/otp_boxes.dart';
+import 'package:impal_smart_todolist/presentation/features/dashboard/home_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   setUp(() {
+    AuthSessionCache.instance.clear();
     SharedPreferences.setMockInitialValues({});
   });
 
@@ -194,5 +198,87 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+  });
+
+  group('Remember Me Session Persistence Tests', () {
+    test('applyLoginPersistence keeps token in RAM only when rememberMe=false', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await AuthSessionCache.instance.applyLoginPersistence(
+        prefs: prefs,
+        email: 'yoga@student.telkomuniversity.ac.id',
+        token: 'jwt_temp_123',
+        userName: 'Yoga',
+        userId: 'user-1',
+        rememberMe: false,
+      );
+
+      expect(AuthSessionCache.instance.shouldPersistSession, isFalse);
+      expect(await AuthSessionCache.instance.getToken(), equals('jwt_temp_123'));
+      expect(await AuthSessionCache.instance.getUserId(), equals('user-1'));
+      expect(prefs.getBool('is_logged_in'), isFalse);
+      expect(prefs.getBool('remember_me'), isFalse);
+      expect(prefs.getString('auth_token'), isNull);
+      expect(prefs.getString('remembered_email'), isNull);
+    });
+
+    test('applyLoginPersistence persists session and logout retains remembered_email', () async {
+      final prefs = await SharedPreferences.getInstance();
+      await AuthSessionCache.instance.applyLoginPersistence(
+        prefs: prefs,
+        email: 'yoga@student.telkomuniversity.ac.id',
+        token: 'jwt_perm_456',
+        userName: 'Yoga',
+        userId: 'user-1',
+        rememberMe: true,
+      );
+
+      expect(AuthSessionCache.instance.shouldPersistSession, isTrue);
+      expect(prefs.getBool('is_logged_in'), isTrue);
+      expect(prefs.getBool('remember_me'), isTrue);
+      expect(prefs.getString('auth_token'), equals('jwt_perm_456'));
+      expect(
+        prefs.getString('remembered_email'),
+        equals('yoga@student.telkomuniversity.ac.id'),
+      );
+
+      await SessionLogoutService.logout();
+      expect(prefs.getBool('is_logged_in'), isFalse);
+      expect(prefs.getBool('remember_me'), isFalse);
+      expect(prefs.getString('auth_token'), isNull);
+      expect(
+        prefs.getString('remembered_email'),
+        equals('yoga@student.telkomuniversity.ac.id'),
+      );
+    });
+
+    testWidgets('Login pre-fills remembered_email and HomePage respects non-persistent session', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'remembered_email': 'yoga@student.telkomuniversity.ac.id',
+      });
+
+      await tester.pumpWidget(const MaterialApp(home: Login()));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('yoga@student.telkomuniversity.ac.id'),
+        findsOneWidget,
+      );
+
+      final prefs = await SharedPreferences.getInstance();
+      await AuthSessionCache.instance.applyLoginPersistence(
+        prefs: prefs,
+        email: 'yoga@student.telkomuniversity.ac.id',
+        token: 'jwt_temp_789',
+        userName: 'Yoga',
+        userId: 'user-1',
+        rememberMe: false,
+      );
+
+      await tester.pumpWidget(const MaterialApp(home: HomePage(userName: 'Yoga')));
+      await tester.pumpAndSettle();
+
+      expect(prefs.getBool('is_logged_in'), isFalse);
+      expect(prefs.getString('auth_token'), isNull);
+    });
   });
 }

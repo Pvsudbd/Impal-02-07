@@ -18,6 +18,7 @@ class SessionLogoutService {
   static Future<void> logout() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('is_logged_in', false);
+    await prefs.setBool('remember_me', false);
     await prefs.remove('auth_token');
     await prefs.remove('jwt_token');
     await prefs.remove('auth_user');

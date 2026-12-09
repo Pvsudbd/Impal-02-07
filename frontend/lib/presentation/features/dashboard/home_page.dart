@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/services/auth_session_cache.dart';
 import '../../../core/services/session_logout_service.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/services/reminder_notification_service.dart';
@@ -131,8 +132,13 @@ class _HomePageState extends State<HomePage> {
     });
     _tasks = _computeMergedTasks();
     SharedPreferences.getInstance().then((prefs) {
-      prefs.setBool('is_logged_in', true);
-      prefs.setString('auth_user', widget.userName);
+      final shouldPersist = AuthSessionCache.instance.shouldPersistSession ??
+          (prefs.getBool('remember_me') ??
+              (prefs.getBool('is_logged_in') ?? false));
+      if (shouldPersist) {
+        prefs.setBool('is_logged_in', true);
+        prefs.setString('auth_user', widget.userName);
+      }
     });
   }
 
