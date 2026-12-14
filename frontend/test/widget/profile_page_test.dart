@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:impal_smart_todolist/core/services/auth_session_cache.dart';
+import 'package:impal_smart_todolist/core/services/reminder_notification_service.dart';
 import 'package:impal_smart_todolist/presentation/common_widgets/impal_bottom_nav_bar.dart';
+import 'package:impal_smart_todolist/presentation/features/notifikasi/models/notification_model.dart';
+import 'package:impal_smart_todolist/presentation/features/notifikasi/models/notification_repository.dart';
 import 'package:impal_smart_todolist/presentation/features/profile/edit_profile_page.dart';
 import 'package:impal_smart_todolist/presentation/features/profile/models/user_profile_model.dart';
 import 'package:impal_smart_todolist/presentation/features/profile/profile_page.dart';
 import 'package:impal_smart_todolist/presentation/features/profile/widgets/daily_briefing_settings_modal.dart';
 import 'package:impal_smart_todolist/presentation/features/profile/widgets/deadline_alert_settings_modal.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   group('ProfilePage Widget Tests', () {
@@ -56,6 +61,7 @@ void main() {
       expect(find.text('Schedule Alerts'), findsOneWidget);
       expect(find.text('Team Alerts'), findsOneWidget);
       expect(find.text('Daily Morning Briefing'), findsOneWidget);
+      expect(find.text('Send Test Notification'), findsOneWidget);
       expect(find.text('Intelligent System (AI Fuzzy)'), findsOneWidget);
       expect(find.text('Fuzzy Inference Model'), findsOneWidget);
       expect(find.text('Score Explainability (XAI)'), findsOneWidget);
@@ -66,7 +72,10 @@ void main() {
       expect(find.text('Terms & Privacy Policy'), findsOneWidget);
 
       // Scroll to bottom to view Log Out button and footer
-      await tester.scrollUntilVisible(find.text('Log Out Account'), 200);
+      await tester.scrollUntilVisible(
+        find.text('Smart Task Manager v2.0 • Team 7 IMPAL Telkom University'),
+        200,
+      );
 
       // Check Log Out Account button and Footer
       expect(find.text('Log Out Account'), findsOneWidget);
@@ -374,6 +383,93 @@ void main() {
 
       expect(find.byType(ImpalBottomNavBar), findsNothing);
       expect(find.byIcon(Icons.arrow_back_ios_new_rounded), findsOneWidget);
+    });
+
+    testWidgets(
+        'Tapping Send Test Notification records test alert and shows in-app popup',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390 * 3, 1400 * 3);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+        NotificationRepository.instance.reset();
+      });
+
+      final initialCount = NotificationRepository.instance.notifications.length;
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: ProfilePage(
+            userName: 'Yoga Perkasa Didik',
+            isStandalone: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('send_test_notification_row')),
+        150,
+      );
+      await tester.tap(find.byKey(const Key('send_test_notification_row')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(
+        NotificationRepository.instance.notifications.length,
+        greaterThan(initialCount),
+      );
+      expect(
+        NotificationRepository.instance.notifications
+            .any((n) => n.title == 'Test Reminder Alert'),
+        isTrue,
+      );
+      expect(find.text('Test Saved to Bell Feed'), findsOneWidget);
+      expect(
+        find.text('Added to your Notifications bell feed.'),
+        findsOneWidget,
+      );
+
+      // Allow PopUpPemberitahuan timer to complete cleanly before widget disposal.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    test(
+        'ReminderNotificationService emits scheduled briefing to onScheduledNotification stream',
+        () async {
+      SharedPreferences.setMockInitialValues({});
+      AuthSessionCache.instance.setSession(token: 'unit-test-token');
+      UserProfileRepository().updateDailyBriefingSettings(
+        enabled: true,
+        time: '07:05 WIB',
+        topics: const [DailyBriefingTopic.personalTasks],
+        isCompact: true,
+      );
+
+      final emitted = <NotificationModel>[];
+      final sub = ReminderNotificationService()
+          .onScheduledNotification
+          .listen(emitted.add);
+
+      try {
+        await ReminderNotificationService()
+            .evaluateNow(DateTime(2026, 12, 9, 7, 5));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        expect(
+          emitted.any((n) => n.categoryLabel == 'Daily Morning Briefing'),
+          isTrue,
+        );
+      } finally {
+        await sub.cancel();
+        await ReminderNotificationService().stopAndReset();
+        await NotificationRepository.instance.clearForLogout();
+        AuthSessionCache.instance.clear();
+      }
     });
   });
 }

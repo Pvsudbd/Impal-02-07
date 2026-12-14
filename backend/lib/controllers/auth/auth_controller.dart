@@ -44,6 +44,9 @@ class AuthController {
           decoded['name'];
       final identifier = rawIdentifier is String ? rawIdentifier : null;
       final password = decoded['password'] as String?;
+      final rawRemember = decoded['rememberMe'] ?? decoded['remember_me'];
+      final rememberMe =
+          rawRemember == true || rawRemember == 1 || rawRemember == 'true';
 
       if (identifier == null ||
           identifier.trim().isEmpty ||
@@ -88,13 +91,15 @@ class AuthController {
 
       final token = jwt.sign(
         SecretKey(Database.jwtSecret),
-        expiresIn: const Duration(days: 7),
+        expiresIn:
+            rememberMe ? const Duration(days: 30) : const Duration(days: 1),
       );
 
       return Response.ok(
         jsonEncode({
           'status': 'success',
           'message': 'Login berhasil.',
+          'rememberMe': rememberMe,
           'token': token,
           'user': user.toJson(),
         }),

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../../../core/services/reminder_notification_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/responsive_context.dart';
 import '../../../common_widgets/impal_liquid_toggle.dart';
 import '../../../common_widgets/impal_section_header.dart';
+import '../../../common_widgets/pop_up_pemberitahuan.dart';
 import '../models/user_profile_model.dart';
 import 'daily_briefing_settings_modal.dart';
 import 'deadline_alert_settings_modal.dart';
@@ -14,6 +16,7 @@ import 'deadline_alert_settings_modal.dart';
 /// 2. Schedule Alerts
 /// 3. Team Alerts
 /// 4. Daily Morning Briefing
+/// 5. Send Test Notification
 class ProfileSettingsGroup extends StatelessWidget {
   final UserProfileModel profile;
   final ValueChanged<bool>? onToggleDeadlineAlerts;
@@ -31,6 +34,7 @@ class ProfileSettingsGroup extends StatelessWidget {
   final Widget? sectionHeader;
   final void Function(AlertCategoryType category)? onOpenCategoryModal;
   final VoidCallback? onOpenDailyBriefingModal;
+  final VoidCallback? onSendTestNotification;
   final Key? taskRowKey;
   final Key? taskSwitchKey;
   final Key? scheduleRowKey;
@@ -39,6 +43,7 @@ class ProfileSettingsGroup extends StatelessWidget {
   final Key? teamSwitchKey;
   final Key? briefingRowKey;
   final Key? briefingSwitchKey;
+  final Key? sendTestRowKey;
 
   const ProfileSettingsGroup({
     super.key,
@@ -49,6 +54,7 @@ class ProfileSettingsGroup extends StatelessWidget {
     this.sectionHeader,
     this.onOpenCategoryModal,
     this.onOpenDailyBriefingModal,
+    this.onSendTestNotification,
     this.taskRowKey,
     this.taskSwitchKey,
     this.scheduleRowKey,
@@ -57,7 +63,69 @@ class ProfileSettingsGroup extends StatelessWidget {
     this.teamSwitchKey,
     this.briefingRowKey,
     this.briefingSwitchKey,
+    this.sendTestRowKey,
   });
+
+  Future<void> _handleSendTestNotification(BuildContext context) async {
+    if (onSendTestNotification != null) {
+      onSendTestNotification!();
+      return;
+    }
+
+    final result = await ReminderNotificationService().sendTestNotification();
+    if (!context.mounted) return;
+
+    final (String title, String message, Color bgColor, IconData icon) =
+        switch (result.outcome) {
+      TestNotificationOutcome.nativeSent => (
+          'Test Notification Sent',
+          'Check your device notification bar & Notifications bell feed.',
+          PopUpPemberitahuan.positiveColor,
+          Icons.notifications_active_rounded,
+        ),
+      TestNotificationOutcome.webSent => (
+          'Browser Notification Sent',
+          'Shown as a browser notification and added to Notifications feed.',
+          PopUpPemberitahuan.positiveColor,
+          Icons.notifications_active_rounded,
+        ),
+      TestNotificationOutcome.webBlockedInsecureHttp => (
+          'Test Saved to Bell Feed',
+          'Browser popups need HTTPS/localhost, so it was sent to your in-app banner & Bell feed.',
+          PopUpPemberitahuan.positiveColor,
+          Icons.notifications_active_rounded,
+        ),
+      TestNotificationOutcome.webDenied => (
+          'Browser Permission Blocked',
+          'Saved to your Bell feed. Allow notifications in browser site settings for system popups.',
+          PopUpPemberitahuan.negativeColor,
+          Icons.notifications_off_outlined,
+        ),
+      TestNotificationOutcome.inAppOnly => (
+          result.permissionGranted
+              ? 'Test Saved to Bell Feed'
+              : 'Notification Permission Needed',
+          result.permissionGranted
+              ? 'Added to your Notifications bell feed.'
+              : 'Saved to Bell feed, but OS notification permission was not granted.',
+          result.permissionGranted
+              ? PopUpPemberitahuan.positiveColor
+              : PopUpPemberitahuan.negativeColor,
+          result.permissionGranted
+              ? Icons.notifications_active_rounded
+              : Icons.notifications_off_outlined,
+        ),
+    };
+
+    PopUpPemberitahuan.show(
+      context,
+      title: title,
+      message: message,
+      icon: icon,
+      iconBgColor: bgColor,
+      duration: const Duration(seconds: 4),
+    );
+  }
 
   void _openAlertSettingsModal(BuildContext context, AlertCategoryType category) {
     if (onOpenCategoryModal != null) {
@@ -217,12 +285,24 @@ class ProfileSettingsGroup extends StatelessWidget {
                 title: 'Daily Morning Briefing',
                 summary: profile.dailyBriefingSummary,
                 isEnabled: profile.isDailyBriefingEnabled,
-                borderRadius: const BorderRadius.vertical(
-                  bottom: Radius.circular(18),
-                ),
+                borderRadius: BorderRadius.zero,
                 onToggle: (val) {
                   UserProfileRepository().toggleDailyBriefing(val);
                 },
+              ),
+
+              // Divider 4
+              Container(
+                width: double.infinity,
+                height: 1,
+                color: const Color(0xFF434A59).withValues(alpha: 0.35),
+              ),
+
+              // 5. Send Test Notification Action Row
+              _buildSendTestTile(
+                context,
+                rowKey: sendTestRowKey ??
+                    const Key('send_test_notification_row'),
               ),
             ],
           ),
@@ -426,6 +506,104 @@ class ProfileSettingsGroup extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               // Chevron icon indicating tap-to-open modal
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textMuted,
+                size: 20,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSendTestTile(
+    BuildContext context, {
+    required Key rowKey,
+  }) {
+    const accent = Color(0xFF10B981);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: rowKey,
+        onTap: () => _handleSendTestNotification(context),
+        borderRadius: const BorderRadius.vertical(
+          bottom: Radius.circular(18),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.rSpacing(14),
+            vertical: context.rSpacing(13),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.notifications_active_rounded,
+                  size: 20,
+                  color: accent,
+                ),
+              ),
+              SizedBox(width: context.rSpacing(12)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Send Test Notification',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: context.rFont(13.5, min: 12, max: 15),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Verify in-app feed, browser & device alerts',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: context.rFont(11.5, min: 10, max: 13),
+                        fontFamily: 'Inter',
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.4),
+                    width: 1,
+                  ),
+                ),
+                child: const Text(
+                  'Test',
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 11.5,
+                    fontFamily: 'Inter',
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
               const Icon(
                 Icons.chevron_right_rounded,
                 color: AppColors.textMuted,

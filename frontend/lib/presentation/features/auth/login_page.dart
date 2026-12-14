@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/services/auth_session_cache.dart';
 import '../../../core/utils/page_transitions.dart';
 import '../../../core/utils/responsive_context.dart';
 import '../../../core/utils/top_toast.dart';
@@ -39,6 +40,19 @@ class _LoginState extends State<Login> {
     });
     _passwordController.addListener(() {
       if (_passwordError != null) setState(() => _passwordError = null);
+    });
+    _loadRememberedAccount();
+  }
+
+  Future<void> _loadRememberedAccount() async {
+    final prefs = await SharedPreferences.getInstance();
+    final rememberedEmail = (prefs.getString('remembered_email') ?? '').trim();
+    if (!mounted || rememberedEmail.isEmpty) return;
+    setState(() {
+      if (_usernameController.text.isEmpty) {
+        _usernameController.text = rememberedEmail;
+      }
+      _rememberMe = true;
     });
   }
 
@@ -79,6 +93,7 @@ class _LoginState extends State<Login> {
       final result = await AuthRemoteDatasource.login(
         email: email,
         password: password,
+        rememberMe: _rememberMe,
       );
 
       final token = result['token'] as String? ?? '';
@@ -87,14 +102,14 @@ class _LoginState extends State<Login> {
       final userId = (user['id_user'] ?? user['id'])?.toString().trim() ?? '';
 
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('is_logged_in', true);
-      await prefs.setString('auth_token', token);
-      await prefs.setString('auth_user', userName);
-      if (userId.isNotEmpty) {
-        await prefs.setString('auth_user_id', userId);
-      } else {
-        await prefs.remove('auth_user_id');
-      }
+      await AuthSessionCache.instance.applyLoginPersistence(
+        prefs: prefs,
+        email: email,
+        token: token,
+        userName: userName,
+        userId: userId,
+        rememberMe: _rememberMe,
+      );
 
       if (!mounted) return;
 
