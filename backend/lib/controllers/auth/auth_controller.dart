@@ -38,42 +38,41 @@ class AuthController {
         );
       }
 
-      final email = decoded['email'] as String?;
+      final rawIdentifier = decoded['identifier'] ??
+          decoded['email'] ??
+          decoded['username'] ??
+          decoded['name'];
+      final identifier = rawIdentifier is String ? rawIdentifier : null;
       final password = decoded['password'] as String?;
 
-      if (email == null ||
-          email.trim().isEmpty ||
+      if (identifier == null ||
+          identifier.trim().isEmpty ||
           password == null ||
           password.isEmpty) {
         return Response.badRequest(
           body: jsonEncode({
             'status': 'error',
-            'message': 'Email dan password wajib diisi.',
+            'message': 'Username/email dan password wajib diisi.',
           }),
           headers: _jsonHeaders,
         );
       }
 
-      final user = await UserModel.findByEmail(email);
-      if (user == null || user.passwordHash == null) {
-        return Response(
-          401,
-          body: jsonEncode({
-            'status': 'error',
-            'message': 'Email atau password salah.',
-          }),
-          headers: _jsonHeaders,
-        );
+      final candidates = await UserModel.findByEmailOrName(identifier);
+      UserModel? user;
+      for (final candidate in candidates) {
+        final hash = candidate.passwordHash;
+        if (hash != null && BCrypt.checkpw(password, hash)) {
+          user = candidate;
+          break;
+        }
       }
-
-      // Verifikasi BCrypt
-      final bool isMatch = BCrypt.checkpw(password, user.passwordHash!);
-      if (!isMatch) {
+      if (user == null) {
         return Response(
           401,
           body: jsonEncode({
             'status': 'error',
-            'message': 'Email atau password salah.',
+            'message': 'Username/email atau password salah.',
           }),
           headers: _jsonHeaders,
         );

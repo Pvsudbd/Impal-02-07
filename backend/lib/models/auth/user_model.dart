@@ -63,6 +63,22 @@ class UserModel {
     return UserModel.fromRow(results.rows.first.assoc());
   }
 
+  // Cari user berdasarkan email atau name (case-insensitive, prioritas email)
+  static Future<List<UserModel>> findByEmailOrName(String identifier) async {
+    final normalized = identifier.trim().toLowerCase();
+    if (normalized.isEmpty) return const [];
+    final results = await Database.query(
+      'SELECT id_user, name, email, password_hash, created_at, updated_at '
+      'FROM users '
+      'WHERE LOWER(email) = :identifier OR LOWER(TRIM(name)) = :identifier '
+      'ORDER BY CASE WHEN LOWER(email) = :identifier THEN 0 ELSE 1 END, created_at ASC '
+      'LIMIT 5',
+      {'identifier': normalized},
+    );
+
+    return results.rows.map((row) => UserModel.fromRow(row.assoc())).toList();
+  }
+
   // Cari user berdasarkan id_user (Tabel users)
   static Future<UserModel?> findById(String idUser) async {
     final results = await Database.query(
