@@ -55,3 +55,14 @@ backend/storage/framework/sessions/
 backend/storage/framework/views/
 backend/__pycache__/
 backend/*.pyc
+
+# Temporary Office lock files
+~$*.pptx
+
+# Raw demo video clips & dubbing audio (only Demo_Vidio.mp4 is tracked)
+Vidio/Login.mp4
+Vidio/Schedule.mp4
+Vidio/Task.mp4
+Vidio/Team&Profiles.mp4
+Vidio/Tour_aplikasi.mp4
+Vidio/audio/
