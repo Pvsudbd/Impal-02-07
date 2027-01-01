@@ -75,11 +75,11 @@ copy .env.example .env
 Edit file `.env` dan isi nilai konfigurasi PostgreSQL serta JWT:
 
 ```env
-DB_HOST=127.0.0.1
+DB_HOST=*********
 DB_PORT=5432
 DB_USER=postgres
 DB_PASSWORD=your_postgres_password
-DB_NAME=db_manajemen_tugas
+DB_NAME= tanyakan tim kami
 DB_SSL=false
 DB_POOL_MAX=10
 
