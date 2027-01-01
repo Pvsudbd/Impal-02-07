@@ -12,6 +12,7 @@ Smart Task Manager membantu mahasiswa mengatur tugas perkuliahan dan pribadi, ja
 2. Habindra Dzaky Alghifari (103072400095) — [@Habhindra](https://github.com/Habhindra)
 3. Muhammad Kafi Rijal (103072400016) — [@Kitsusne](https://github.com/Kitsusne)
 4. Yoga Perkasa Didik (103072400106) — [@Pvsudbd](https://github.com/Pvsudbd)
+5. Gemini Helium (103072400107) - [@Google-gemini] (https://github.com/google-gemini)
 
 ---
 
